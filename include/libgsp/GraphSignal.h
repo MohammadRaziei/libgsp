@@ -32,8 +32,10 @@ class GraphSignal {
         }
     }
 
-    gsp::Graph<Matrix>& graph() const { return *graph_; }
+    // graph_ points to a const graph: the accessor must say so (returning it as a non-const reference does not compile)
+    const gsp::Graph<Matrix>& graph() const { return *graph_; }
     gsp::Signal<T>& signal() { return signal_; }
+    const gsp::Signal<T>& signal() const { return signal_; }
 
 
    private:

@@ -54,6 +54,13 @@ add_library(gsp ${GSP_SOURCES} ${GENERATED_TEMPLATE_HEADERS})
 add_library(libgsp::libgsp ALIAS gsp)
 target_include_directories(gsp PRIVATE ${GENERATED_TEMPLATE_HEADERS_DIR})
 
+# GSP_API (libgsp/utils/Export.h): dllexport while building the shared library, empty for a static one
+if(BUILD_SHARED_LIBS)
+    target_compile_definitions(gsp PRIVATE GSP_BUILDING_LIBRARY)
+else()
+    target_compile_definitions(gsp PUBLIC GSP_STATIC_DEFINE)
+endif()
+
 target_include_directories(gsp
         PUBLIC ${PROJECT_SOURCE_DIR}/include
         PRIVATE ${PROJECT_SOURCE_DIR}/src/sources
