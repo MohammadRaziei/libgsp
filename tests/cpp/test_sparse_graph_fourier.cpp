@@ -69,7 +69,7 @@ Vec signalOf(int n, unsigned seed) {
 }
 
 // Everything an exact (non-band) transform promises, compared with the dense eigendecomposition of L.
-// The default Options::tolerance is 1e-3; on these graphs the exact engine is far better (round trip 1e-7 .. 1e-12), so
+// The default tolerance is 1e-3; on these graphs the exact engine is far better (round trip 1e-7 .. 1e-12), so
 // the checks use 1e-5: 100 times stricter than the promise, 10+ times looser than what is observed.
 void expectMatchesDense(const Sp& L, SGF& f, double tol = 1e-5) {
     const int n = static_cast<int>(L.rows());
@@ -160,10 +160,8 @@ TEST(SparseGraphFourier, TwinReductionHandlesLeavesAndCliques) {
     EXPECT_LT(info.reducedSize, n);
     expectMatchesDense(L, f);
 
-    SGF::Options off;
-    off.twins = false;
-    off.tinyBlock = 0;
-    SGF g(L, off);
+    SGF g(L);
+    g.setTwinReduction(false).setExactPieceSize(0);
     expectMatchesDense(L, g);  // the same answer without any reduction (block fallback does the multiplicities)
     EXPECT_EQ(g.info().twinVectors, 0);
 }
@@ -214,9 +212,9 @@ TEST(SparseGraphFourier, TinyMatricesUseTheExactSmallSolver) {
     f.init();
     EXPECT_EQ(f.info().engineSize, 0);
     expectMatchesDense(L, f);
-    SGF::Options strict;
-    strict.tinyBlock = 0;  // no tiny solver: the engine needs kMinSize vertices
-    EXPECT_THROW(SGF(L, strict).init(), std::invalid_argument);
+    SGF strict(L);
+    strict.setExactPieceSize(0);  // no tiny solver: the engine needs 24 vertices
+    EXPECT_THROW(strict.init(), std::invalid_argument);
 }
 
 TEST(SparseGraphFourier, ResultsDoNotDependOnTheNumberOfThreads) {
@@ -250,10 +248,8 @@ TEST(SparseGraphFourier, SeveralSignalsAtOnceEqualOneAtATime) {
 
 TEST(SparseGraphFourier, BandFrameIsApproximateButInvertible) {
     const Sp L = laplacianOf(30 * 30, gridEdges(30, 30));
-    SGF::Options o;
-    o.method = SGF::Method::Band;
-    SGF f(L, o);
-    f.init();
+    SGF f(L);
+    f.setMethod(SGF::Method::Band).init();
     EXPECT_EQ(f.method(), SGF::Method::Band);
     const Vec x = signalOf(900, 5);
     const Vec xh = f.forward(x);
@@ -358,11 +354,8 @@ TEST(SparseGraphFourier, HeavilyRepeatedEigenvalueGoesToBandInsteadOfBreakingThe
     const int n = 1000;
     for (int i = 1; i < n; ++i) E.emplace_back(0, i);
     const Sp L = laplacianOf(n, E);
-    SGF::Options off;
-    off.twins = false;
-    off.tinyBlock = 0;
-    SGF f(L, off);
-    f.init();
+    SGF f(L);
+    f.setTwinReduction(false).setExactPieceSize(0).init();
     EXPECT_EQ(f.method(), SGF::Method::Band);
     EXPECT_NE(f.reason().find("repeated eigenvalue"), std::string::npos) << f.reason();
     SGF g(L);  // with the reductions it is solved exactly and needs no engine at all
@@ -374,11 +367,8 @@ TEST(SparseGraphFourier, BandDegreeFollowsTheTolerance) {
     const Sp L = laplacianOf(30 * 30, gridEdges(30, 30));
     int lastDegree = 0;
     for (double tol : {1e-1, 1e-2, 1e-3, 1e-4}) {
-        SGF::Options o;
-        o.method = SGF::Method::Band;
-        o.tolerance = tol;
-        SGF f(L, o);
-        f.init();
+        SGF f(L);
+        f.setMethod(SGF::Method::Band).setTolerance(tol).init();
         const SGF::Info info = f.info();
         EXPECT_LE(info.bandDefect, 0.7 * tol) << "tolerance " << tol;  // the guaranteed defect, independent of the graph
         EXPECT_GT(info.bandDegree, lastDegree);                       // a tighter tolerance costs a higher degree
@@ -426,6 +416,7 @@ TEST(SparseGraphFourier, StructuredOperatorMatchesTheExplicitMatrix) {
     const Mat B = -(Mat::Ones(3, 3) - Mat::Identity(3, 3));
 
     SGF fs = SGF::fromStructured(S, part, B);
+    fs.setPositiveSemidefinite(true);  // a Laplacian: the explicit matrix is detected as such, so say it here too (same spectrum interval)
     const Vec x = signalOf(n, 8);
     const Vec xh = fs.forward(x);
     EXPECT_EQ(fs.method(), SGF::Method::Band);
@@ -436,12 +427,8 @@ TEST(SparseGraphFourier, StructuredOperatorMatchesTheExplicitMatrix) {
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j) M(i, j) += B(part[i], part[j]);
     const Sp Me = M.sparseView();
-    SGF::Options ob;
-    ob.method = SGF::Method::Band;
-    ob.twins = false;  // same layout as the structured transform
-    ob.tinyBlock = 0;
-    ob.psd = SGF::Psd::No;  // and the same spectrum interval
-    SGF fe(Me, ob);
+    SGF fe(Me);
+    fe.setMethod(SGF::Method::Band).setTwinReduction(false).setExactPieceSize(0);  // same layout as the structured transform
     EXPECT_LT((fe.forward(x) - xh).cwiseAbs().maxCoeff(), 1e-9);
 
     // input checks
@@ -449,7 +436,11 @@ TEST(SparseGraphFourier, StructuredOperatorMatchesTheExplicitMatrix) {
     std::vector<int> bad = part;
     bad[0] = 7;
     EXPECT_THROW(SGF::fromStructured(S, bad, B), std::invalid_argument);
-    SGF::Options exact;
-    exact.method = SGF::Method::ShiftInvert;
-    EXPECT_THROW(SGF::fromStructured(S, part, B, exact), std::invalid_argument);
+    SGF exact = SGF::fromStructured(S, part, B);
+    EXPECT_THROW(exact.setMethod(SGF::Method::ShiftInvert), std::invalid_argument);
+    EXPECT_NO_THROW(exact.init());
+    EXPECT_THROW(exact.setTolerance(1e-2), std::logic_error);  // the settings end with init()
+    SGF late(Me);
+    EXPECT_THROW(late.setTolerance(0.0), std::invalid_argument);
+    EXPECT_THROW(late.setBandCount(1), std::invalid_argument);
 }

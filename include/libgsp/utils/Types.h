@@ -17,8 +17,16 @@ using densematrix_t = Eigen::MatrixX<Scalar>;
 template <typename Scalar>
 using sparsematrix_t = Eigen::SparseMatrix<Scalar, Eigen::RowMajor>;
 
+// column-major sparse (factorizations) and row-major dense (one signal per row)
+template <typename Scalar>
+using sparsematrix_col_t = Eigen::SparseMatrix<Scalar, Eigen::ColMajor>;
+template <typename Scalar>
+using densematrix_row_t = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+
 using densematrix = densematrix_t<double>;
 using sparsematrix = sparsematrix_t<double>;
+using sparsematrix_col = sparsematrix_col_t<double>;
+using densematrix_row = densematrix_row_t<double>;
 
 template <typename Scalar>
 using densevector_t = typename Eigen::Matrix<Scalar, Eigen::Dynamic, 1, Eigen::ColMajor>;
