@@ -8,6 +8,7 @@
 
 #include "libgsp/utils/Logging.h"
 #include "libgsp/utils/Parallel.h"
+#include "libgsp/utils/Random.h"
 #include "libgsp/utils/Threads.h"
 
 #include <Eigen/Dense>
@@ -49,43 +50,9 @@ constexpr int kNcvExtra = 1;
 constexpr double kClearPivot = 1e-6;     // a shift whose smallest pivot is at least this (relative to the spectral radius) is clear of the spectrum
 
 // ------------------------------------------------------------------------------------------------------------
-// deterministic pseudo-random numbers (the basis must be regenerated identically in every pass)
+// random vectors (the basis must be regenerated identically in every pass: see utils/Random.h)
 // ------------------------------------------------------------------------------------------------------------
-class Rng {
-public:
-    Rng(std::initializer_list<std::uint64_t> key) : s_(0x853c49e6748fea9bULL) {
-        for (std::uint64_t k : key) {
-            s_ ^= k + 0x9e3779b97f4a7c15ULL + (s_ << 6) + (s_ >> 2);
-            next();
-        }
-    }
-    std::uint64_t next() {
-        std::uint64_t z = (s_ += 0x9e3779b97f4a7c15ULL);
-        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-        return z ^ (z >> 31);
-    }
-    double uniform() { return static_cast<double>(next() >> 11) * (1.0 / 9007199254740992.0); }  // [0, 1)
-    double sign() { return (next() & 1ULL) ? 1.0 : -1.0; }
-    double normal() {
-        if (have_) {
-            have_ = false;
-            return spare_;
-        }
-        const double u1 = 1.0 - uniform(), u2 = uniform();
-        const double r = std::sqrt(-2.0 * std::log(u1)), a = 2.0 * kPi * u2;
-        spare_ = r * std::sin(a);
-        have_ = true;
-        return r * std::cos(a);
-    }
-
-private:
-    std::uint64_t s_;
-    double spare_ = 0.0;
-    bool have_ = false;
-};
-
-Vec randn(Index n, Rng& rng) {
+Vec randn(Index n, DeterministicRandom& rng) {
     Vec v(n);
     for (Index i = 0; i < n; ++i) v[i] = rng.normal();
     return v;
@@ -163,7 +130,7 @@ void lanczosTridiag(const SpRow& M, double sgn, const Vec& x, int m, Vec& al, Ve
 
 // upper bound of the spectrum of sgn*A: min(a given Gershgorin-type bound, 30-step Lanczos Ritz maximum + 2%)
 double lmaxBoundOp(const MatVec& mv, Index n, double gersh, double sgn, std::uint64_t seed) {
-    Rng rng({seed, 4242});
+    DeterministicRandom rng({seed, 4242});
     Vec x = randn(n, rng), al, be;
     double nx = 0.0;
     lanczosTridiagOp(mv, sgn, x, 30, al, be, nx);
@@ -182,7 +149,7 @@ double lmaxBound(const SpRow& M, double sgn, std::uint64_t seed) {
 std::vector<double> dosBoundaries(const SpRow& M, double hi, int p, std::uint64_t seed) {
     const Index n = M.rows();
     const int nvec = 6, m = 300;
-    Rng rng({seed, 777});
+    DeterministicRandom rng({seed, 777});
     std::vector<std::pair<double, double>> pts;
     for (int v = 0; v < nvec; ++v) {
         Vec r(n);
@@ -789,13 +756,13 @@ struct Engine {
         inf.windows = static_cast<Index>(W);
         expectedCount.assign(W, -1);
         maxExpected = 0;
-        Rng rng({12345});
+        DeterministicRandom rng({12345});
         signRef = randn(n, rng);
         windowsReady = true;
     }
 
     // block subspace iteration on the same factor, for eigenvalues of large multiplicity
-    void blockFill(Worker& w_, const Mat& Y, double wlo, double whi, Index need, Rng& rng, Mat& Yb, Vec& tb) {
+    void blockFill(Worker& w_, const Mat& Y, double wlo, double whi, Index need, DeterministicRandom& rng, Mat& Yb, Vec& tb) {
         const Index k = std::min<Index>(need + 8, n - Y.cols());
         Yb = Mat(n, 0);
         tb = Vec(0);
@@ -888,7 +855,7 @@ struct Engine {
             if (k < 1) break;
             const Index ncv = std::min<Index>(n - 1, static_cast<Index>(kNcvScale * static_cast<double>(k)) + kNcvExtra);
             if (ncv <= k) break;
-            Rng rng({o.seed + 1, static_cast<std::uint64_t>(i), static_cast<std::uint64_t>(ps)});
+            DeterministicRandom rng({o.seed + 1, static_cast<std::uint64_t>(i), static_cast<std::uint64_t>(ps)});
             Vec v0 = project(Yk, randn(n, rng));
             Vec ev;
             Mat Z;
@@ -925,7 +892,7 @@ struct Engine {
         Mat Yf = Y.leftCols(yc);
         Vec tf = th.head(yc);
         if (yc < R.expected) {  // large multiplicities (components, pendant vertices, bipartite zero modes, ...)
-            Rng rng({o.seed + 7, static_cast<std::uint64_t>(i)});
+            DeterministicRandom rng({o.seed + 7, static_cast<std::uint64_t>(i)});
             Mat Yb;
             Vec tb;
             blockFill(wk, Yf, wlo, whi, R.expected - yc, rng, Yb, tb);
@@ -967,7 +934,7 @@ struct Engine {
             if (c >= 2) {
                 Mat W(n, c);
                 for (Index j = 0; j < c; ++j) {
-                    Rng rng({777, static_cast<std::uint64_t>(j)});
+                    DeterministicRandom rng({777, static_cast<std::uint64_t>(j)});
                     W.col(j) = randn(n, rng);
                 }
                 Mat B = Y2.middleCols(a, c);
