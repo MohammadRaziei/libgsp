@@ -83,9 +83,16 @@ public:
         double timeBudgetHours = 2.0;
         /// eigenvalues per window (shift-invert); 0 = automatic (16, or 32 when the factor is expensive)
         int windowSize = 0;
-        /// number of bands / Chebyshev degree of the band frame
+        /// target NORMALIZED error (relative to |x|).  Band engine: a guaranteed bound on the round-trip and Parseval error
+        /// (the frame defect is at most 0.7 * tolerance).  Exact engine: the eigenvectors solve M v = theta v to about
+        /// tolerance * 1e-2 relative to the spectral radius; its basis is always orthonormalized, so the round trip stays
+        /// exact (on the test graphs it was below 2e-7 at 1e-3, usually near 1e-11) and a tighter tolerance only costs time.
+        double tolerance = 1e-3;
+        /// bands of the band frame (spectral resolution; memory is bandCount * n)
         int bandCount = 16;
-        int bandDegree = 200;
+        /// Chebyshev degree of the band frame; 0 = the smallest one whose frame defect is at most 0.7 * tolerance
+        /// (about 8 * bandCount for 1e-3; independent of the graph)
+        int bandDegree = 0;
         /// keep the eigenbasis in memory (n^2 doubles) if it needs at most this many MB; 0 = never (default)
         double cacheMB = 0.0;
         /// exact structure reductions (they cost O(nnz) and remove the eigenvalues of large multiplicity):
@@ -106,11 +113,13 @@ public:
         Eigen::Index n = 0;
         bool psd = false;
         double lo = 0.0, hi = 0.0;        ///< interval used for the spectrum
-        double fillPerVertex = -1.0;      ///< (nnz(L)+nnz(U)) / n of the probe factorization, -1 if not probed
+        double fillPerVertex = -1.0;      ///< (nnz(L)+nnz(U)) / n of the factor; just above fillLimit when counting stopped at the limit; -1 if not probed
         double fillLimit = 0.0;
         double modelHours = 0.0;          ///< estimated single-core hours of one shift-invert pass (measured on 3 pilot windows)
         int windowSize = 0;
         Eigen::Index windows = 0;         ///< number of spectral windows (shift-invert)
+        int bandDegree = 0;               ///< Chebyshev degree of the band frame (when it is used)
+        double bandDefect = 0.0;          ///< sup |sum g_b^2 - 1|: the frame's guaranteed round-trip error
         // structure reductions (known after init())
         Eigen::Index reducedSize = 0;     ///< size of the quotient matrix after the twin reduction
         Eigen::Index twinClasses = 0;     ///< twin classes with at least two vertices
@@ -149,6 +158,17 @@ public:
     template <class GraphT>
     static SparseGraphFourier fromGraph(GraphT& graph, ShiftType shift = ShiftType::Laplacian) {
         return fromGraph(graph, shift, Options());
+    }
+
+    /// A matrix that is never formed:  M = S + U B U^T,  with S sparse symmetric (any sign), U the 0/1 membership matrix of
+    /// a partition of the vertices into r parts (partOf[i] in [0, r)) and B a symmetric r x r matrix.  A complete
+    /// multipartite graph with some edges added (S entries > 0) or removed (S entries < 0) is the typical example: its
+    /// n^2 edges are never stored, and one mat-vec costs nnz(S) + n.  Only the approximate Band engine applies (it needs
+    /// nothing but mat-vecs; accuracy Options::tolerance); x_hat has bandCount*n entries and theta() is empty.
+    /// Options::psd defaults to "not known" here (one more Lanczos run); pass Psd::Yes if M is positive semidefinite.
+    static SparseGraphFourier fromStructured(const gsp::sparsematrix& S, const std::vector<int>& partOf, const Eigen::MatrixXd& B, const Options& options);
+    static SparseGraphFourier fromStructured(const gsp::sparsematrix& S, const std::vector<int>& partOf, const Eigen::MatrixXd& B) {
+        return fromStructured(S, partOf, B, Options());
     }
 
     /// Probe the matrix, choose the engine and prepare it.  Cheap (one symbolic analysis + a few Lanczos runs).
@@ -217,6 +237,7 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+    explicit SparseGraphFourier(std::unique_ptr<Impl> impl);
 
     template <class T>
     static gsp::sparsematrix toSparse(const T& m) {

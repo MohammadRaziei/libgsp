@@ -16,6 +16,7 @@
 #include <Spectra/SymEigsShiftSolver.h>
 
 #include <algorithm>
+#include <functional>
 #include <chrono>
 #include <cstring>
 #include <memory>
@@ -41,10 +42,11 @@ using RowMat = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowM
 constexpr double kPi = 3.14159265358979323846;
 
 constexpr double kWindowPad = 0.1;       // each window is solved on [a - pad*w, b + pad*w)
-constexpr double kResidualTol = 1e-6;    // relative to max(1, spectral radius)
-constexpr double kEigTol = 1e-10;        // Lanczos (shift-invert) tolerance
-constexpr int kEigMaxRestarts = 200;      // Lanczos restarts per call; more means a (nearly) repeated eigenvalue, which the block fallback handles better
-constexpr double kAcceptTol = 1e-8;      // a Ritz pair is accepted only with a true residual below this (relative to the spectral radius)
+constexpr int kEigMaxRestarts = 1000;     // Lanczos restarts per call (a smaller cap loses eigenvectors of windows with a dense spectrum)
+constexpr double kMinPivot = 1e-10;      // a pivot of M - sigma I below this (relative to the spectral radius) means sigma sits on an eigenvalue: the factor is noise
+constexpr double kNcvScale = 2.0;         // Lanczos basis size ncv = kNcvScale * k + kNcvExtra (measured: 1.25k..2k changes neither peak memory nor time much)
+constexpr int kNcvExtra = 1;
+constexpr double kClearPivot = 1e-6;     // a shift whose smallest pivot is at least this (relative to the spectral radius) is clear of the spectrum
 
 // ------------------------------------------------------------------------------------------------------------
 // deterministic pseudo-random numbers (the basis must be regenerated identically in every pass)
@@ -97,28 +99,6 @@ Mat thinQ(const Mat& A) {
     return qr.householderQ() * Mat::Identity(A.rows(), A.cols());
 }
 
-// Thin Q of a tall matrix by two Cholesky-QR sweeps: two n x k x k matrix products and a k x k Cholesky instead of a
-// Householder sweep, much faster for the wide blocks of the multiplicity fallback.  Falls back to Householder QR when
-// the Gram matrix is not safely positive definite (nearly dependent columns).
-Mat cholQR(const Mat& A) {
-    Mat Q = A;
-    for (int sweep = 0; sweep < 2; ++sweep) {
-        Mat G = Q.transpose() * Q;
-        Eigen::LLT<Mat> llt(G);
-        if (llt.info() != Eigen::Success) return thinQ(A);
-        const Mat L = llt.matrixL();
-        double dmin = std::numeric_limits<double>::infinity(), dmax = 0.0;
-        for (Index i = 0; i < L.rows(); ++i) {
-            dmin = std::min(dmin, L(i, i));
-            dmax = std::max(dmax, L(i, i));
-        }
-        if (!(dmin > 1e-7 * dmax)) return thinQ(A);  // cond(Q)^2 would eat the digits
-        // Q <- Q R^{-1} with R = L^T:  solve L X = Q^T, Q = X^T
-        Q = L.template triangularView<Eigen::Lower>().solve(Q.transpose()).transpose();
-    }
-    return Q;
-}
-
 // V - Y Y^T V  (Y may have zero columns)
 Mat project(const Mat& Y, const Mat& V) {
     if (Y.cols() == 0) return V;
@@ -149,14 +129,18 @@ double gershgorin(const SpRow& M) {
     return best;
 }
 
-// m-step Lanczos from x for the operator sign*M; three vectors live, no reorthogonalization.
-void lanczosTridiag(const SpRow& M, double sgn, const Vec& x, int m, Vec& al, Vec& be, double& nx) {
+// y = A x for a symmetric operator (a sparse matrix, or a structured one that is never formed)
+using MatVec = std::function<void(const Vec&, Vec&)>;
+
+// m-step Lanczos from x for the operator sign*A; three vectors live, no reorthogonalization.
+void lanczosTridiagOp(const MatVec& mv, double sgn, const Vec& x, int m, Vec& al, Vec& be, double& nx) {
     nx = x.norm();
-    Vec q = x / nx, qp = Vec::Zero(x.size());
+    Vec q = x / nx, qp = Vec::Zero(x.size()), v(x.size());
     double b = 0.0;
     std::vector<double> a_, b_;
     for (int j = 0; j < m; ++j) {
-        Vec v = sgn * (M * q);
+        mv(q, v);
+        v *= sgn;
         const double a = q.dot(v);
         v -= a * q;
         v -= b * qp;
@@ -173,17 +157,25 @@ void lanczosTridiag(const SpRow& M, double sgn, const Vec& x, int m, Vec& al, Ve
     be = Eigen::Map<const Vec>(b_.data(), static_cast<Index>(b_.size()));
 }
 
-// upper bound of the spectrum of sgn*M: min(Gershgorin, 30-step Lanczos Ritz maximum + 2%)
-double lmaxBound(const SpRow& M, double sgn, std::uint64_t seed) {
+void lanczosTridiag(const SpRow& M, double sgn, const Vec& x, int m, Vec& al, Vec& be, double& nx) {
+    lanczosTridiagOp([&](const Vec& v, Vec& y) { y.noalias() = M * v; }, sgn, x, m, al, be, nx);
+}
+
+// upper bound of the spectrum of sgn*A: min(a given Gershgorin-type bound, 30-step Lanczos Ritz maximum + 2%)
+double lmaxBoundOp(const MatVec& mv, Index n, double gersh, double sgn, std::uint64_t seed) {
     Rng rng({seed, 4242});
-    Vec x = randn(M.rows(), rng), al, be;
+    Vec x = randn(n, rng), al, be;
     double nx = 0.0;
-    lanczosTridiag(M, sgn, x, 30, al, be, nx);
+    lanczosTridiagOp(mv, sgn, x, 30, al, be, nx);
     Eigen::SelfAdjointEigenSolver<Mat> es;
     es.computeFromTridiagonal(al, be, Eigen::EigenvaluesOnly);
     const double v = es.eigenvalues().maxCoeff();
     const double lanc = v + 0.02 * std::abs(v) + 1e-9;
-    return std::min(gershgorin(M), lanc);
+    return std::min(gersh, lanc);
+}
+
+double lmaxBound(const SpRow& M, double sgn, std::uint64_t seed) {
+    return lmaxBoundOp([&](const Vec& v, Vec& y) { y.noalias() = M * v; }, M.rows(), gershgorin(M), sgn, seed);
 }
 
 // equal-count window boundaries from a Lanczos-quadrature density of states (6 Rademacher vectors, 300 steps)
@@ -281,6 +273,143 @@ double bandWindow(int b, int nb, double lo, double hi, double lam) {
 // ============================================================================================================
 namespace {
 
+// ============================================================================================================
+// BandFrame: an invertible tight frame of `nb` Chebyshev-filtered band signals g_b(A) x of a symmetric operator A with
+// spectrum inside [lo, hi]; sum_b g_b^2 = 1 (up to the polynomial truncation).  It needs nothing but mat-vecs.
+// ============================================================================================================
+struct BandFrame {
+    Index n = 0;
+    MatVec mv;
+    double lo = 0.0, hi = 0.0;
+    double matvecNs = 0.0;  // rough cost of one mat-vec, to decide whether threads pay
+    int nb = 16, m = 0;
+    Mat C;                  // (nb x m) Chebyshev coefficients of the windows
+    double defect = 0.0;    // sup_t |sum_b g_b(t)^2 - 1|: bounds the round-trip and Parseval errors (relative to |x|)
+
+    static Mat coefficients(int nb, int m, double lo, double hi) {
+        const Index N = static_cast<Index>(8) * m;
+        Vec lam(N);
+        for (Index k = 0; k < N; ++k) {
+            const double th = (static_cast<double>(k) + 0.5) * kPi / static_cast<double>(N);
+            lam[k] = 0.5 * (hi + lo) + 0.5 * (hi - lo) * std::cos(th);
+        }
+        Mat F(N, nb);
+        for (int b = 0; b < nb; ++b)
+            for (Index k = 0; k < N; ++k) F(k, b) = bandWindow(b, nb, lo, hi, lam[k]);
+        Mat C = Mat::Zero(nb, m);
+        Vec cs(N);
+        for (int j = 0; j < m; ++j) {
+            for (Index k = 0; k < N; ++k) cs[k] = std::cos(j * (static_cast<double>(k) + 0.5) * kPi / static_cast<double>(N));
+            C.col(j) = (F.transpose() * cs) * (2.0 / static_cast<double>(N));
+        }
+        C.col(0) *= 0.5;
+        return C;
+    }
+
+    // sup over the interval of |sum_b p_b^2 - 1| (the defect does not depend on the operator, only on nb and m)
+    static double frameDefect(const Mat& C) {
+        const int nb = static_cast<int>(C.rows()), m = static_cast<int>(C.cols());
+        const int K = 4 * m + 64;
+        double err = 0.0;
+        Vec cosv(m);
+        for (int q = 0; q < K; ++q) {
+            const double th = (static_cast<double>(q) + 0.5) * kPi / static_cast<double>(K);
+            for (int j = 0; j < m; ++j) cosv[j] = std::cos(j * th);
+            const Vec p = C * cosv;
+            err = std::max(err, std::abs(p.squaredNorm() - 1.0));
+        }
+        return err;
+    }
+
+    // degree: given, or the smallest one whose frame defect is at most 0.7 * tolerance (graph independent, deterministic)
+    BandFrame(Index n_, MatVec mv_, double lo_, double hi_, double matvecNs_, int bands, int degree, double tolerance)
+        : n(n_), mv(std::move(mv_)), lo(lo_ - 1e-9), hi(hi_), matvecNs(matvecNs_), nb(std::max(2, bands)) {
+        if (degree > 0) {
+            m = std::max(2, degree);
+            C = coefficients(nb, m, lo, hi);
+            defect = frameDefect(C);
+            return;
+        }
+        for (int cand = 6 * nb;; cand = static_cast<int>(cand * 1.06) + 1) {
+            if (cand > 4096) cand = 4096;
+            C = coefficients(nb, cand, lo, hi);
+            defect = frameDefect(C);
+            m = cand;
+            if (defect <= 0.7 * tolerance || cand >= 4096) break;
+        }
+    }
+
+    // Chebyshev recurrence applied to the columns of X; columns are independent (one per signal), and so are the bands
+    // that each term is accumulated into, so both loops go through parallel_for (which stays on the calling thread
+    // unless the work is big enough to pay for a thread).
+    Mat forward(const Mat& X) const {
+        const double c0 = 0.5 * (hi + lo), h = 0.5 * (hi - lo);
+        Mat out(static_cast<Index>(nb) * n, X.cols());
+        const double perColumnNs = static_cast<double>(m) * (matvecNs + static_cast<double>(nb) * static_cast<double>(n));
+        utils::parallel_for(static_cast<size_t>(X.cols()), perColumnNs, [&](size_t cb, size_t ce) {
+            for (size_t c = cb; c < ce; ++c) {
+                // row-major view of the output column itself: band b is contiguous and nothing is copied afterwards
+                Eigen::Map<RowMat> Y(out.data() + static_cast<Index>(c) * out.rows(), nb, n);
+                Y.setZero();
+                Vec t0 = X.col(static_cast<Index>(c)), t1(n), t2(n), w(n);
+                mv(t0, w);
+                t1 = (w - c0 * t0) / h;
+                for (int b = 0; b < nb; ++b) Y.row(b) = C(b, 0) * t0.transpose() + C(b, 1) * t1.transpose();
+                for (int j = 2; j < m; ++j) {
+                    mv(t1, w);
+                    t2 = (2.0 / h) * (w - c0 * t1) - t0;
+                    utils::parallel_for(static_cast<size_t>(nb), static_cast<double>(n) * 1.0, [&](size_t bb, size_t be) {
+                        for (size_t b = bb; b < be; ++b) Y.row(static_cast<Index>(b)) += C(static_cast<Index>(b), j) * t2.transpose();
+                    });
+                    t0.swap(t1);
+                    t1.swap(t2);
+                }
+            }
+        });
+        return out;
+    }
+
+    // x = sum_b g_b(A) y_b.  The bands are independent, so they are done one at a time with a few vectors of length n
+    // (instead of n x nb matrices): same number of mat-vecs, memory O(n) instead of O(n * nb).  Bands are shared between
+    // threads when the work pays for them (each thread accumulates its own sum).
+    Mat backward(const Mat& Xh) const {
+        const double c0 = 0.5 * (hi + lo), h = 0.5 * (hi - lo);
+        if (Xh.rows() != static_cast<Index>(nb) * n)
+            throw std::invalid_argument("SparseGraphFourier::backward: x_hat part has " + std::to_string(Xh.rows()) + " rows, expected bandCount*n = " +
+                                        std::to_string(static_cast<Index>(nb) * n));
+        Mat out = Mat::Zero(n, Xh.cols());
+        const double perBandNs = static_cast<double>(m) * (matvecNs + 4.0 * static_cast<double>(n));
+        for (Index c = 0; c < Xh.cols(); ++c) {
+            const Eigen::Map<const RowMat> Y(Xh.data() + c * Xh.rows(), nb, n);  // no copy
+            const size_t pieces = std::max<size_t>(1, std::min<size_t>(static_cast<size_t>(nb), utils::threads_for(perBandNs * nb)));
+            std::vector<Vec> part(pieces);
+            utils::run_parallel(pieces, [&](size_t k) {
+                const int b0 = static_cast<int>(static_cast<size_t>(nb) * k / pieces), b1 = static_cast<int>(static_cast<size_t>(nb) * (k + 1) / pieces);
+                Vec acc = Vec::Zero(n), t0(n), t1(n), t2(n), w(n);
+                for (int b = b0; b < b1; ++b) {
+                    t0 = Y.row(b).transpose();
+                    mv(t0, w);
+                    t1 = (w - c0 * t0) / h;
+                    acc += C(b, 0) * t0 + C(b, 1) * t1;
+                    for (int j = 2; j < m; ++j) {  // t2 = 2 (A t1 - c0 t1) / h - t0; the three vectors rotate
+                        mv(t1, w);
+                        t2 = (2.0 / h) * (w - c0 * t1) - t0;
+                        acc += C(b, j) * t2;
+                        t0.swap(t1);
+                        t1.swap(t2);
+                    }
+                }
+                part[k] = std::move(acc);
+            });
+            Vec xr = Vec::Zero(n);
+            for (const Vec& v : part) xr += v;
+            out.col(c) = xr;
+        }
+        return out;
+    }
+};
+
+
 using Options = SparseGraphFourier::Options;
 using Method = SparseGraphFourier::Method;
 using Psd = SparseGraphFourier::Psd;
@@ -333,8 +462,16 @@ struct Engine {
     // spectrum
     double lo = 0.0, hi = 0.0, specNorm = 1.0;
 
+    // accuracy of the exact engine, derived from Options::tolerance (defaults: 1e-6, 1e-5, 1e-4).  The basis is always
+    // orthonormalized, so the round trip stays exact; these only decide how well each vector solves M v = theta v.
+    double eigTol = 1e-6;       // Lanczos convergence (Spectra)
+    double acceptTol = 1e-5;    // a Ritz pair is accepted only with a true residual below this (relative to the spectral radius)
+    double residualTol = 1e-4;  // cleanup: vectors with a larger residual (relative to the spectral radius) are dropped
+
     // shift-invert
     std::vector<double> bd, los, minlo;
+    std::vector<Index> expectedCount;  // eigenvalues of each window, counted once by Sylvester's law of inertia
+    Index maxExpected = 0;
     int p = 16;
     std::vector<std::unique_ptr<Worker>> workers;
     bool windowsReady = false;
@@ -345,11 +482,13 @@ struct Engine {
     bool cacheReady = false, cacheEnabled = false;
 
     // band
-    Mat C;  // (nb x m) Chebyshev coefficients
-    double bLo = 0.0, bHi = 0.0;
+    std::unique_ptr<BandFrame> band;
 
     // ---------------------------------------------------------------------------------------------------- init
-    Engine(const SpRow& Msym, const Options& opts, bool psd) : o(opts), M(Msym), psdKnown(psd) {
+    Engine(SpRow Msym, const Options& opts, bool psd) : o(opts), M(std::move(Msym)), psdKnown(psd) {
+        eigTol = std::min(1e-6, std::max(1e-12, o.tolerance * 1e-3));
+        acceptTol = std::min(1e-5, std::max(1e-11, o.tolerance * 1e-2));
+        residualTol = std::min(1e-4, std::max(1e-10, o.tolerance * 1e-1));
         n = M.rows();
         if (n < SparseGraphFourier::kMinSize)
             throw std::invalid_argument("SparseGraphFourier: the part of the matrix handled by the iterative engine has fewer than " +
@@ -380,12 +519,21 @@ struct Engine {
         w.analyzed = true;
     }
 
-    // numeric factorization of M - s I into w.ldlt; false on a zero pivot (shift exactly on an eigenvalue)
-    bool factorAt(Worker& w, double s) {
+    // numeric factorization of M - s I into w.ldlt.  False on a zero or negligible pivot, i.e. a shift that sits on an
+    // eigenvalue to rounding accuracy: grids and other structured graphs have exact eigenvalues, the middle of a window
+    // may be one of them, and then the factor, the solves and the inertia are noise.  minPivot (optional) receives the
+    // smallest |pivot|, a direct measure of how far the shift is from the spectrum.
+    bool factorAt(Worker& w, double s, double* minPivot = nullptr) {
         ensureAnalyzed(w);
         SpCol A = Mc - s * I;
         w.ldlt.factorize(A);
-        return w.ldlt.info() == Eigen::Success;
+        if (w.ldlt.info() != Eigen::Success) {
+            if (minPivot) *minPivot = 0.0;
+            return false;
+        }
+        const double piv = w.ldlt.vectorD().cwiseAbs().minCoeff();
+        if (minPivot) *minPivot = piv;
+        return piv >= kMinPivot * specNorm;
     }
 
     // number of eigenvalues strictly below t = number of negative pivots of M - tI (Sylvester's law of inertia)
@@ -411,13 +559,37 @@ struct Engine {
         inf.hi = hi;
     }
 
-    // seconds per window, MEASURED on a scattered sample of windows (the cost depends on the factor, on how clustered
-    // the eigenvalues are and on the machine, so it is measured rather than modelled).  The cost is very uneven (a window
-    // with a heavily repeated eigenvalue costs far more than its neighbours), so the sample is at least 5 windows and
-    // 5% of them (at most 40), spread by a low-discrepancy sequence; it stops early once the estimate is clearly over the
-    // budget, so that a hopeless matrix does not spend a long time proving it.
-    double pilotSecondsPerWindow() {
-        ensureWindows();
+    void windowBounds(size_t i, double& wlo, double& whi) const {
+        const double a = bd[i], b = bd[i + 1], w = b - a;
+        wlo = a - kWindowPad * w;
+        whi = b + kWindowPad * w;
+    }
+
+    // eigenvalues of window i (exact, by inertia), counted on first use and then cached (-1 = not counted yet).  Each
+    // window writes only its own slot, so windows can be counted from several threads.
+    Index windowCount(Worker& w, size_t i) {
+        if (expectedCount[i] < 0) {
+            double wlo, whi;
+            windowBounds(i, wlo, whi);
+            const Index cHi = countBelow(w, whi), cLo = countBelow(w, wlo);
+            expectedCount[i] = cHi - cLo;
+        }
+        return expectedCount[i];
+    }
+
+    // count every window; stops at the first one with more than stopAbove eigenvalues (returns false then)
+    bool countAllWindows(Worker& w, double stopAbove) {
+        const size_t W = bd.size() - 1;
+        for (size_t i = 0; i < W; ++i) {
+            maxExpected = std::max(maxExpected, windowCount(w, i));
+            if (static_cast<double>(maxExpected) > stopAbove) return false;
+        }
+        return true;
+    }
+
+    // A scattered sample of windows (low-discrepancy), at least 5 and 5% of them, at most 40.  The cost of a window is very
+    // uneven (a heavily repeated eigenvalue costs far more than its neighbours), hence a spread-out sample.
+    std::vector<size_t> pilotPicks() const {
         const size_t W = bd.size() - 1;
         const size_t want = std::min<size_t>(W, std::min<size_t>(40, std::max<size_t>(5, static_cast<size_t>(std::ceil(0.05 * static_cast<double>(W))))));
         std::vector<size_t> pick;
@@ -432,17 +604,37 @@ struct Engine {
                 pick.push_back(i);
             }
         }
-        Worker& w0 = worker(0);
+        return pick;
+    }
+
+    // Strictly-lower nonzeros of the LDL^T factor under the AMD ordering, counted with an EARLY EXIT: false as soon as the
+    // count passes `cap`.  This is Davis' column-count walk over the elimination tree, whose work is the number of factor
+    // entries it visits, so a hopeless matrix (an expander: nnz(L) in the billions, past the 32-bit indices of the
+    // factorization) costs about `cap` steps instead of the full symbolic analysis and its allocations.
+    bool fillWithinCap(double cap) const {
+        Eigen::AMDOrdering<int> amd;
+        Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic, int> Pinv;
+        amd(Mc, Pinv);
+        const Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic, int> P = Pinv.inverse();
+        SpCol U;
+        U.template selfadjointView<Eigen::Upper>() = Mc.template selfadjointView<Eigen::Lower>().twistedBy(P);
+        const Index nn = U.cols();
+        std::vector<int> parent(static_cast<size_t>(nn), -1), flag(static_cast<size_t>(nn), -1);
         double total = 0.0;
-        size_t done = 0;
-        for (size_t i : pick) {
-            const auto t0 = std::chrono::steady_clock::now();
-            (void)rawWindow(i, w0);
-            total += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-            ++done;
-            if (done >= 3 && total / static_cast<double>(done) * static_cast<double>(W) / 3600.0 > 2.0 * o.timeBudgetHours) break;
+        for (Index k = 0; k < nn; ++k) {
+            flag[k] = static_cast<int>(k);
+            for (SpCol::InnerIterator it(U, k); it; ++it) {
+                int i = static_cast<int>(it.row());
+                if (i >= k) continue;
+                for (; flag[i] != k; i = parent[i]) {
+                    if (parent[i] == -1) parent[i] = static_cast<int>(k);
+                    total += 1.0;
+                    flag[i] = static_cast<int>(k);
+                }
+                if (total > cap) return false;
+            }
         }
-        return done ? total / static_cast<double>(done) : 0.0;
+        return true;
     }
 
     Method decide() {
@@ -452,10 +644,22 @@ struct Engine {
         }
         // symbolic analysis only: the exact fill is known before a single factor entry is computed
         Worker& w0 = worker(0);
+        const double limit = o.memFactor * std::log2(static_cast<double>(n));
+        if (o.method != Method::ShiftInvert) {
+            // the fill rule below says: (nnz(L)+nnz(U))/n = (2 strict + 2 n)/n <= limit.  Check it with an early exit first.
+            const double cap = std::min(2.0e9, static_cast<double>(n) * std::max(0.0, 0.5 * limit - 1.0));
+            if (!fillWithinCap(cap)) {
+                inf.fillPerVertex = std::nextafter(limit, std::numeric_limits<double>::infinity());  // only known to exceed the limit: counting stopped there
+                inf.fillLimit = limit;
+                std::ostringstream r;
+                r << "factor fill > " << limit << "/vertex = memFactor*log2(n) (counting stopped at the limit): memory would not stay O(n log n)";
+                inf.reason = r.str();
+                return Method::Band;
+            }
+        }
         ensureAnalyzed(w0);
         const double strict = w0.ldlt.symbolicStrictNnz();
         const double fill = (2.0 * strict + 2.0 * n) / static_cast<double>(n);  // nnz(L)+nnz(U) per vertex of an LU
-        const double limit = o.memFactor * std::log2(static_cast<double>(n));
         inf.fillPerVertex = fill;
         inf.fillLimit = limit;
         p = o.windowSize > 0 ? o.windowSize : (fill >= 100.0 ? 32 : 16);
@@ -466,16 +670,54 @@ struct Engine {
             inf.reason = s.str();
             return Method::Band;
         }
-        double perWindow = 0.0;
-        try {
-            perWindow = pilotSecondsPerWindow();
-        } catch (const std::exception& e) {
-            if (o.method == Method::ShiftInvert) throw;
-            s << "shift-invert failed on a pilot window (" << e.what() << ")";
-            inf.reason = s.str();
-            return Method::Band;
-        }
+        // Order matters: the exact per-window count is cheap for a handful of windows and costs two factorizations per window
+        // for all of them, so (1) count and check the sampled windows, (2) time the sample, and only (3) if the exact engine
+        // is still plausible, count everything.  A window is materialized (n x count doubles), so a heavily repeated
+        // eigenvalue breaks the memory budget no matter how small the factor is (a star: fill ~2/vertex, one eigenvalue of
+        // multiplicity n-2).
+        ensureWindows();
         inf.windows = static_cast<Index>(bd.size() - 1);
+        const double windowLimit = o.memFactor * std::log2(static_cast<double>(n));
+        const bool forced = (o.method == Method::ShiftInvert);
+        auto heavy = [&](Index c) {
+            s << "a window holds " << c << " eigenvectors > " << windowLimit << " = memFactor*log2(n): a heavily repeated eigenvalue would need n x " << c
+              << " doubles (twin vertices and small pieces were already removed)";
+            inf.reason = s.str();
+        };
+        // one window at a time: count it, check the memory rule on it, time it, and stop as soon as the answer is clear
+        // (counting all the sampled windows first would cost two factorizations each before the first timing)
+        const std::vector<size_t> pick = pilotPicks();
+        double perWindow = 0.0;
+        {
+            double total = 0.0;
+            size_t done = 0;
+            const size_t W = bd.size() - 1;
+            const auto start = std::chrono::steady_clock::now();
+            try {
+                for (size_t i : pick) {
+                    const Index c = windowCount(w0, i);
+                    maxExpected = std::max(maxExpected, c);
+                    if (!forced && static_cast<double>(c) > windowLimit) {
+                        heavy(c);
+                        return Method::Band;
+                    }
+                    const auto t0 = std::chrono::steady_clock::now();
+                    (void)rawWindow(i, w0);
+                    total += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                    ++done;
+                    const double est = total / static_cast<double>(done) * static_cast<double>(W) / 3600.0;  // hours of one pass
+                    if (est > 20.0 * o.timeBudgetHours) break;                       // hopeless: one window is enough to see it
+                    if (done >= 3 && est > 2.0 * o.timeBudgetHours) break;           // clearly over the budget
+                    if (std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() > std::max(5.0, 0.01 * 3600.0 * o.timeBudgetHours)) break;  // at most 1% of the budget
+                }
+            } catch (const std::exception& e) {
+                if (forced) throw;
+                s << "shift-invert failed on a pilot window (" << e.what() << ")";
+                inf.reason = s.str();
+                return Method::Band;
+            }
+            perWindow = done ? total / static_cast<double>(done) : 0.0;
+        }
         inf.modelHours = perWindow * static_cast<double>(inf.windows) / 3600.0;
         if (o.method == Method::ShiftInvert) {
             s << "method forced to ShiftInvert (factor fill " << fill << "/vertex, rule limit " << limit << ")";
@@ -486,6 +728,10 @@ struct Engine {
             s << "memory OK (fill " << fill << "/vertex) but one pass is estimated at " << inf.modelHours << " h on 1 core (" << perWindow << " s x "
               << inf.windows << " windows, measured) > budget " << o.timeBudgetHours << " h";
             inf.reason = s.str();
+            return Method::Band;
+        }
+        if (!forced && !countAllWindows(w0, windowLimit)) {  // the exact engine is plausible: look at every window before committing
+            heavy(maxExpected);
             return Method::Band;
         }
         s << "factor fill " << fill << "/vertex <= " << limit << "; one pass estimated at " << inf.modelHours * 60.0 << " min on 1 core (" << perWindow
@@ -518,6 +764,19 @@ struct Engine {
         bd.clear();
         for (double v : b)
             if (v >= lo - 1e-9) bd.push_back(v);
+        // Boundaries of the density-of-states cut can pile up on one heavily repeated eigenvalue (tori, hypercubes,
+        // stars...) and leave windows of zero width, in which no shift keeps clear of that eigenvalue.  Merge any
+        // window narrower than a millionth of the spectrum into its neighbour (the last boundary is always kept).
+        {
+            const double minW = 1e-6 * std::max(hi - lo, 1e-12);
+            std::vector<double> merged;
+            for (size_t q = 0; q < bd.size(); ++q) {
+                const bool last = (q + 1 == bd.size());
+                if (merged.empty() || bd[q] - merged.back() >= minW) merged.push_back(bd[q]);
+                else if (last) merged.back() = bd[q];
+            }
+            if (merged.size() >= 2) bd = std::move(merged);
+        }
         const size_t W = bd.size() - 1;
         los.assign(W, 0.0);
         minlo.assign(W, 0.0);
@@ -528,6 +787,8 @@ struct Engine {
             minlo[i] = run;  // min over this and all LATER windows
         }
         inf.windows = static_cast<Index>(W);
+        expectedCount.assign(W, -1);
+        maxExpected = 0;
         Rng rng({12345});
         signRef = randn(n, rng);
         windowsReady = true;
@@ -541,17 +802,17 @@ struct Engine {
         if (k <= 0) return;
         Mat G(n, k);
         for (Index j = 0; j < k; ++j) G.col(j) = randn(n, rng);
-        Mat Z = cholQR(project(Y, G));
+        Mat Z = thinQ(project(Y, G));
         Mat Zr;
         Vec w, res;
         std::vector<char> inw;
         const int iters = 200;
-        const double tol = 1e-11 * specNorm;
+        const double tol = 0.01 * acceptTol * specNorm;
         for (int it = 0; it < iters; ++it) {
             Mat R = project(Y, Z);
             Mat S(n, k);
             for (Index j = 0; j < k; ++j) S.col(j) = w_.ldlt.solve(R.col(j));
-            Z = cholQR(project(Y, S));
+            Z = thinQ(project(Y, S));
             if (it % 4 == 3 || it == iters - 1) {
                 Mat H = Z.transpose() * (M * Z);
                 Eigen::SelfAdjointEigenSolver<Mat> es((H + H.transpose()) * 0.5);
@@ -573,7 +834,7 @@ struct Engine {
         Zr = project(Y, Zr);
         std::vector<Index> ok;
         for (Index j = 0; j < k; ++j)
-            if (inw[j] && res[j] < 1e-8 * specNorm) ok.push_back(j);
+            if (inw[j] && res[j] < acceptTol * specNorm) ok.push_back(j);
         Yb.resize(n, static_cast<Index>(ok.size()));
         tb.resize(static_cast<Index>(ok.size()));
         for (size_t j = 0; j < ok.size(); ++j) {
@@ -589,18 +850,32 @@ struct Engine {
         double sg = 0.5 * (wlo + whi);
         RawWindow R;
         R.Y = Mat(n, 0);
-        const Index cHi = countBelow(wk, whi), cLo = countBelow(wk, wlo);
-        R.expected = cHi - cLo;
+        R.expected = windowCount(wk, i);
         if (R.expected <= 0) return R;
-        bool ok = false;
-        for (int tr = 0; tr < 9; ++tr) {  // sigma exactly on a (multiple) eigenvalue -> singular: nudge it inside the window
-            if (factorAt(wk, sg)) {
-                ok = true;
-                break;
+        // The shift: any point of the window works, but it must stay clear of the eigenvalues (the operator has a
+        // pole at each of them).  Try the middle first, then points at irrational fractions of the window, and keep the
+        // one whose smallest pivot is largest; the first one that is comfortably clear ends the search.
+        {
+            static const double offs[] = {0.0, 0.1309, -0.1309, 0.2718, -0.2718, 0.3819, -0.3819, 0.0521, -0.0521};
+            const double mid = 0.5 * (wlo + whi), width = whi - wlo;
+            double bestS = mid, bestPiv = -1.0, lastS = mid;
+            bool any = false;
+            for (double off : offs) {
+                const double cand = mid + off * width;
+                double piv = 0.0;
+                const bool good = factorAt(wk, cand, &piv);
+                lastS = cand;
+                if (good && piv > bestPiv) {
+                    bestPiv = piv;
+                    bestS = cand;
+                    any = true;
+                }
+                if (good && piv >= kClearPivot * specNorm) break;
             }
-            sg += 1e-9 * std::max({1.0, std::abs(sg), std::abs(hi)}) * std::pow(10.0, tr) * ((tr % 2 == 0) ? 1.0 : -1.0);
+            if (!any) throw std::runtime_error("SparseGraphFourier: could not factorize any shift inside a window");
+            sg = bestS;
+            if (lastS != bestS) (void)factorAt(wk, sg);  // the factor in wk must belong to the chosen shift
         }
-        if (!ok) throw std::runtime_error("SparseGraphFourier: could not factorize any shift inside a window");
 
         const Index cap = R.expected + 16;
         Mat Y(n, cap);
@@ -611,7 +886,7 @@ struct Engine {
             Mat Yk = Y.leftCols(yc);
             Index k = std::min<Index>(R.expected - yc + extra, n - yc - 2);
             if (k < 1) break;
-            const Index ncv = std::min<Index>(n - 1, 2 * k + 1);
+            const Index ncv = std::min<Index>(n - 1, static_cast<Index>(kNcvScale * static_cast<double>(k)) + kNcvExtra);
             if (ncv <= k) break;
             Rng rng({o.seed + 1, static_cast<std::uint64_t>(i), static_cast<std::uint64_t>(ps)});
             Vec v0 = project(Yk, randn(n, rng));
@@ -621,7 +896,7 @@ struct Engine {
                 ShiftInvertOp op(wk.ldlt, Yk);
                 Spectra::SymEigsShiftSolver<ShiftInvertOp> eigs(op, k, ncv, sg);
                 eigs.init(v0.data());
-                eigs.compute(Spectra::SortRule::LargestMagn, kEigMaxRestarts, kEigTol, Spectra::SortRule::LargestAlge);
+                eigs.compute(Spectra::SortRule::LargestMagn, kEigMaxRestarts, eigTol, Spectra::SortRule::LargestAlge);
                 ev = eigs.eigenvalues();  // converged ones only
                 if (ev.size() > 0) Z = eigs.eigenvectors();
             } catch (const std::exception&) {
@@ -638,7 +913,7 @@ struct Engine {
                 const double nz = z.norm();
                 // Lanczos copies of a repeated eigenvalue can be reported "converged" with a poor residual:
                 // reject them here, the block fallback below recovers the missing directions properly
-                if (nz > 0.5 && yc < cap && (M * (z / nz) - ev[j] * (z / nz)).norm() <= kAcceptTol * specNorm) {
+                if (nz > 0.5 && yc < cap && (M * (z / nz) - ev[j] * (z / nz)).norm() <= acceptTol * specNorm) {
                     Y.col(yc) = z / nz;
                     th[yc] = ev[j];
                     ++yc;
@@ -646,10 +921,6 @@ struct Engine {
                 }
             }
             if (yc >= R.expected || added == 0) break;
-            // Lanczos finds one vector per DISTINCT eigenvalue: when the first pass recovered only a small part of what
-            // the inertia promised, the eigenvalues are heavily repeated and further deflated passes would each cost a full
-            // Lanczos run for a few vectors; the block fallback gets them all at once
-            if (ps == 0 && static_cast<double>(yc) < 0.3 * static_cast<double>(R.expected)) break;
         }
         Mat Yf = Y.leftCols(yc);
         Vec tf = th.head(yc);
@@ -734,7 +1005,7 @@ struct Engine {
         std::vector<Vec> thetas;
         Index kept = 0, shortfall = 0, blockFills = 0;
         const double delta = 1e-7 * std::max(hi - lo, 1e-12);
-        const double rtol = kResidualTol * specNorm;
+        const double rtol = residualTol * specNorm;
 
         // how many windows at once: as many as the work can feed (one factorization each)
         const size_t T = std::max<size_t>(1, std::min<size_t>(W, utils::threads_for(inf.modelHours * 3600.0 * 1e9)));
@@ -832,87 +1103,15 @@ struct Engine {
 
     // ---------------------------------------------------------------------------------------------------- band
     void initBand() {
-        bLo = lo - 1e-9;
-        bHi = hi;
-        const int nb = std::max(2, o.bandCount), m = std::max(2, o.bandDegree);
-        const Index N = static_cast<Index>(8) * m;
-        Vec lam(N);
-        for (Index k = 0; k < N; ++k) {
-            const double th = (static_cast<double>(k) + 0.5) * kPi / static_cast<double>(N);
-            lam[k] = 0.5 * (bHi + bLo) + 0.5 * (bHi - bLo) * std::cos(th);
-        }
-        Mat F(N, nb);
-        for (int b = 0; b < nb; ++b)
-            for (Index k = 0; k < N; ++k) F(k, b) = bandWindow(b, nb, bLo, bHi, lam[k]);
-        C = Mat::Zero(nb, m);
-        Vec cs(N);
-        for (int j = 0; j < m; ++j) {
-            for (Index k = 0; k < N; ++k) cs[k] = std::cos(j * (static_cast<double>(k) + 0.5) * kPi / static_cast<double>(N));
-            C.col(j) = (F.transpose() * cs) * (2.0 / static_cast<double>(N));
-        }
-        C.col(0) *= 0.5;
-    }
-
-    // Chebyshev recurrence applied to the columns of X; columns are independent (one per signal), and so are the
-    // bands that each term is accumulated into, so both loops go through parallel_for (which stays on the calling
-    // thread unless the work is big enough to pay for a thread).
-    Mat bandForward(const Mat& X) {
-        const int nb = static_cast<int>(C.rows());
-        const int m = static_cast<int>(C.cols());
-        const double c0 = 0.5 * (bHi + bLo), h = 0.5 * (bHi - bLo);
-        Mat out(static_cast<Index>(nb) * n, X.cols());
-        const double perColumnNs = static_cast<double>(m) * (static_cast<double>(M.nonZeros()) + static_cast<double>(nb) * n) * 1.0;
-        utils::parallel_for(static_cast<size_t>(X.cols()), perColumnNs, [&](size_t cb, size_t ce) {
-            for (size_t c = cb; c < ce; ++c) {
-                RowMat Y = RowMat::Zero(nb, n);  // row-major: band b is contiguous
-                Vec t0 = X.col(static_cast<Index>(c)), t1 = (M * t0 - c0 * t0) / h;
-                for (int b = 0; b < nb; ++b) Y.row(b) = C(b, 0) * t0.transpose() + C(b, 1) * t1.transpose();
-                for (int j = 2; j < m; ++j) {
-                    Vec t2 = 2.0 * ((M * t1 - c0 * t1) / h) - t0;
-                    utils::parallel_for(static_cast<size_t>(nb), static_cast<double>(n) * 1.0, [&](size_t bb, size_t be) {
-                        for (size_t b = bb; b < be; ++b) Y.row(static_cast<Index>(b)) += C(static_cast<Index>(b), j) * t2.transpose();
-                    });
-                    t0 = std::move(t1);
-                    t1 = std::move(t2);
-                }
-                out.col(static_cast<Index>(c)) = Eigen::Map<const Vec>(Y.data(), static_cast<Index>(nb) * n);
-            }
-        });
-        return out;
-    }
-
-    Mat bandBackward(const Mat& Xh) {
-        const int nb = static_cast<int>(C.rows());
-        const int m = static_cast<int>(C.cols());
-        const double c0 = 0.5 * (bHi + bLo), h = 0.5 * (bHi - bLo);
-        if (Xh.rows() != static_cast<Index>(nb) * n)
-            throw std::invalid_argument("SparseGraphFourier::backward: x_hat part has " + std::to_string(Xh.rows()) + " rows, expected bandCount*n = " +
-                                        std::to_string(static_cast<Index>(nb) * n));
-        Mat out(n, Xh.cols());
-        const double perColumnNs = static_cast<double>(m) * (static_cast<double>(M.nonZeros()) * nb + static_cast<double>(nb) * n) * 1.0;
-        utils::parallel_for(static_cast<size_t>(Xh.cols()), perColumnNs, [&](size_t cb, size_t ce) {
-            for (size_t c = cb; c < ce; ++c) {
-                Mat Xc = Xh.col(static_cast<Index>(c));
-                Eigen::Map<const RowMat> Y(Xc.data(), nb, n);
-                Mat Z0 = Y.transpose();  // n x nb
-                Mat Z1 = (M * Z0 - c0 * Z0) / h;
-                Vec xr = Z0 * C.col(0) + Z1 * C.col(1);
-                for (int j = 2; j < m; ++j) {
-                    Mat Z2 = 2.0 * ((M * Z1 - c0 * Z1) / h) - Z0;
-                    xr += Z2 * C.col(j);
-                    Z0 = std::move(Z1);
-                    Z1 = std::move(Z2);
-                }
-                out.col(static_cast<Index>(c)) = xr;
-            }
-        });
-        return out;
+        band.reset(new BandFrame(n, [this](const Vec& v, Vec& y) { y.noalias() = M * v; }, lo, hi, static_cast<double>(M.nonZeros()), o.bandCount, o.bandDegree, o.tolerance));
+        inf.bandDegree = band->m;
+        inf.bandDefect = band->defect;
     }
 
     // ---------------------------------------------------------------------------------------------------- transforms
     Index coefficientCount() {
         init();
-        if (inf.method == Method::Band) return C.rows() * n;
+        if (inf.method == Method::Band) return static_cast<Index>(band->nb) * n;
         return basisDone ? theta.size() : n;
     }
 
@@ -924,7 +1123,7 @@ struct Engine {
 
     Mat forward(const Mat& X) {
         init();
-        if (inf.method == Method::Band) return bandForward(X);
+        if (inf.method == Method::Band) return band->forward(X);
         std::vector<Mat> parts;
         Index total = 0;
         pass([&](const Mat& Y, const Vec&) {
@@ -942,7 +1141,7 @@ struct Engine {
 
     Mat backward(const Mat& Xh) {
         init();
-        if (inf.method == Method::Band) return bandBackward(Xh);
+        if (inf.method == Method::Band) return band->backward(Xh);
         Mat y = Mat::Zero(n, Xh.cols());
         Index off = 0;
         pass([&](const Mat& Y, const Vec&) {
@@ -1138,17 +1337,35 @@ Twins buildTwins(const SpRow& M) {
 }
 
 SpRow reduceByTwins(const SpRow& M, const Twins& tw) {
-    std::vector<Eigen::Triplet<double>> t;
-    t.reserve(static_cast<size_t>(M.nonZeros()));
-    for (Index u = 0; u < M.outerSize(); ++u)
-        for (SpRow::InnerIterator it(M, u); it; ++it) {
-            const int a = tw.cls[u], b = tw.cls[it.col()];
-            t.emplace_back(a, b, it.value() * tw.invsq[a] * tw.invsq[b]);
+    // Q^T M Q accumulated row by row of the quotient: only the upper triangle is computed (and then mirrored), so the
+    // result is exactly symmetric and no list of triplets (24 bytes per entry of M) is ever built
+    const Index m = tw.m;
+    std::vector<int> outer(static_cast<size_t>(m) + 1, 0), inner;
+    std::vector<double> val;
+    std::vector<int> mark(static_cast<size_t>(m), -1), cols;
+    std::vector<double> acc(static_cast<size_t>(m), 0.0);
+    for (Index c = 0; c < m; ++c) {
+        cols.clear();
+        for (Index q = tw.start[c]; q < tw.start[c + 1]; ++q)
+            for (SpRow::InnerIterator it(M, tw.members[q]); it; ++it) {
+                const int b = tw.cls[it.col()];
+                if (b < c) continue;
+                if (mark[b] != c) {
+                    mark[b] = static_cast<int>(c);
+                    acc[b] = 0.0;
+                    cols.push_back(b);
+                }
+                acc[b] += it.value();
+            }
+        std::sort(cols.begin(), cols.end());
+        for (int b : cols) {
+            inner.push_back(b);
+            val.push_back(acc[b] * tw.invsq[c] * tw.invsq[b]);
         }
-    SpRow R(tw.m, tw.m);
-    R.setFromTriplets(t.begin(), t.end());
-    SpRow Rt = R.transpose();
-    SpRow S = (R + Rt) * 0.5;  // the sums were taken in different orders: make it exactly symmetric
+        outer[c + 1] = static_cast<int>(inner.size());
+    }
+    Eigen::Map<const SpRow> upper(m, m, static_cast<Index>(inner.size()), outer.data(), inner.data(), val.data());
+    SpRow S = upper.template selfadjointView<Eigen::Upper>();
     S.makeCompressed();
     return S;
 }
@@ -1211,23 +1428,102 @@ struct SparseGraphFourier::Impl {
     Vec thetaAll;
     bool thetaReady = false;
 
+    // structured operator  M = S + U B U^T  (never formed): band engine only
+    bool structured = false;
+    SpRow S;
+    std::vector<int> part;
+    Mat Bm;
+    std::unique_ptr<BandFrame> sband;
+
+    Impl(const SpRow& S_, const std::vector<int>& part_, const Mat& B_, const Options& opts) : o(opts), S(S_), part(part_), Bm(B_) {
+        structured = true;
+        if (S.rows() != S.cols()) throw std::invalid_argument("SparseGraphFourier::fromStructured: S must be square");
+        n = S.rows();
+        if (n == 0) throw std::invalid_argument("SparseGraphFourier::fromStructured: empty matrix");
+        if (static_cast<Index>(part.size()) != n) throw std::invalid_argument("SparseGraphFourier::fromStructured: partOf must have one entry per vertex");
+        if (Bm.rows() != Bm.cols() || Bm.rows() < 1) throw std::invalid_argument("SparseGraphFourier::fromStructured: B must be square (r x r)");
+        for (int q : part)
+            if (q < 0 || q >= Bm.rows()) throw std::invalid_argument("SparseGraphFourier::fromStructured: partOf entries must be in [0, r)");
+        if ((Bm - Bm.transpose()).cwiseAbs().maxCoeff() > 1e-12 * std::max(1.0, Bm.cwiseAbs().maxCoeff()))
+            throw std::invalid_argument("SparseGraphFourier::fromStructured: B must be symmetric");
+        double mx = 0.0, asym = 0.0;
+        for (Index k = 0; k < S.outerSize(); ++k)
+            for (SpRow::InnerIterator it(S, k); it; ++it) {
+                mx = std::max(mx, std::abs(it.value()));
+                asym = std::max(asym, std::abs(it.value() - S.coeff(it.col(), it.row())));
+            }
+        if (asym > 1e-10 * std::max(1.0, mx)) throw std::invalid_argument("SparseGraphFourier::fromStructured: S must be symmetric");
+        if (o.method == Method::ShiftInvert)
+            throw std::invalid_argument("SparseGraphFourier::fromStructured: a structured operator supports only the Band engine (it has no factorization)");
+        S.makeCompressed();
+        inf.n = n;
+        inf.method = Method::Auto;
+    }
+
+    void initStructured() {
+        const Index r = Bm.rows();
+        Vec size = Vec::Zero(r);
+        for (int q : part) size[q] += 1.0;
+        // Gershgorin: the row sum of |S| plus the row sum of |U B U^T| of that vertex's part
+        double gersh = 0.0;
+        {
+            Vec rowB(r);
+            for (Index p = 0; p < r; ++p) rowB[p] = (Bm.row(p).cwiseAbs().transpose().array() * size.array()).sum();
+            for (Index i = 0; i < n; ++i) {
+                double sum = rowB[part[i]];
+                for (SpRow::InnerIterator it(S, i); it; ++it) sum += std::abs(it.value());
+                gersh = std::max(gersh, sum);
+            }
+        }
+        MatVec mv = [this, r](const Vec& x, Vec& y) {
+            y.noalias() = S * x;
+            Vec t = Vec::Zero(r);
+            for (Index j = 0; j < n; ++j) t[part[j]] += x[j];
+            const Vec u = Bm * t;
+            for (Index i = 0; i < n; ++i) y[i] += u[part[i]];
+        };
+        const bool psd = (o.psd == Psd::Yes);
+        const double hi = lmaxBoundOp(mv, n, gersh, +1.0, o.seed);
+        double lo = 0.0;
+        if (!psd) {
+            lo = -lmaxBoundOp(mv, n, gersh, -1.0, o.seed);
+            lo -= 0.02 * std::max(hi - lo, 0.0);
+        }
+        sband.reset(new BandFrame(n, mv, lo, hi, static_cast<double>(S.nonZeros()) + 3.0 * static_cast<double>(n), o.bandCount, o.bandDegree, o.tolerance));
+        inf.method = Method::Band;
+        inf.psd = psd;
+        inf.lo = lo;
+        inf.hi = hi;
+        inf.engineSize = n;
+        inf.reducedSize = n;
+        inf.bandDegree = sband->m;
+        inf.bandDefect = sband->defect;
+        inf.reason = "structured operator S + U B U^T (never formed): band engine, mat-vec cost nnz(S) + n";
+        inited = true;
+    }
+
     Impl(const SpRow& L, const Options& opts) : o(opts) {
         if (L.rows() != L.cols()) throw std::invalid_argument("SparseGraphFourier: matrix must be square");
         n = L.rows();
         if (n == 0) throw std::invalid_argument("SparseGraphFourier: empty matrix");
-        SpRow Lt = L.transpose();
+        // symmetry check without materializing L^T: compare every entry with its mirror (rows are sorted)
         double mx = 0.0, asym = 0.0;
-        for (int k = 0; k < L.outerSize(); ++k)
-            for (SpRow::InnerIterator it(L, k); it; ++it) mx = std::max(mx, std::abs(it.value()));
-        SpRow D = L - Lt;
-        for (int k = 0; k < D.outerSize(); ++k)
-            for (SpRow::InnerIterator it(D, k); it; ++it) asym = std::max(asym, std::abs(it.value()));
+        for (Index k = 0; k < L.outerSize(); ++k)
+            for (SpRow::InnerIterator it(L, k); it; ++it) {
+                mx = std::max(mx, std::abs(it.value()));
+                asym = std::max(asym, std::abs(it.value() - L.coeff(it.col(), it.row())));
+            }
         if (asym > 1e-10 * std::max(1.0, mx)) {
             std::ostringstream s;
             s << "SparseGraphFourier: matrix must be symmetric (max |L - L^T| = " << asym << ")";
             throw std::invalid_argument(s.str());
         }
-        M = (L + Lt) * 0.5;
+        if (asym == 0.0) {
+            M = L;  // the common case: exactly symmetric, one copy and nothing else
+        } else {
+            SpRow Lt = L.transpose();
+            M = (L + Lt) * 0.5;
+        }
         M.makeCompressed();
         inf.n = n;
         inf.method = Method::Auto;
@@ -1235,6 +1531,10 @@ struct SparseGraphFourier::Impl {
 
     void init() {
         if (inited) return;
+        if (structured) {
+            initStructured();
+            return;
+        }
         const bool psd = (o.psd == Psd::Yes) || (o.psd == Psd::Auto && diagDominantPsd(M));
         inf.psd = psd;
 
@@ -1286,7 +1586,10 @@ struct SparseGraphFourier::Impl {
         }
 
         // 3. the engine, on the union of the big pieces
-        if (!engIdx.empty()) {
+        if (!haveTwins && static_cast<Index>(engIdx.size()) == m) {
+            eng.reset(new Engine(std::move(M), o, psd));  // everything goes to the engine: no extraction, no copy
+            eng->init();
+        } else if (!engIdx.empty()) {
             const Index ne = static_cast<Index>(engIdx.size());
             std::vector<Eigen::Triplet<double>> t;
             for (Index i = 0; i < ne; ++i)
@@ -1314,6 +1617,8 @@ struct SparseGraphFourier::Impl {
             inf.modelHours = eng->inf.modelHours;
             inf.windowSize = eng->inf.windowSize;
             inf.windows = eng->inf.windows;
+            inf.bandDegree = eng->inf.bandDegree;
+            inf.bandDefect = eng->inf.bandDefect;
             why << eng->inf.reason;
         } else {
             inf.method = Method::ShiftInvert;
@@ -1336,6 +1641,7 @@ struct SparseGraphFourier::Impl {
     Index engineCount() { return eng ? eng->coefficientCount() : 0; }
     Index coefficientCount() {
         init();
+        if (structured) return static_cast<Index>(sband->nb) * n;
         return twinCount + tinyCount + engineCount();
     }
 
@@ -1346,6 +1652,10 @@ struct SparseGraphFourier::Impl {
 
     // eigenvalues aligned with x_hat; empty when part of x_hat is a band frame (then there are no eigenpairs)
     const Vec& theta() {
+        if (structured) {  // a band frame has no eigenvalues
+            thetaAll = Vec(0);
+            return thetaAll;
+        }
         ensureBasis();
         if (thetaReady) return thetaAll;
         if (eng && eng->inf.method == Method::Band) {
@@ -1375,6 +1685,12 @@ struct SparseGraphFourier::Impl {
     Mat forwardMat(const Mat& X) {
         if (X.rows() != n) throw std::invalid_argument("SparseGraphFourier::forward: x must have n = " + std::to_string(n) + " rows");
         init();
+        if (structured) {
+            Mat out = sband->forward(X);
+            lastXhat = out;
+            haveLast = true;
+            return out;
+        }
         const Index k = X.cols();
         // coordinates on the class-constant vectors
         Mat Xq;
@@ -1417,13 +1733,18 @@ struct SparseGraphFourier::Impl {
             for (size_t i = 0; i < engIdx.size(); ++i) G.row(static_cast<Index>(i)) = Q.row(engIdx[i]);
             parts.push_back(eng->forward(G));
         }
-        Index rows = 0;
-        for (const Mat& P : parts) rows += P.rows();
-        Mat out(rows, k);
-        Index off = 0;
-        for (const Mat& P : parts) {
-            out.middleRows(off, P.rows()) = P;
-            off += P.rows();
+        Mat out;
+        if (parts.size() == 1) {
+            out = std::move(parts[0]);  // one part (e.g. only the engine): no second copy of x_hat
+        } else {
+            Index rows = 0;
+            for (const Mat& P : parts) rows += P.rows();
+            out.resize(rows, k);
+            Index off = 0;
+            for (const Mat& P : parts) {
+                out.middleRows(off, P.rows()) = P;
+                off += P.rows();
+            }
         }
         lastXhat = out;
         haveLast = true;
@@ -1432,6 +1753,7 @@ struct SparseGraphFourier::Impl {
 
     Mat backwardMat(const Mat& Xh) {
         init();
+        if (structured) return sband->backward(Xh);
         const Index k = Xh.cols();
         const Index expect = coefficientCount();
         if (Xh.rows() != expect)
@@ -1477,6 +1799,12 @@ struct SparseGraphFourier::Impl {
 // ============================================================================================================
 SparseGraphFourier::SparseGraphFourier(const gsp::sparsematrix& L) : impl_(new Impl(L, Options())) {}
 SparseGraphFourier::SparseGraphFourier(const gsp::sparsematrix& L, const Options& options) : impl_(new Impl(L, options)) {}
+SparseGraphFourier::SparseGraphFourier(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+
+SparseGraphFourier SparseGraphFourier::fromStructured(const gsp::sparsematrix& S, const std::vector<int>& partOf, const Eigen::MatrixXd& B, const Options& options) {
+    return SparseGraphFourier(std::unique_ptr<Impl>(new Impl(S, partOf, B, options)));
+}
+
 SparseGraphFourier::~SparseGraphFourier() = default;
 SparseGraphFourier::SparseGraphFourier(SparseGraphFourier&&) noexcept = default;
 SparseGraphFourier& SparseGraphFourier::operator=(SparseGraphFourier&&) noexcept = default;
