@@ -23,6 +23,8 @@
 #include <cstdint>
 #include <initializer_list>
 
+#include "libgsp/utils/Constants.h"
+
 namespace gsp {
 
 class DeterministicRandom {
@@ -52,9 +54,8 @@ public:
             have_ = false;
             return spare_;
         }
-        constexpr double pi = 3.14159265358979323846;
         const double u1 = 1.0 - uniform(), u2 = uniform();
-        const double r = std::sqrt(-2.0 * std::log(u1)), a = 2.0 * pi * u2;
+        const double r = std::sqrt(-2.0 * std::log(u1)), a = 2.0 * constants::pi * u2;
         spare_ = r * std::sin(a);
         have_ = true;
         return r * std::cos(a);

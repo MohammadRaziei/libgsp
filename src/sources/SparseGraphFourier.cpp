@@ -6,10 +6,12 @@
 //
 #include "libgsp/spectral/SparseGraphFourier.h"
 
+#include "libgsp/utils/Constants.h"
 #include "libgsp/utils/Logging.h"
 #include "libgsp/utils/Parallel.h"
 #include "libgsp/utils/Random.h"
 #include "libgsp/utils/Threads.h"
+#include "libgsp/utils/Types.h"
 
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
@@ -27,27 +29,51 @@
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace gsp {
 namespace {
 
-using Vec = Eigen::VectorXd;
-using Mat = Eigen::MatrixXd;
+// Short local names, derived from utils/Types.h so that there is one source of truth for the library's matrix types.
+using Vec = gsp::densevector_t<double>;
+using Mat = gsp::densematrix;
 using Index = Eigen::Index;
 using SpRow = gsp::sparsematrix;  // double, RowMajor
+// Not in Types.h: the column-major sparse matrix the factorizations want, and a row-major dense block.
 using SpCol = Eigen::SparseMatrix<double, Eigen::ColMajor, int>;
 using RowMat = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
 
-constexpr double kPi = 3.14159265358979323846;
+// The public API speaks Eigen::VectorXd / MatrixXd; the aliases must stay interchangeable with them.
+static_assert(std::is_same_v<Vec, Eigen::VectorXd> && std::is_same_v<Mat, Eigen::MatrixXd>);
 
-constexpr double kWindowPad = 0.1;       // each window is solved on [a - pad*w, b + pad*w)
-constexpr int kEigMaxRestarts = 1000;     // Lanczos restarts per call (a smaller cap loses eigenvectors of windows with a dense spectrum)
-constexpr double kMinPivot = 1e-10;      // a pivot of M - sigma I below this (relative to the spectral radius) means sigma sits on an eigenvalue: the factor is noise
-constexpr double kNcvScale = 2.0;         // Lanczos basis size ncv = kNcvScale * k + kNcvExtra (measured: 1.25k..2k changes neither peak memory nor time much)
+// Algorithm constants.  They are measured or derived values, not user options (those live in Options).
+namespace tuning {
+
+/// Each window [a, b) is solved on [a - pad * w, b + pad * w), w = b - a.
+constexpr double kWindowPad = 0.1;
+
+/// Lanczos restarts per call.  A smaller cap loses eigenvectors of windows with a dense spectrum.
+constexpr int kEigMaxRestarts = 1000;
+
+/// Pivots of M - sigma I, relative to the spectral radius.  Below kMinPivot sigma sits on an eigenvalue and the
+/// factor is noise; a shift whose smallest pivot is at least kClearPivot is clear of the spectrum.  Between the two
+/// the shift is usable but not trusted as clear.
+constexpr double kMinPivot = 1e-10;
+constexpr double kClearPivot = 1e-6;
+
+/// Lanczos basis size for k wanted eigenpairs: ncv = kNcvScale * k + kNcvExtra.  Measured: anything from 1.25k to
+/// 2k changes neither peak memory nor time much.
+constexpr double kNcvScale = 2.0;
 constexpr int kNcvExtra = 1;
-constexpr double kClearPivot = 1e-6;     // a shift whose smallest pivot is at least this (relative to the spectral radius) is clear of the spectrum
+
+}  // namespace tuning
+
+/// Lanczos basis size for k eigenpairs of an n x n matrix (Spectra needs k < ncv <= n).
+inline Index lanczosBasisSize(Index k, Index n) {
+    return std::min<Index>(n - 1, static_cast<Index>(tuning::kNcvScale * static_cast<double>(k)) + tuning::kNcvExtra);
+}
 
 // ------------------------------------------------------------------------------------------------------------
 // random vectors (the basis must be regenerated identically in every pass: see utils/Random.h)
@@ -226,8 +252,8 @@ double bandWindow(int b, int nb, double lo, double hi, double lam) {
     const double w = (hi - lo) / (nb - 1);
     auto c = [&](int i) { return lo + w * i; };
     double out = 0.0;
-    if (b < nb - 1 && lam >= c(b)) out = std::cos(0.5 * kPi * beta(std::clamp((lam - c(b)) / w, 0.0, 1.0)));
-    if (b > 0 && lam >= c(b - 1) && lam < c(b)) out = std::sin(0.5 * kPi * beta(std::clamp((lam - c(b - 1)) / w, 0.0, 1.0)));
+    if (b < nb - 1 && lam >= c(b)) out = std::cos(0.5 * constants::pi * beta(std::clamp((lam - c(b)) / w, 0.0, 1.0)));
+    if (b > 0 && lam >= c(b - 1) && lam < c(b)) out = std::sin(0.5 * constants::pi * beta(std::clamp((lam - c(b - 1)) / w, 0.0, 1.0)));
     if (b == 0 && lam < c(0)) out = 1.0;
     if (b == nb - 1 && lam >= c(nb - 1)) out = 1.0;
     return out;
@@ -257,7 +283,7 @@ struct BandFrame {
         const Index N = static_cast<Index>(8) * m;
         Vec lam(N);
         for (Index k = 0; k < N; ++k) {
-            const double th = (static_cast<double>(k) + 0.5) * kPi / static_cast<double>(N);
+            const double th = (static_cast<double>(k) + 0.5) * constants::pi / static_cast<double>(N);
             lam[k] = 0.5 * (hi + lo) + 0.5 * (hi - lo) * std::cos(th);
         }
         Mat F(N, nb);
@@ -266,7 +292,7 @@ struct BandFrame {
         Mat C = Mat::Zero(nb, m);
         Vec cs(N);
         for (int j = 0; j < m; ++j) {
-            for (Index k = 0; k < N; ++k) cs[k] = std::cos(j * (static_cast<double>(k) + 0.5) * kPi / static_cast<double>(N));
+            for (Index k = 0; k < N; ++k) cs[k] = std::cos(j * (static_cast<double>(k) + 0.5) * constants::pi / static_cast<double>(N));
             C.col(j) = (F.transpose() * cs) * (2.0 / static_cast<double>(N));
         }
         C.col(0) *= 0.5;
@@ -280,7 +306,7 @@ struct BandFrame {
         double err = 0.0;
         Vec cosv(m);
         for (int q = 0; q < K; ++q) {
-            const double th = (static_cast<double>(q) + 0.5) * kPi / static_cast<double>(K);
+            const double th = (static_cast<double>(q) + 0.5) * constants::pi / static_cast<double>(K);
             for (int j = 0; j < m; ++j) cosv[j] = std::cos(j * th);
             const Vec p = C * cosv;
             err = std::max(err, std::abs(p.squaredNorm() - 1.0));
@@ -500,7 +526,7 @@ struct Engine {
         }
         const double piv = w.ldlt.vectorD().cwiseAbs().minCoeff();
         if (minPivot) *minPivot = piv;
-        return piv >= kMinPivot * specNorm;
+        return piv >= tuning::kMinPivot * specNorm;
     }
 
     // number of eigenvalues strictly below t = number of negative pivots of M - tI (Sylvester's law of inertia)
@@ -528,8 +554,8 @@ struct Engine {
 
     void windowBounds(size_t i, double& wlo, double& whi) const {
         const double a = bd[i], b = bd[i + 1], w = b - a;
-        wlo = a - kWindowPad * w;
-        whi = b + kWindowPad * w;
+        wlo = a - tuning::kWindowPad * w;
+        whi = b + tuning::kWindowPad * w;
     }
 
     // eigenvalues of window i (exact, by inertia), counted on first use and then cached (-1 = not counted yet).  Each
@@ -747,7 +773,7 @@ struct Engine {
         const size_t W = bd.size() - 1;
         los.assign(W, 0.0);
         minlo.assign(W, 0.0);
-        for (size_t i = 0; i < W; ++i) los[i] = bd[i] - kWindowPad * (bd[i + 1] - bd[i]);
+        for (size_t i = 0; i < W; ++i) los[i] = bd[i] - tuning::kWindowPad * (bd[i + 1] - bd[i]);
         double run = std::numeric_limits<double>::infinity();
         for (size_t i = W; i-- > 0;) {
             run = std::min(run, los[i]);
@@ -813,7 +839,7 @@ struct Engine {
     // all eigenpairs with theta in [a - pad*w, b + pad*w) of window i; their number is known exactly (inertia)
     RawWindow rawWindow(size_t i, Worker& wk) {
         const double a = bd[i], b = bd[i + 1], w = b - a;
-        const double wlo = a - kWindowPad * w, whi = b + kWindowPad * w;
+        const double wlo = a - tuning::kWindowPad * w, whi = b + tuning::kWindowPad * w;
         double sg = 0.5 * (wlo + whi);
         RawWindow R;
         R.Y = Mat(n, 0);
@@ -837,7 +863,7 @@ struct Engine {
                     bestS = cand;
                     any = true;
                 }
-                if (good && piv >= kClearPivot * specNorm) break;
+                if (good && piv >= tuning::kClearPivot * specNorm) break;
             }
             if (!any) throw std::runtime_error("SparseGraphFourier: could not factorize any shift inside a window");
             sg = bestS;
@@ -853,7 +879,7 @@ struct Engine {
             Mat Yk = Y.leftCols(yc);
             Index k = std::min<Index>(R.expected - yc + extra, n - yc - 2);
             if (k < 1) break;
-            const Index ncv = std::min<Index>(n - 1, static_cast<Index>(kNcvScale * static_cast<double>(k)) + kNcvExtra);
+            const Index ncv = lanczosBasisSize(k, n);
             if (ncv <= k) break;
             DeterministicRandom rng({o.seed + 1, static_cast<std::uint64_t>(i), static_cast<std::uint64_t>(ps)});
             Vec v0 = project(Yk, randn(n, rng));
@@ -863,7 +889,7 @@ struct Engine {
                 ShiftInvertOp op(wk.ldlt, Yk);
                 Spectra::SymEigsShiftSolver<ShiftInvertOp> eigs(op, k, ncv, sg);
                 eigs.init(v0.data());
-                eigs.compute(Spectra::SortRule::LargestMagn, kEigMaxRestarts, eigTol, Spectra::SortRule::LargestAlge);
+                eigs.compute(Spectra::SortRule::LargestMagn, tuning::kEigMaxRestarts, eigTol, Spectra::SortRule::LargestAlge);
                 ev = eigs.eigenvalues();  // converged ones only
                 if (ev.size() > 0) Z = eigs.eigenvectors();
             } catch (const std::exception&) {
