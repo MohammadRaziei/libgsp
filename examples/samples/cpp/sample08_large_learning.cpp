@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
 //    Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> X(n_samples, n_features); X.setRandom();
     auto X = generate_grid_data<Scalar>(n_samples, n_features, snr);
     toc;
-    logger->info("Generating synthetic data: \n{}", fmt::streamed(X));
+    logger->info("Generating synthetic data: \n{}", (X));
 
 
     // Compute pairwise distances using ANN

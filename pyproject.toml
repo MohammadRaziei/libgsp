@@ -1,6 +1,9 @@
 [build-system]
-requires = ["scikit-build-core==0.3.3", "nanobind==1.4.0"]
-# requires = ["scikit-build-core==0.4.6", "nanobind==1.4.0"]
+requires = [
+    "scikit-build-core>=1.0.0",
+    "nanobind==1.4.0",
+    "polybind>=0.8.2",   # resolves the native dependency below (httpp) and writes libgsp/polybind_runtime
+]
 build-backend = "scikit_build_core.build"
 
 
@@ -12,7 +15,7 @@ readme = "README.md"
 authors = [
   { name = "Mohammad Raziei", email = "mohammadraziei1375@gmail.com" },
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 classifiers = [
   "Development Status :: 4 - Beta",
   "License :: OSI Approved :: MIT License",
@@ -20,13 +23,11 @@ classifiers = [
   "Programming Language :: C++",
   "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.8",
   "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
 ]
-dependencies = [
-]
+dynamic = ["dependencies"]   # from [tool.polybind.deps]: the httpp wheel (logging + HTTP server)
 
 [project.optional-dependencies]
 test = [
@@ -47,8 +48,20 @@ test-extras = ["test"]
 test-skip = ["*universal2:arm64"]
 #build-verbosity = 1
 
-[tool.scikit-build.cmake]
-verbose = true
+# httpp (libhttpp, libhttpp_utils, liburlparser) comes from the httpp wheel, which the module's runpath points at: the repair step
+# must neither look for it nor copy it in, or every wheel would carry a second logger registry (see novasvg/libstb).
+[tool.cibuildwheel.linux]
+repair-wheel-command = "auditwheel repair --exclude libhttpp.so --exclude libhttpp_utils.so --exclude liburlparser.so.2 -w {dest_dir} {wheel}"
+
+[tool.cibuildwheel.windows]
+# `import libgsp` finds the DLLs because libgsp/polybind_runtime imports httpp first (a Windows wheel has no rpath).
+repair-wheel-command = "delvewheel repair --exclude libhttpp.dll --exclude libhttpp_utils.dll --exclude liburlparser.dll -w {dest_dir} -v {wheel}"
+
+[tool.cibuildwheel.macos]
+repair-wheel-command = "delocate-wheel --require-archs {delocate_archs} --exclude libhttpp --exclude libhttpp_utils --exclude liburlparser --ignore-missing-dependencies -w {dest_dir} -v {wheel}"
+
+[tool.scikit-build]
+build.verbose = true
 
 [tool.scikit-build.cmake.define]
 BUILD_SHARED_LIBS = "OFF"  # Build static library
@@ -63,6 +76,26 @@ CMAKE_POSITION_INDEPENDENT_CODE = "ON"  # Required for shared libraries
 #cmake.args = ["-DSOME_DEFINE=ON", "-DOTHER=OFF"]
 
 
+
+[[tool.dynamic-metadata]]
+provider = "polybind.metadata"
+
+[tool.polybind]
+schema = 1
+
+# httpp: logging (httpp::logging) and the figure server (httpp::server). A shared library: the wheel depends on the httpp wheel
+# (runtime), and the build uses the very same one (buildtime). 0.x: a minor version may break the API, hence the range.
+# `fetch` builds it from git when there is no wheel.
+[tool.polybind.deps.httpp]
+description  = "logging and HTTP server (shared library)"
+version-spec = "~=0.11.1"
+targets      = ["httpp::core", "httpp::utils"]
+runtime      = true
+buildtime    = true
+python.package = "httpp"
+python.commands.cmake-dir = "<PYTHON> -m httpp py --cmake-dir"
+fetch.url    = "https://github.com/mohammadraziei/httpp.git"
+fetch.build-options = { HTTPP_BUILD_SHARED_LIBS = "ON", HTTPP_BUILD_TESTS = "OFF", HTTPP_BUILD_PYTHON = "OFF", HTTPP_BUILD_CLI = "OFF" }
 
 [tool.pytest.ini_options]
 minversion = "6.0"
@@ -105,7 +138,7 @@ extend-ignore = [
    "RET504", "PTH100",
    "E501",   # Line too long
 ]
-target-version = "py38"
+target-version = "py39"
 src = ["src"]
 unfixable = [
    "T20",  # Removes print statements

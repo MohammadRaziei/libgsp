@@ -18,7 +18,7 @@ Copyright (c) 2023 Mohammad Raziei:
 | `tests/cpp/test_parallel.cpp` | `tests/cpp/test_parallel.cpp` |
 
 Changes: the namespace is `gsp` (`gsp::utils` for `threads_for` / `run_parallel` / `parallel_for`), the environment
-variables are `LIBGSP_THREADS` and `LIBGSP_SIMD`, logging goes through `gsp::logging` (spdlog), and the backend
+variables are `LIBGSP_THREADS` and `LIBGSP_SIMD`, logging goes through `gsp::logging` (httpp::logging), and the backend
 enum is `gsp::detail::simd_backend`. The kernels of libstb (`src/image/resize/simd_vec.hpp` and others) are image
 specific and were not copied.
 

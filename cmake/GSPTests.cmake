@@ -21,6 +21,7 @@ file(GLOB TEST_SOURCES ${GSP_TESTS_DIR}/cpp/test_*.cpp)
 if (TEST_SOURCES)
     add_executable(gsp_tests ${TEST_SOURCES})
     target_link_libraries(gsp_tests PRIVATE gsp gtest gtest_main pthread)
+    gsp_copy_runtime_dlls(gsp_tests)
     target_include_directories(gsp_tests PRIVATE "${GSP_TESTS_DIR}/cpp")
     target_include_directories(gsp_tests PRIVATE src/third_party/tomlplusplus/include)
 

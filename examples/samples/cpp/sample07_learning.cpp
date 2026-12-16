@@ -22,18 +22,18 @@ int main(int argc, char** argv) {
     graph.setEdges(edges, true);
     graph.setCoords(coords_vec);
 
-//    logger->info("graph W: \n{}", fmt::streamed(graph.weights()));
-    logger->info("graph coords: \n{}", fmt::streamed(graph.coords()));
+//    logger->info("graph W: \n{}", (graph.weights()));
+    logger->info("graph coords: \n{}", (graph.coords()));
 
     tic;
     auto distance = gsp::pairwiseL2Distance(graph.coords());
     toc;
-    logger->info("pairwiseL2Distance: \n{}", fmt::streamed(distance));
+    logger->info("pairwiseL2Distance: \n{}", (distance));
 
     tic;
     auto learned_weights = gsp::gaussianKernel(distance, 1, 0.01);
     toc;
-    logger->info("weight with gaussianKernel: \n{}", fmt::streamed(learned_weights));
+    logger->info("weight with gaussianKernel: \n{}", (learned_weights));
 
 
     gsp::KnnDistance<double> knn;
@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
             .setTriangularOnly(true)
             .compute(graph.coords());
     toc;
-    logger->info("KNN L2Distance: \n{}", fmt::streamed(sparse_distance.toDense()));
+    logger->info("KNN L2Distance: \n{}", (sparse_distance.toDense()));
 
     gsp::NanoflannAnnDistance<double> ann;
     tic;
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
             .setTriangularOnly(false)
             .compute(graph.coords());
     toc;
-    logger->info("ANN L2Distance: \n{}", fmt::streamed(sparse_distance.toDense()));
+    logger->info("ANN L2Distance: \n{}", (sparse_distance.toDense()));
 
 
     auto my_dist = sparse_distance.cwisePow(2).toDense();
@@ -73,22 +73,22 @@ int main(int argc, char** argv) {
 
     myW = learner.setMaxIterations(100).setVerbosity(1)
             .autoCompute(my_dist, 1);
-    logger->info("my W: \n{}", fmt::streamed(myW));
+    logger->info("my W: \n{}", (myW));
 
 
     tic;
     sparse_learned_weights = gsp::gaussianKernel(sparse_distance, 1);
     toc;
-    logger->info("weight with gaussianKernel: \n{}", fmt::streamed(sparse_learned_weights.toDense()));
+    logger->info("weight with gaussianKernel: \n{}", (sparse_learned_weights.toDense()));
 
 
     auto cos_sim = gsp::pairwiseCosineSimilarity(graph.coords());
-    logger->info("pairwiseCosineSimilarity: \n{}", fmt::streamed(cos_sim));
+    logger->info("pairwiseCosineSimilarity: \n{}", (cos_sim));
 
     tic;
     auto chrd_dist = gsp::pairwiseChordalDistance(graph.coords());
     toc;
-    logger->info("pairwiseChordalDistance: \n{}", fmt::streamed(chrd_dist));
+    logger->info("pairwiseChordalDistance: \n{}", (chrd_dist));
 
     tic;
     sparse_distance = knn.setMetric(gsp::DistanceMetric::ChordalDistance)
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
             .setTriangularOnly(false)
             .compute(graph.coords());
     toc;
-    logger->info("KNN ChordalDistance: \n{}", fmt::streamed(sparse_distance.toDense()));
+    logger->info("KNN ChordalDistance: \n{}", (sparse_distance.toDense()));
 
     tic;
     sparse_distance = ann.setMetric(gsp::DistanceMetric::ChordalDistance)
@@ -106,12 +106,12 @@ int main(int argc, char** argv) {
             .setTriangularOnly(false)
             .compute(graph.coords());
     toc;
-    logger->info("ANN ChordalDistance: \n{}", fmt::streamed(sparse_distance.toDense()));
+    logger->info("ANN ChordalDistance: \n{}", (sparse_distance.toDense()));
 
     tic;
     sparse_learned_weights = gsp::fromSupKernel(sparse_distance, 1);
     toc;
-    logger->info("weight with fromSupKernel: \n{}", fmt::streamed(sparse_learned_weights.toDense()));
+    logger->info("weight with fromSupKernel: \n{}", (sparse_learned_weights.toDense()));
 
 
     return 0;

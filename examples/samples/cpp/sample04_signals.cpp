@@ -9,7 +9,7 @@
 
 
 int main() {
-    gsp::logging::basicConfig(spdlog::level::debug);
+    gsp::logging::basicConfig(gsp::logging::level::debug);
     auto logger = gsp::logging::getLogger();
 
     logger->info("Sample 04: Graph Signals");
@@ -54,7 +54,7 @@ int main() {
             {0, 0, 9, 10}   // row3 touches col2              → invalid
     };
 
-    logger->info("mat:\n{}", fmt::streamed(mat));
+    logger->info("mat:\n{}", (mat));
     auto sigd2 = mat * sigd1;
     logger->info("sigd2.mask = {}", sigd1.mask().str());
 
@@ -78,7 +78,7 @@ int main() {
         {5, 0, 7, 0}
     });
 
-    logger->info("mat2:\n{}", fmt::streamed(mat2));
+    logger->info("mat2:\n{}", (mat2));
 
     sigfull2 = mat2 * sigfull;
     logger->info("sigfull2 = mat2 * sigfull: {} with size of {}!", sigfull2.str(), sigfull2.size());

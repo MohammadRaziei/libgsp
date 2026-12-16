@@ -7,7 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "libgsp/utils/GspInfo.h"
-#include <fmt/ostr.h>
+#include "libgsp/utils/Format.h"
 
 using namespace gsp::info;
 

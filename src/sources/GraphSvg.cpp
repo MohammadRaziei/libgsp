@@ -9,7 +9,7 @@
 #include <sstream>
 
 #include <mustache.hpp>
-#include <fmt/ranges.h>
+#include "libgsp/utils/Format.h"
 
 #include <pugixml.hpp>
 
@@ -69,7 +69,7 @@ struct GraphSvg::Impl {
             if (signal_opt->size() == n) {
                 signal = signal_opt->vector();
             } else {
-                std::string msg = fmt::format("Signal size mismatch: got {}, expected {}", signal_opt->size(), n);
+                std::string msg = gsp::format("Signal size mismatch: got {}, expected {}", signal_opt->size(), n);
                 logger->error(msg);
                 throw std::invalid_argument(msg);
             }
@@ -239,27 +239,27 @@ struct GraphSvg::Impl {
 
         (void)node_radius; // applied inline in body
 
-        fmt::memory_buffer css;
-        fmt::format_to(std::back_inserter(css),
+        std::string css;
+        css += gsp::format(
             "  svg{{ {1};{0} }}\n",
-            (*svg_bg ? fmt::format(" background:{};", svg_bg) : std::string{}),
+            (*svg_bg ? gsp::format(" background:{};", svg_bg) : std::string{}),
             svg_css);
-        fmt::format_to(std::back_inserter(css),
+        css += gsp::format(
             "  .node{{ fill:{}; stroke:{}; stroke-width:.7; opacity:{} }}\n",
             node_fill, node_stroke, node_opacity);
-        fmt::format_to(std::back_inserter(css),
+        css += gsp::format(
             "  .node-label{{ fill:{}; font-size:{}; text-anchor:middle; dominant-baseline:middle }}\n",
             label_fill, label_font);
-        fmt::format_to(std::back_inserter(css),
+        css += gsp::format(
             "  .edge{{ stroke:{}; stroke-width:{} }}\n",
             edge_stroke, edge_width);
-        fmt::format_to(std::back_inserter(css),
+        css += gsp::format(
             "  .signal{{ stroke:{}; fill:{}; stroke-width:{} }}\n",
             sig_color, sig_color, sig_width);
-        fmt::format_to(std::back_inserter(css),
+        css += gsp::format(
             "  circle.signal{{ r:{} }}\n",
             sig_tip_r);
-        fmt::format_to(std::back_inserter(css),
+        css += gsp::format(
             "  .signal-text{{ fill:{} }}\n",
             sig_lbl_fill);
 
@@ -271,7 +271,7 @@ struct GraphSvg::Impl {
         const double node_radius  = cfg.child("node").attribute("radius").as_double();
         const double sig_lbl_font = cfg.child("signal").child("label").attribute("font_px").as_double();
 
-        fmt::memory_buffer body;
+        std::string body;
 
         // Edges
         for (const auto& e : edges) {
@@ -283,7 +283,7 @@ struct GraphSvg::Impl {
             const double x2 = node_space_scale * t.x() - min_x;
             const double y2 = -node_space_scale * t.y() + max_y;
 
-            fmt::format_to(std::back_inserter(body),
+            body += gsp::format(
                 R"(  <line class="edge" x1="{}" y1="{}" x2="{}" y2="{}" v1="{}" v2="{}" weight="{}"/>)"
                 "\n", x1, y1, x2, y2, e.source(), e.target(), e.weight());
         }
@@ -295,14 +295,14 @@ struct GraphSvg::Impl {
             const double Y = -node_space_scale * node.coord.y() + max_y;
             const double Z = node.coord.z();
             const std::string name = node.name.empty()
-                                     ? fmt::format("v{}", node.id)
+                                     ? gsp::format("v{}", node.id)
                                      : node.name;
 
-            fmt::format_to(std::back_inserter(body),
+            body += gsp::format(
                 R"(  <circle class="node" cx="{}" cy="{}" r="{}" vx="{}" vy="{}" vz="{}" v="{}" name="{}"/>)"
                 "\n", X, Y, node_radius, node.coord.x(), node.coord.y(), Z, node.id, name);
 
-            fmt::format_to(std::back_inserter(body),
+            body += gsp::format(
                 R"(  <text class="node-label" x="{}" y="{}">{}</text>)"
                 "\n", X, Y, name);
 
@@ -311,16 +311,16 @@ struct GraphSvg::Impl {
                 const double dy = -s * signal_scale; // SVG Y goes down
                 const double x2 = X, y2 = Y + dy;
 
-                fmt::format_to(std::back_inserter(body),
+                body += gsp::format(
                     R"(  <line class="signal" x1="{}" y1="{}" x2="{}" y2="{}"/>)"
                     "\n", X, Y, x2, y2);
 
-                fmt::format_to(std::back_inserter(body),
+                body += gsp::format(
                     R"(  <circle class="signal" cx="{}" cy="{}" r="1"/>)"
                     "\n", x2, y2);
 
                 const double ty = y2 + ((dy < 0.0) ? -sig_lbl_font : sig_lbl_font);
-                fmt::format_to(std::back_inserter(body),
+                body += gsp::format(
                     R"(  <text class="signal-text" text-anchor="middle" dominant-baseline="middle" font-size="{}px" x="{}" y="{}">{}</text>)"
                     "\n", sig_lbl_font, X, ty, s);
             }
@@ -336,8 +336,8 @@ struct GraphSvg::Impl {
                                      const std::string& body) const {
         // logger->trace("rendering with config (xml)");
         kainjow::mustache::data ctx;
-        ctx.set("width",  fmt::format("{}", width));
-        ctx.set("height", fmt::format("{}", height));
+        ctx.set("width",  gsp::format("{}", width));
+        ctx.set("height", gsp::format("{}", height));
         ctx.set("title",  title);
         ctx.set("metadata", metadata); // template must use {{{metadata}}}
         ctx.set("style",   style);     // {{{style}}}
@@ -348,7 +348,7 @@ struct GraphSvg::Impl {
         kainjow::mustache::mustache tpl(tpl_str);
         if (!tpl.is_valid()) {
             logger->error("Mustache template error: {}", tpl.error_message());
-            return fmt::format("<!-- template error: {} -->", tpl.error_message());
+            return gsp::format("<!-- template error: {} -->", tpl.error_message());
         }
         return tpl.render(ctx);
     }

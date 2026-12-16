@@ -617,7 +617,7 @@ gsp::detail::MatrixBox<Matrix>::normalizedLaplacian() {
 template <class Matrix>
 gsp::Graph<Matrix>& gsp::Graph<Matrix>::iadd(const gsp::Graph<Matrix>& other) {
     if (numNodes() != other.numNodes()) {
-        std::string msg = fmt::format("Number of nodes has mismatched! ({} != {})", numNodes(), other.numNodes());
+        std::string msg = gsp::format("Number of nodes has mismatched! ({} != {})", numNodes(), other.numNodes());
         logger_->error(msg);
         throw std::invalid_argument(msg);
     }

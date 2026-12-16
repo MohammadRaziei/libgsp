@@ -45,6 +45,12 @@ void gsp::VertexGraph::setCoords(const Eigen::MatrixXd& coords) {
     this->coords_ = coords;
 }
 
+// declared in the header and bound to Python (setCoords(CoordMat)), but never defined: the extension failed to load (undefined symbol)
+void gsp::VertexGraph::setCoords(const CoordMat& coords) {
+    assert(coords.rows() == num_nodes_ && coords.cols() == 3 && "coords size mismatch");
+    this->coords_ = coords;
+}
+
 void gsp::VertexGraph::clearNames() {
     this->names_.clear();
 }
@@ -79,7 +85,7 @@ std::vector<gsp::Node> gsp::VertexGraph::nodes() const {
  std::string gsp::VertexGraph::name(uint32_t idx) const{
     if (names_.size() > 0 && idx >= names_.size()) throw std::out_of_range("out of the range of names");
      return (!names_.empty()) ? names_[idx] :
-        fmt::format(default_name_format, idx, idx, idx, idx, idx, idx, idx, idx);
+        gsp::format(default_name_format, idx, idx, idx, idx, idx, idx, idx, idx);
  }
 
 const gsp::Coord gsp::VertexGraph::coord(uint32_t idx) const {
@@ -248,7 +254,7 @@ gsp::Coord::Coord(const gsp::Coord& other) : x_(other.x_), y_(other.y_), z_(othe
 
 gsp::VertexGraph& gsp::VertexGraph::iadd(const gsp::VertexGraph& other) {
     if (numNodes() != other.numNodes()) {
-        std::string msg = fmt::format("Number of nodes has mismatched! ({} != {})", numNodes(), other.numNodes());
+        std::string msg = gsp::format("Number of nodes has mismatched! ({} != {})", numNodes(), other.numNodes());
         auto logger = gsp::logging::getLogger("VertexGraph");
         logger->error(msg);
         throw std::invalid_argument(msg);

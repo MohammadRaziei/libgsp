@@ -95,7 +95,7 @@ void bind_graph_signal(nb::module_ &m, const char *name) {
         .def("signal", nb::overload_cast<>(&GraphSignalType::signal), nb::rv_policy::reference);
 }
 
-NB_MODULE(_graph, m) {
+NB_MODULE(graph, m) {   // the CMake target (bind_graph -> graph.abi3.so) and test_graph_binding.py say `libgsp.graph`
     m.doc() = "libgsp graph library";
 
     // Structs

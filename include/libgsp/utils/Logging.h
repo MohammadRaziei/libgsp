@@ -6,30 +6,12 @@
 #define LIBGSP_LOGGING_H
 #pragma once
 
-#if defined(__clang__)
-#  pragma clang diagnostic push
-#  pragma clang diagnostic ignored "-Weverything"
-#elif defined(__GNUC__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wall"
-#  pragma GCC diagnostic ignored "-Wextra"
-#elif defined(_MSC_VER)
-#  pragma warning(push, 0)
-#endif
+#include <httpp/logging.hpp>
 
-#include <spdlog/spdlog.h>
-#include <fmt/ostr.h>
-
-#if defined(__clang__)
-#  pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#  pragma GCC diagnostic pop
-#elif defined(_MSC_VER)
-#  pragma warning(pop)
-#endif
-
-#include <memory>
 #include <string>
+#include <string_view>
+
+#include "libgsp/utils/Format.h"
 
 #if !defined(__PRETTY_FUNCTION__) && defined(__FUNCSIG__)
 #define __PRETTY_FUNCTION__ __FUNCSIG__
@@ -48,17 +30,47 @@ inline std::string _methodName(const std::string& prettyFunction)
 
 
 namespace gsp::logging {
-using level = spdlog::level::level_enum;
-using Logger = std::shared_ptr<spdlog::logger>;
-// Configure the global/default logger once in main()
-void basicConfig(gsp::logging::level level = gsp::logging::level::info,
-                      const std::string& pattern = "[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] [%n] %v");
 
-void basicConfig(
-    int argc, char** argv,
-    gsp::logging::level level = gsp::logging::level::info,
-    std::string pattern = "[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] [%n] %v"
-);
+using level = httpp::logging::level;
+
+// Every libgsp logger lives under the tree "gsp" (gsp.Figure, gsp.simd, ...), so one switch sets them all:
+// basicConfig() here, or `httpp.bridge_logger("gsp")` from Python (done by `import libgsp`).
+// Calls keep the old `{}` style: logger->info("n = {}", n); a lone std::string is logged as it is.
+class Logger {
+public:
+    // The default one is the root of the tree ("gsp"): a member that is never assigned still logs, it does not crash.
+    Logger() : l_(&httpp::logging::get_logger("gsp")) {}
+    explicit Logger(httpp::logging::logger& l) : l_(&l) {}
+
+    Logger* operator->() { return this; }
+    const Logger* operator->() const { return this; }
+
+    httpp::logging::logger& native() const { return *l_; }
+
+    template <class... A> void trace(std::string_view f, const A&... a) const { emit(level::trace, f, a...); }
+    template <class... A> void debug(std::string_view f, const A&... a) const { emit(level::debug, f, a...); }
+    template <class... A> void info(std::string_view f, const A&... a) const { emit(level::info, f, a...); }
+    template <class... A> void warn(std::string_view f, const A&... a) const { emit(level::warning, f, a...); }
+    template <class... A> void error(std::string_view f, const A&... a) const { emit(level::error, f, a...); }
+    template <class... A> void critical(std::string_view f, const A&... a) const { emit(level::critical, f, a...); }
+
+private:
+    template <class... A>
+    void emit(level lv, std::string_view f, const A&... a) const {
+        if (!l_->enabled(lv)) return;
+        l_->log_from(lv, {}, gsp::format(f, a...));
+    }
+    httpp::logging::logger* l_;
+};
+
+// Console (stderr) + file handler on the "gsp" logger; pass an empty `logfile` for console only.
+// `pattern` is httpp's: "%(asctime)s [%(levelname)s] %(name)s: %(message)s".
+void basicConfig(level lv = level::info,
+                 const std::string& pattern = httpp::logging::formatter::default_pattern,
+                 const std::string& logfile = "app.log");
+
+void basicConfig(int argc, char** argv, level lv = level::info,
+                 std::string pattern = httpp::logging::formatter::default_pattern);
 
 Logger getLogger(const std::string& name = "root");
 Logger getLoggerByPath(const std::string& path);

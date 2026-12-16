@@ -14,7 +14,7 @@
 #include <mutex>
 
 #include "mustache.hpp"           // for Mustache templating
-#include "fmt/fmt.h"              // for string formatting
+#include "libgsp/utils/Format.h"
 
 #include "libgsp/utils/String.h"  // for trim()
 #include "libgsp/utils/GspInfo.h"
@@ -71,7 +71,7 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr) {
 
     mustache::mustache tmpl(templates::index_mustache_html);
     if (!tmpl.is_valid()) { 
-        const std::string msg = fmt::format("Template error: {}", tmpl.error_message());
+        const std::string msg = gsp::format("Template error: {}", tmpl.error_message());
         _logger->error(msg);
         return msg;
     }
@@ -79,102 +79,82 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr) {
 }
 
 
-// ---------------- FileManagerRoute Utility ----------------
-#ifdef __linux__
-#include <httplib.h>
-#include <string>
+// ---------------- FigureManagerServer (httpp) ----------------
+#include <httpp/server.hpp>
 
-#define OK_CODE 200
-#define BAD_REQUEST_CODE 400
-#define PAGE_NOT_FOUND_CODE 404
-
-#define ROUTE_GET(PATH, METHOD_PTR) _svr.Get((PATH), [this](const httplib::Request& req, httplib::Response& res) { METHOD_PTR(req, res); })
 class FigureManagerServer {
 public:
     FigureManagerServer(gsp::FigureManager* mgr, std::mutex& mtx)
         : _mgr(mgr), _mtx(mtx), _logger(gsp::logging::getLogger("FigureManager")) {
         assert(_mgr != nullptr);
 
-        _svr.set_default_headers({
-            {"Access-Control-Allow-Origin", "*"},
-            {"Access-Control-Allow-Headers", "Content-Type"},
-        });
-
-        ROUTE_GET("/", getIndexRoute);
-        ROUTE_GET("/status", getStatusRoute);
-        ROUTE_GET(R"(/figure/(\d+))",  getFigureRoute);
+        _svr.get("/", [this](const httpp::server_request&, httpp::response& res) { getIndexRoute(res); });
+        _svr.get("/status", [this](const httpp::server_request&, httpp::response& res) { getStatusRoute(res); });
+        _svr.get("/figure/{id}", [this](const httpp::server_request& req, httpp::response& res) { getFigureRoute(req, res); });
     }
 
     bool listen(const char* host, const int port) { return _svr.listen(host, port); }
-    httplib::Server& server() { return _svr; }
+    httpp::server& server() { return _svr; }
 
 private:
-    // ROUTE_GET("/", getIndexRoute) // no Request needed
-    void getIndexRoute(const httplib::Request&, httplib::Response& res) const {
-        std::lock_guard<std::mutex> g(_mtx);
-
-        _logger->debug("GET Index");
-
-        res.set_content(createHtmlIndex(*_mgr), "text/html; charset=utf-8");
+    // CORS stays open like before (the figures are meant to be embedded from other pages).
+    static void reply(httpp::response& res, int status, std::string body, const char* type) {
+        res.status = status;
+        res.body = std::move(body);
+        res.headers.emplace_back("Content-Type", type);
+        res.headers.emplace_back("Access-Control-Allow-Origin", "*");
+        res.headers.emplace_back("Access-Control-Allow-Headers", "Content-Type");
     }
 
-    // ROUTE_GET("/status", getStatusRoute) // no Request needed
-    void getStatusRoute(const httplib::Request&, httplib::Response& res) const {
+    void getIndexRoute(httpp::response& res) const {
         std::lock_guard<std::mutex> g(_mtx);
+        _logger->debug("GET Index");
+        reply(res, 200, createHtmlIndex(*_mgr), "text/html; charset=utf-8");
+    }
 
+    void getStatusRoute(httpp::response& res) const {
+        std::lock_guard<std::mutex> g(_mtx);
         _logger->debug("GET Status");
 
         const auto c = _mgr->count();
-
         std::string figs;
         figs.reserve(c * 16);
         for (size_t i = 0; i < c; ++i) {
             if (i) figs += ',';
-            figs += fmt::format("\"/figure/{}\"", i + 1);
+            figs += gsp::format("\"/figure/{}\"", i + 1);
         }
-
         const std::string inst = _mgr->name().empty() ? "default" : _mgr->name();
-        auto json = fmt::format(
-            "{{\"ok\":true,\"instance\":\"{}\",\"count\":{},\"figures\":[{}]}}",
-            inst, c, figs
-        );
-        res.set_content(json, "application/json");
+        reply(res, 200, gsp::format("{{\"ok\":true,\"instance\":\"{}\",\"count\":{},\"figures\":[{}]}}", inst, c, figs),
+              "application/json");
     }
 
-    // ROUTE_GET(R"(/figure/(\d+))",  getFigureRoute) // needs Request (path param)
-    void getFigureRoute(const httplib::Request& req, httplib::Response& res) const {
+    void getFigureRoute(const httpp::server_request& req, httpp::response& res) const {
         size_t idx1{};
         try {
-            idx1 = static_cast<size_t>(std::stoul(req.matches[1].str()));
+            idx1 = req.path_param<size_t>("id");  // "/figure/abc" or "/figure/-1" throws
         } catch (...) {
-            res.status = BAD_REQUEST_CODE;
             _logger->error("Invalid figure index");
-            res.set_content("Invalid figure index", "text/plain; charset=utf-8");
+            reply(res, 400, "Invalid figure index", "text/plain; charset=utf-8");
             return;
         }
 
         _logger->debug("GET Figure {}", idx1);
 
-
         std::lock_guard<std::mutex> g(_mtx);
         if (idx1 == 0 || idx1 > _mgr->count()) {
-            res.status = PAGE_NOT_FOUND_CODE;
             _logger->error("Figure not found, idx must be in [1, {}], got {}", _mgr->count(), idx1);
-            res.set_content("Figure not found", "text/plain; charset=utf-8");
+            reply(res, 404, "Figure not found", "text/plain; charset=utf-8");
             return;
         }
-
-        const auto& fig = _mgr->getFigure(idx1 - 1);
-        res.set_content(fig.render(), "text/html; charset=utf-8");
+        reply(res, 200, _mgr->getFigure(idx1 - 1).render(), "text/html; charset=utf-8");
     }
 
 private:
     gsp::FigureManager* _mgr;
     std::mutex& _mtx;
-    httplib::Server _svr;
+    httpp::server _svr;
     gsp::logging::Logger _logger;
 };
-#endif
 
 
 namespace gsp {
@@ -229,19 +209,14 @@ const std::string& FigureManager::name() const {
     return _name;
 }
 
-// ---------------- HTTP Server (Only on Linux) ----------------
+// ---------------- HTTP Server ----------------
 
 void FigureManager::serve(int port) {
-#ifdef __linux__
     FigureManagerServer server(this, _mtx);
 
     _logger->info("Starting server on http://127.0.0.1:{}/", port);
     _logger->info("routes: /, /figure/{id}, /status");
-    server.listen("0.0.0.0", port);
-
-#else
-    _logger->warn("HTTP server is only supported on Linux.");
-#endif
+    if (!server.listen("0.0.0.0", port)) _logger->error("Cannot listen on port {}", port);
 }
 
 // ---------------- Static Export ----------------

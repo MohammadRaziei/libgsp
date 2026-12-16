@@ -7,7 +7,6 @@
 //
 //
 // #include <mustache.hpp>
-// #include <lunasvg.h>
 //
 // #include "libgsp/EdgeGenerator.h"
 // #include "libgsp/Graph.h"
@@ -74,11 +73,11 @@ int main(int argc, char** argv) {
 //     }
 //     logger->info("num edges = {}", num_edges);
 //
-//     logger->info("coords:\n{}", fmt::streamed(graph.coords()));
+//     logger->info("coords:\n{}", (graph.coords()));
 //
 //     // Shorthands
 //     const Eigen::MatrixXd& W = graph.weights();      // adjacency (NxN)
-//     logger->info("Weights matrix W:\n{}", fmt::streamed(W));
+//     logger->info("Weights matrix W:\n{}", (W));
 //
 //
 //     // degree = sum of rows
@@ -89,8 +88,8 @@ int main(int argc, char** argv) {
 //
 //
 //     // Log/print
-//     logger->info("Degree vector:\n{}", fmt::streamed(degree.transpose()));
-//     logger->info("Laplacian matrix L:\n{}", fmt::streamed(L));
+//     logger->info("Degree vector:\n{}", (degree.transpose()));
+//     logger->info("Laplacian matrix L:\n{}", (L));
 //
 //     // Signal (view over std::vector without copy)
 //     gsp::GraphSignal graph_signal(graph, signal);

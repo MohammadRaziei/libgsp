@@ -4,143 +4,87 @@
 
 #include "libgsp/utils/Logging.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
-
-#include <spdlog/sinks/stdout_color_sinks.h>
-#include <spdlog/sinks/basic_file_sink.h>
-#include <fmt/fmt.h>
 
 namespace fs = std::filesystem;
 
-void gsp::logging::basicConfig(spdlog::level::level_enum level,
-                       const std::string& pattern) {
-    auto console = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
-    auto file    = std::make_shared<spdlog::sinks::basic_file_sink_mt>("app.log", true);
-
-    auto root = std::make_shared<spdlog::logger>("root",
-                  spdlog::sinks_init_list{console, file});
-    spdlog::set_default_logger(root);
-
-    spdlog::set_pattern(pattern);
-    spdlog::set_level(level);
-}
-
 namespace gsp::logging {
+namespace {
 
-// Parse "trace|debug|info|warn|error|critical|off"
-    static inline spdlog::level::level_enum parse_level_(const char *s) {
-        if (!s) return spdlog::level::info;
-        if (std::strcmp(s, "trace") == 0) return spdlog::level::trace;
-        if (std::strcmp(s, "debug") == 0) return spdlog::level::debug;
-        if (std::strcmp(s, "info") == 0) return spdlog::level::info;
-        if (std::strcmp(s, "warn") == 0) return spdlog::level::warn;
-        if (std::strcmp(s, "error") == 0) return spdlog::level::err;
-        if (std::strcmp(s, "critical") == 0) return spdlog::level::critical;
-        if (std::strcmp(s, "off") == 0) return spdlog::level::off;
-        return spdlog::level::info;
-    }
+constexpr const char* kRoot = "gsp";
 
-
-    inline void print_help_(const char *argv0) {
-        std::string exe = "app";
-        if (argv0) {
-            std::filesystem::path p(argv0);
-            exe = p.filename().string();
-        }
-
-        fmt::print(
-                "Usage:\n"
-                "  {0} [options]\n"
-                "\n"
-                "Logging options:\n"
-                "  --log-level <trace|debug|info|warn|error|critical|off>\n"
-                "      Set global log verbosity (default: info)\n"
-                "\n"
-                "  --log-pattern \"<pattern>\"\n"
-                "      Set spdlog pattern\n"
-                "      (default: \"[%Y-%m-%d %H:%M:%S] [%^%l%$] %v\")\n"
-                "\n"
-                "  --log-file \"<file>\"\n"
-                "      Set log file path (default: {0}.log)\n"
-                "\n"
-                "  -h, --help\n"
-                "      Show this help and exit\n"
-                "\n"
-                "Examples:\n"
-                "  {0} --log-level debug\n"
-                "  {0} --log-file mylog.log --log-pattern \"[%H:%M:%S] %v\"\n",
-                exe
-        );
-    }
-
-}
-// Supported CLI flags:
-//   --log-level   <trace|debug|info|warn|error|critical|off>
-//   --log-pattern "<pattern>"
-//   --log-file    "<file.log>"
-void gsp::logging::basicConfig(
-    int argc, char** argv,
-    gsp::logging::level level, std::string pattern
-) {
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
-            print_help_((argc > 0 && argv) ? argv[0] : nullptr);
-            exit(0);
-        }
-    }
-    // Defaults derived from argv[0]
-    std::string logger_name = "app";
-    std::string logfile = "app.log";
-
-    if (argc > 0 && argv && argv[0]) {
-        std::filesystem::path exe(argv[0]);
-        logger_name = exe.stem().string();
-        logfile     = logger_name + ".log";
-    }
-
-    // Override defaults via CLI
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--log-level") == 0 && i + 1 < argc) {
-            level = parse_level_(argv[++i]);
-        } else if (std::strcmp(argv[i], "--log-pattern") == 0 && i + 1 < argc) {
-            pattern = argv[++i];
-        } else if (std::strcmp(argv[i], "--log-file") == 0 && i + 1 < argc) {
-            logfile = argv[++i];
-        }
-    }
-
-    // If called multiple times, avoid duplicate default loggers
-    spdlog::drop_all();
-
-    auto console = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
-    auto file    = std::make_shared<spdlog::sinks::basic_file_sink_mt>(logfile, true);
-
-    auto logger = std::make_shared<spdlog::logger>(
-        logger_name,
-        spdlog::sinks_init_list{console, file}
-    );
-
-    spdlog::set_default_logger(logger);
-    spdlog::set_pattern(pattern);
-    spdlog::set_level(level);
+// "trace|debug|info|warn|warning|error|critical|off"; anything else keeps `fallback`
+level parseLevel(const char* s, level fallback) {
+    if (!s) return fallback;
+    if (std::strcmp(s, "warn") == 0) return level::warning;
+    if (auto lv = httpp::logging::level_from_string(s)) return *lv;
+    return fallback;
 }
 
-
-
-gsp::logging::Logger gsp::logging::getLogger(const std::string& name) {
-    if (name.empty() || name == "root") {
-        return spdlog::default_logger();
-    }
-    auto lg = spdlog::get(name);
-    if (!lg) {
-        lg = spdlog::default_logger()->clone(name);
-        spdlog::register_logger(lg);
-    }
-    return lg;
+void configure(level lv, const std::string& pattern, const std::string& logfile) {
+    auto& root = httpp::logging::get_logger(kRoot);
+    root.clear_handlers();  // called twice: no duplicate lines
+    root.set_propagate(false);
+    root.set_level(lv);
+    const httpp::logging::formatter fmt(pattern);
+    root.add_handler(httpp::logging::stream_handler(stderr)).set_formatter(fmt);
+    if (!logfile.empty()) root.add_handler(httpp::logging::file_handler(logfile, /*append=*/false)).set_formatter(fmt);
 }
 
-gsp::logging::Logger gsp::logging::getLoggerByPath(const std::string& path) {
-    const std::string fname = fs::path(path).stem().string();
-    return getLogger(fname);
+void printHelp(const char* argv0) {
+    const std::string exe = argv0 ? fs::path(argv0).filename().string() : "app";
+    std::printf(
+        "Usage:\n  %s [options]\n\n"
+        "Logging options:\n"
+        "  --log-level <trace|debug|info|warn|error|critical|off>\n"
+        "      Set global log verbosity (default: info)\n\n"
+        "  --log-pattern \"<pattern>\"\n"
+        "      Set the httpp log pattern\n"
+        "      (default: \"%s\")\n\n"
+        "  --log-file \"<file>\"\n"
+        "      Set log file path (default: %s.log)\n\n"
+        "  -h, --help\n"
+        "      Show this help and exit\n\n"
+        "Examples:\n"
+        "  %s --log-level debug\n"
+        "  %s --log-file mylog.log --log-pattern \"%%(levelname)s %%(message)s\"\n",
+        exe.c_str(), httpp::logging::formatter::default_pattern, exe.c_str(), exe.c_str(), exe.c_str());
 }
 
+}  // namespace
+
+void basicConfig(level lv, const std::string& pattern, const std::string& logfile) {
+    configure(lv, pattern, logfile);
+}
+
+// Supported CLI flags: --log-level <level>, --log-pattern "<pattern>", --log-file "<file.log>", -h/--help
+void basicConfig(int argc, char** argv, level lv, std::string pattern) {
+    const char* argv0 = (argc > 0 && argv) ? argv[0] : nullptr;
+    for (int i = 1; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) { printHelp(argv0); std::exit(0); }
+
+    std::string logfile = (argv0 ? fs::path(argv0).stem().string() : std::string("app")) + ".log";
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (!std::strcmp(argv[i], "--log-level")) lv = parseLevel(argv[++i], lv);
+        else if (!std::strcmp(argv[i], "--log-pattern")) pattern = argv[++i];
+        else if (!std::strcmp(argv[i], "--log-file")) logfile = argv[++i];
+    }
+    configure(lv, pattern, logfile);
+}
+
+Logger getLogger(const std::string& name) {
+    std::string full = kRoot;
+    if (name.rfind("libgsp.", 0) == 0) full += name.substr(6);           // old "libgsp.simd" -> "gsp.simd"
+    else if (name == kRoot || name.rfind("gsp.", 0) == 0) full = name;
+    else if (!name.empty() && name != "root") full += "." + name;
+    return Logger(httpp::logging::get_logger(full));
+}
+
+Logger getLoggerByPath(const std::string& path) {
+    return getLogger(fs::path(path).stem().string());
+}
+
+}  // namespace gsp::logging

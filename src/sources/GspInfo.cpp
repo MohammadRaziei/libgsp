@@ -17,7 +17,7 @@ GspInfo& GspInfo::instance() {
 }
 
 void GspInfo::summary(bool verbose) {
-    fmt::print(instance().str(verbose));
+    std::fputs(instance().str(verbose).c_str(), stdout);
 }
 
 GspInfo::GspInfo()
@@ -146,49 +146,49 @@ std::string GspInfo::str(bool verbose) const {
     };
 
     constexpr int width = 98;
-    fmt::memory_buffer buf;
+    std::string buf;
+    auto line = [&](const std::string& l, const std::string& r, const std::string& fill, const std::string& text) {
+        buf += l + gsp::center(text, width, fill) + r + "\n";
+    };
+    auto row = [&](std::string_view key, const std::string& value) {
+        buf += "║ " + gsp::padRight(key, 16) + ": " + gsp::padRight(value, width - 20) + " ║\n";
+    };
 
-    fmt::format_to(std::back_inserter(buf), "╔{0:═^{1}}╗\n", " G S P  —  Project Info ", width);
-
-    std::string _fmt = std::string("║ {0: <16}: {1: <") + std::to_string(width-20) +"} ║\n";
-    fmt::format_to(std::back_inserter(buf), _fmt, "Name", trunc(_name, 57));
-    fmt::format_to(std::back_inserter(buf), _fmt, "Version", trunc(_version, 57));
-    fmt::format_to(std::back_inserter(buf), _fmt, "Language", trunc(_language, 57));
-    fmt::format_to(std::back_inserter(buf), _fmt, "OS", trunc(_os, 57));
-    fmt::format_to(std::back_inserter(buf), _fmt, "Author",
-                   fmt::format("{} <{}>", trunc(_author_name, 38),
-                               trunc(_author_email, width - 38 - 5)));
-    fmt::format_to(std::back_inserter(buf), _fmt, "Website", trunc(_site_url, 57));
+    line("╔", "╗", "═", " G S P  —  Project Info ");
+    row("Name", trunc(_name, 57));
+    row("Version", trunc(_version, 57));
+    row("Language", trunc(_language, 57));
+    row("OS", trunc(_os, 57));
+    row("Author", gsp::format("{} <{}>", trunc(_author_name, 38), trunc(_author_email, width - 38 - 5)));
+    row("Website", trunc(_site_url, 57));
 
     if (verbose) {
-        fmt::format_to(std::back_inserter(buf), "╠{0:═^{1}}╣\n",
-                       fmt::format(" Dependencies ({}) ", _deps.size()), width);
+        line("╠", "╣", "═", gsp::format(" Dependencies ({}) ", _deps.size()));
 
         const int url_width = width - 56;
-        _fmt = std::string("║ {0:>3} │ {1:<18} │ {2:<20} │ {3:<") +
-               std::to_string(url_width) + "} │ {4} ║\n";
-        fmt::format_to(std::back_inserter(buf), _fmt, "Num", "Name", "Path", "URL", "X");
-        fmt::format_to(std::back_inserter(buf), "╟{0:─^{1}}╢\n", "", width);
+        auto dep = [&](const std::string& n, const std::string& name, const std::string& path, const std::string& url,
+                       const std::string& x) {
+            buf += "║ " + gsp::padLeft(n, 3) + " │ " + gsp::padRight(name, 18) + " │ " + gsp::padRight(path, 20) + " │ " +
+                   gsp::padRight(url, url_width) + " │ " + x + " ║\n";
+        };
+        dep("Num", "Name", "Path", "URL", "X");
+        line("╟", "╢", "─", "");
 
         if (_deps.empty()) {
-            fmt::format_to(std::back_inserter(buf), "║ {0: ^{1}} ║\n",
-                           "— no dependencies —", width);
+            buf += "║ " + gsp::center("— no dependencies —", width) + " ║\n";
         } else {
             int i = 0;
             for (const auto& kv : _deps) {
                 const auto& sm = kv.second;
-                fmt::format_to(std::back_inserter(buf), _fmt, ++i,
-                               trunc(sm.name, 18),
-                               trunc(sm.path, 20),
-                               trunc(sm.url, url_width),
-                               type_icon(sm.type));
+                dep(std::to_string(++i), trunc(sm.name, 18), trunc(sm.path, 20), trunc(sm.url, url_width),
+                    std::string(1, type_icon(sm.type)));
             }
         }
     }
 
-    fmt::format_to(std::back_inserter(buf), "╚{0:═^{1}}╝\n", "", width);
+    line("╚", "╝", "═", "");
 
-    return fmt::to_string(buf);
+    return buf;
 }
 
 

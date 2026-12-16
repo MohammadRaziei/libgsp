@@ -22,7 +22,7 @@ SignalMask::SignalMask(uint32_t size, const std::initializer_list<std::pair<uint
     resize(size);
     for (const auto& [idx, value] : mask) {
         if (idx >= size) {
-            std::string msg = fmt::format("Invalid index {} in initializer list", idx);
+            std::string msg = gsp::format("Invalid index {} in initializer list", idx);
             logger_->error(msg);
             throw std::out_of_range(msg);
         }
@@ -40,7 +40,7 @@ void SignalMask::resize(uint32_t size) {
 
 void SignalMask::set(uint32_t idx, bool value) {
     if (idx >= size_) {
-        std::string msg = fmt::format("Invalid index {}", idx);
+        std::string msg = gsp::format("Invalid index {}", idx);
         logger_->error(msg);
         throw std::out_of_range(msg);
     }
@@ -58,7 +58,7 @@ void SignalMask::set(uint32_t idx, bool value) {
 
 bool SignalMask::at(uint32_t idx) const {
     if (idx >= size_) {
-        std::string msg = fmt::format("Invalid index {}", idx);
+        std::string msg = gsp::format("Invalid index {}", idx);
         logger_->error(msg);
         throw std::out_of_range(msg);
     }
@@ -100,7 +100,7 @@ SignalMask SignalMask::operator+(const SignalMask& other) const {
 
 SignalMask& SignalMask::operator+=(const SignalMask& other) {
     if (other.size() != size()) {
-        const std::string msg = fmt::format("size mismatched");
+        const std::string msg = gsp::format("size mismatched");
         logger_->error(msg);
         throw std::invalid_argument(msg);
     }
@@ -114,14 +114,14 @@ SignalMask& SignalMask::operator+=(const SignalMask& other) {
 
 
 std::string SignalMask::str() const {
-    fmt::memory_buffer buf;
-    fmt::format_to(std::back_inserter(buf), "[");
+    std::string buf;
+    buf += gsp::format( "[");
     for (uint32_t i = 0; i < size_; ++i) {
-        fmt::format_to(std::back_inserter(buf), at(i) ? "1" : "n");
+        buf += gsp::format( at(i) ? "1" : "n");
         if (i + 1 < size_) {
-            fmt::format_to(std::back_inserter(buf), ", ");
+            buf += gsp::format( ", ");
         }
     }
-    fmt::format_to(std::back_inserter(buf), "]");
-    return fmt::to_string(buf);
+    buf += gsp::format( "]");
+    return buf;
 }

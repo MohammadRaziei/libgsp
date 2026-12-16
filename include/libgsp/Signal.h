@@ -123,7 +123,7 @@ public:
         : logger_(gsp::logging::getLogger("Signal")),
           signal_(vec), mask_(mask) {
             if (mask.size() != vec.size()) {
-                const std::string msg = fmt::format("Signal size mismatch: {} != {}", vec.size(), mask.size());
+                const std::string msg = gsp::format("Signal size mismatch: {} != {}", vec.size(), mask.size());
                 logger_->error(msg);
                 throw std::invalid_argument(msg);
             }
@@ -147,7 +147,7 @@ public:
           signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
           mask_(mask) {
         if (mask.size() != mask_.size()) {
-            const std::string msg = fmt::format("Signal size mismatch: {} != {}", vec.size(), mask.size());
+            const std::string msg = gsp::format("Signal size mismatch: {} != {}", vec.size(), mask.size());
             logger_->error(msg);
             throw std::invalid_argument(msg);
         }
@@ -182,7 +182,7 @@ public:
     // mask API
     void setMask(SignalMask m) {
         if (m.size() != size()) {
-            const std::string msg = fmt::format("setMask: size mismatch {} != {}", size(), m.size());
+            const std::string msg = gsp::format("setMask: size mismatch {} != {}", size(), m.size());
             logger_->error(msg);
             throw std::invalid_argument(msg);
         }
@@ -382,14 +382,14 @@ public:
 
     // pretty-print
     [[nodiscard]] std::string str() const {
-        fmt::memory_buffer buf;
-        fmt::format_to(std::back_inserter(buf), "[");
+        std::string buf;
+        buf += gsp::format( "[");
         for (int i = 0; i < size(); ++i) {
-            fmt::format_to(std::back_inserter(buf), mask_.at(i) ? fmt::format("{}", signal_(i)) : "n");
-            if (i + 1 < size()) fmt::format_to(std::back_inserter(buf), ", ");
+            buf += gsp::format( mask_.at(i) ? gsp::format("{}", signal_(i)) : "n");
+            if (i + 1 < size()) buf += gsp::format( ", ");
         }
-        fmt::format_to(std::back_inserter(buf), "]'");
-        return fmt::to_string(buf);
+        buf += gsp::format( "]'");
+        return buf;
     }
 
 private:

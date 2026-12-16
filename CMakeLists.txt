@@ -30,6 +30,7 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}" CACHE STRING "" FORCE)
 
 
 include(Optimize)
+include(CopyRuntimeDlls)
 gsp_set_default_optimizations()
 
 
@@ -38,7 +39,35 @@ gsp_set_default_optimizations()
 # find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 
-add_subdirectory(src/third_party/lunasvg)
+# ---- httpp: logging + HTTP server, linked DYNAMICALLY ---------------------------------------
+# Declared in pyproject.toml ([tool.polybind.deps.httpp]) and resolved by polybind (`pip install polybind`; scikit-build-core
+# installs it from [build-system].requires). Where httpp comes from (same rules as novasvg/libstb):
+#   python   the httpp wheel (the one the libgsp wheel depends on at run time): `python -m httpp py --cmake-dir`. `auto` tries it first.
+#   fetch    git clone of the tag that fits the version range, built here as a shared library.
+# -DPOLYBIND_DEPS_PROVIDER_HTTPP=fetch|python|uv|pip|system forces one; -DFETCHCONTENT_SOURCE_DIR_HTTPP=<checkout> uses a local httpp.
+find_package(Python COMPONENTS Interpreter REQUIRED)
+execute_process(COMMAND "${Python_EXECUTABLE}" -m polybind cmake-dir
+    OUTPUT_VARIABLE _gsp_polybind_dir OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _gsp_polybind_rc ERROR_QUIET)
+if(NOT _gsp_polybind_rc EQUAL 0)
+    message(FATAL_ERROR "libgsp resolves httpp with polybind, which ${Python_EXECUTABLE} does not have: "
+                        "pip install polybind (or pass -DPython_EXECUTABLE=<an interpreter that has it>)")
+endif()
+include("${_gsp_polybind_dir}/PolybindDeps.cmake")
+if(NOT POLYBIND_DEPS_PYTHON)
+    set(POLYBIND_DEPS_PYTHON "${Python_EXECUTABLE}" CACHE FILEPATH "Python interpreter of the python providers" FORCE)
+endif()
+polybind_deps_load(ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+polybind_resolve_dep(httpp)
+if(PROJECT_IS_TOP_LEVEL)
+    polybind_deps_record_target()
+endif()
+
+# One logger registry per process: httpp_utils must be shared (a static copy per module would split it)
+get_target_property(_gsp_httpp_type httpp::httpp_utils TYPE)
+if(NOT _gsp_httpp_type STREQUAL "SHARED_LIBRARY")
+    message(FATAL_ERROR "libgsp requires httpp as a shared library, got: ${_gsp_httpp_type}")
+endif()
+message(STATUS "libgsp: httpp ${POLYBIND_DEP_HTTPP_VERSION} (${POLYBIND_DEP_HTTPP_PROVIDER})")
 
 add_library(eigen INTERFACE)
 target_include_directories(eigen INTERFACE
@@ -66,13 +95,11 @@ target_include_directories(gsp
         PRIVATE ${PROJECT_SOURCE_DIR}/src/sources
 )
 target_include_directories(gsp PUBLIC src/third_party/bin2text/include)
-target_include_directories(gsp PUBLIC src/third_party/spdlog/include)
-target_include_directories(gsp PUBLIC src/third_party/spdlog/include/spdlog)
 target_include_directories(gsp PUBLIC src/third_party/mustache)
 target_include_directories(gsp PUBLIC src/third_party/nanoflann/include)
 target_include_directories(gsp PRIVATE src/third_party/tomlplusplus/include)
-target_include_directories(gsp PRIVATE src/third_party/cpp-httplib)
-target_link_libraries(gsp PRIVATE lunasvg::lunasvg)
+# logging (httpp::logging) and the figure server (httpp::server): httpp is a shared library, see above
+target_link_libraries(gsp PUBLIC httpp::core httpp::utils)
 target_compile_definitions(gsp PRIVATE PUGIXML_HEADER_ONLY)
 target_include_directories(gsp PRIVATE src/third_party/pugixml/src)
 target_link_libraries(gsp PUBLIC eigen)
@@ -171,7 +198,21 @@ if(DEFINED PYTHON_PROJECT_NAME)
         target_compile_definitions(${NB_MODULE}  PRIVATE NB_MODULE_NAME=${NB_MODULE})
     endforeach()
 
+    # httpp is a shared library that the httpp wheel provides (a dependency of the libgsp wheel): the modules find it through
+    # an rpath, Windows (no rpath) through polybind_runtime, which libgsp/__init__.py imports first.
+    if(APPLE)
+        set(_gsp_httpp_rpath "@loader_path/../httpp/sdk/lib")
+    else()
+        set(_gsp_httpp_rpath "$ORIGIN/../httpp/sdk/lib")
+    endif()
+    foreach(_core IN LISTS PYTHON_BIND_MODULES)
+        set_target_properties(${_core} PROPERTIES
+            INSTALL_RPATH "${_gsp_httpp_rpath}"
+            BUILD_RPATH "$<TARGET_FILE_DIR:httpp::httpp_utils>")   # a development build in the build tree
+    endforeach()
+
     if(DEFINED SKBUILD)
+    polybind_package(${PYTHON_PROJECT_NAME})   # libgsp/polybind_runtime/__init__.py (+ bundle.json)
     install(TARGETS ${PYTHON_BIND_MODULES}
             CONFIGURATIONS Release
             LIBRARY DESTINATION
@@ -197,9 +238,11 @@ if (BUILD_EXAMPLES)
     # Add an example executable
     add_executable(example examples/samples/cpp/main.cpp)
     target_link_libraries(example PUBLIC libgsp::libgsp)
+    gsp_copy_runtime_dlls(example)
 
     add_executable(matrix examples/samples/cpp/matrix.cpp)
     target_link_libraries(matrix PUBLIC libgsp::libgsp)
+    gsp_copy_runtime_dlls(matrix)
 
 
 
@@ -211,6 +254,7 @@ if (BUILD_EXAMPLES)
         string(REGEX REPLACE "(sample[0-9]+_.*)\\.cpp" "\\1" SAMPLE_NAME ${SAMPLE_NAME})
         add_executable(${SAMPLE_NAME} ${SAMPLE_SOURCE} )
         target_link_libraries(${SAMPLE_NAME} PRIVATE libgsp::libgsp)
+        gsp_copy_runtime_dlls(${SAMPLE_NAME})
     endforeach()
 
 endif()

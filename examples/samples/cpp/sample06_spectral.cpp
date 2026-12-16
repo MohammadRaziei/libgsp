@@ -21,7 +21,7 @@ void testPagerankAlgorithms(gsp::Graph<Matrix>& graph, double p, typename gsp::P
 
     logger->info("method: {}, graph type: {}, elapsed time: {} ({}+{}), page rank: \n{}",
                  pr.method(), graph.type(), elapsed1 + elapsed2, elapsed1, elapsed2,
-                 fmt::streamed(pagerank.transpose()));
+                 (pagerank.transpose()));
 }
 
 int main() {
@@ -35,7 +35,7 @@ int main() {
     dense_graph.setEdges(edges, false);
     dense_graph.setCoords(coords_vec);
 
-    logger->info("graph W: \n{}", fmt::streamed(dense_graph.weights()));
+    logger->info("graph W: \n{}", (dense_graph.weights()));
     gsp::SparseGraph sparse_graph = dense_graph.toSparse();
 
     testPagerankAlgorithms(dense_graph, 1, gsp::PageRankMethod::Base);
