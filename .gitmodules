@@ -10,40 +10,18 @@
 	path = src/third_party/alglib
 	url = https://github.com/mohammadraziei/alglib
 
-[submodule "src/third_party/aixlog"]
-	path = src/third_party/aixlog
-	url = https://github.com/badaix/aixlog
-
 [submodule "src/third_party/pugixml"]
 	path = src/third_party/pugixml
 	url = https://github.com/zeux/pugixml
-
-[submodule "src/third_party/lunasvg"]
-	path = src/third_party/lunasvg
-	url = https://github.com/sammycage/lunasvg
 
 [submodule "src/third_party/mustache"]
 	path = src/third_party/mustache
 	url = https://github.com/kainjow/Mustache
 	branch = master
 
-[submodule "src/third_party/fmt"]
-	path = src/third_party/fmt
-	url = https://github.com/fmtlib/fmt
-	shallow = true
-
-[submodule "src/third_party/spdlog"]
-	path = src/third_party/spdlog
-	url = https://github.com/gabime/spdlog
-	shallow = true
-
 [submodule "src/third_party/spectra"]
 	path = src/third_party/spectra
 	url = https://github.com/yixuan/spectra
-
-[submodule "src/third_party/cpp-httplib"]
-	path = src/third_party/cpp-httplib
-	url = https://github.com/yhirose/cpp-httplib.git
 
 [submodule "src/third_party/tomlplusplus"]
 	path = src/third_party/tomlplusplus
