@@ -1,0 +1,255 @@
+classDiagram
+direction TB
+
+%% ===== target libgsp::core  (no HTTP dependency) =====
+
+class FigureManager {
+  +instance(name) FigureManager
+  +figure(title) shared_ptr~Figure~
+  +count() size_t
+  +save(path)
+  +saveDir(dir)
+  +useRender(RenderMiddleware)
+  +assets() AssetRegistry
+}
+
+class Figure {
+  +setTitle(t)
+  +setSubplot(rows, cols)
+  +subplot(i) Axis
+  +subplot(r, c) Axis
+  +subplot(indices) Axis
+  +render(ctx) string
+  +saveHtml(path)
+}
+
+class FigureLayout {
+  +rows
+  +cols
+  +gap_px
+  +css_class
+}
+
+class Axis {
+  +setView(key) Axis
+  +plot(Plot) Axis
+  +clear() Axis
+  +hold(bool) Axis
+  +setIsolation(mode) Axis
+  +on(eventName, callback)
+  +invalidate()
+  +version() uint64
+  +render(ctx) Fragment
+  +saveSvg(path)
+}
+
+class AxisSpec {
+  +title
+  +grid
+  +equalAspect
+  +theme
+  +resolveLimits(bounds) Limits
+}
+
+class Dim {
+  +label
+  +limits
+  +ticks
+  +scale
+}
+
+class Plot {
+  <<abstract>>
+  +label
+  +style
+  +bounds() Bounds
+  +primitives() vector~Primitive~
+  +version() uint64
+  +renderFor(viewKey) optional~Fragment~
+  #computeBounds() Bounds
+  #computePrimitives() vector~Primitive~
+}
+
+class GraphPlot {
+  +GraphPlot(BaseGraph, Signal)
+  +setSignalScale(v)
+  +setColormap(ColorStrategy)
+  +setTooltip(TooltipStrategy)
+}
+class StemPlot
+class ScatterPlot
+class LinePlot
+class RawHtmlPlot {
+  +html
+}
+class UserPlot {
+  <<extension>>
+}
+
+class Primitive {
+  <<variant>>
+  Point
+  Segment
+  Stem
+  Text
+  Custom
+}
+
+class ColorStrategy {
+  <<function>>
+  +call(value) Color
+}
+class TooltipStrategy {
+  <<function>>
+  +call(node) string
+}
+
+class AxisRenderer {
+  <<interface>>
+  +render(AxisModel, RenderContext) Fragment
+  +caps() RendererCaps
+}
+class RendererCaps {
+  +supports3D
+  +interactive
+  +needsJs
+  +primitives
+}
+class Svg2DRenderer
+class Three3DRenderer
+class HybridRenderer
+class UserRenderer {
+  <<extension>>
+}
+
+class Fragment {
+  +html
+  +assets
+  +init_js
+}
+class Asset {
+  +key
+  +kind
+  +url_or_inline
+  +is_gzip
+}
+class RenderContext {
+  +axis_id
+  +assetMode
+  +theme
+  +isolation
+}
+
+class RenderMiddleware {
+  <<function>>
+  +call(Fragment, RenderContext, Next) Fragment
+}
+class RenderPipeline {
+  +use(RenderMiddleware)
+  +run(Fragment, RenderContext) Fragment
+}
+
+class PlotRegistry {
+  +add(name, factory)
+  +create(name, Config) shared_ptr~Plot~
+}
+class ViewRegistry {
+  +add(key, AxisRenderer)
+  +get(key) AxisRenderer
+}
+class AssetRegistry {
+  +add(key, bytes, mime, isGzip)
+  +get(key) Asset
+}
+class Event {
+  +name
+  +json
+}
+
+class BaseGraph
+class Signal
+class GraphSvg
+
+%% ===== target libgsp::serve  (FetchContent httpp, optional) =====
+
+class FigureServer {
+  <<serve>>
+  +FigureServer(FigureManager)
+  +listen(port)
+  +listenAsync(port) ServerHandle
+  +http() HttpServer
+  +live() LiveChannel
+}
+class ServerHandle {
+  <<serve>>
+  +url() string
+  +port() int
+  +stop()
+  +wait()
+}
+class LiveChannel {
+  <<serve>>
+  +push(figureId, axisId, version)
+  +onClientEvent(callback)
+  +subscribers(figureId) int
+}
+class HttpServer {
+  <<httpp_server>>
+  +use(before, after)
+  +route(path, handler)
+  +route_ws(path, handler)
+  +bind_to_any_port()
+  +stopper()
+}
+
+%% ===== relations: core =====
+FigureManager "1" o-- "*" Figure : owns shared_ptr
+FigureManager *-- RenderPipeline
+FigureManager *-- AssetRegistry
+RenderPipeline o-- RenderMiddleware : ordered
+Figure *-- FigureLayout
+Figure "1" o-- "1..*" Axis : cells, span shares one
+Axis *-- AxisSpec
+AxisSpec *-- Dim : x y z
+Axis "1" o-- "*" Plot : layers, hold on
+Axis ..> ViewRegistry : resolves view key
+Axis ..> Event : callbacks
+Axis ..> RendererCaps : checks before render
+
+Plot <|-- GraphPlot
+Plot <|-- StemPlot
+Plot <|-- ScatterPlot
+Plot <|-- LinePlot
+Plot <|-- RawHtmlPlot
+Plot <|-- UserPlot
+Plot ..> Primitive : produces
+
+GraphPlot --> BaseGraph
+GraphPlot --> Signal
+GraphPlot o-- ColorStrategy
+GraphPlot o-- TooltipStrategy
+
+AxisRenderer <|.. Svg2DRenderer
+AxisRenderer <|.. Three3DRenderer
+AxisRenderer <|.. HybridRenderer
+AxisRenderer <|.. UserRenderer
+AxisRenderer *-- RendererCaps
+ViewRegistry o-- AxisRenderer
+Svg2DRenderer ..> GraphSvg : reuses
+HybridRenderer ..> Svg2DRenderer : data carrier
+HybridRenderer ..> Three3DRenderer : 3D view
+
+AxisRenderer ..> Fragment : returns
+AxisRenderer ..> RenderContext : reads
+Fragment *-- Asset
+PlotRegistry ..> Plot : creates
+
+%% ===== relations: serve =====
+FigureServer --> FigureManager : serves
+FigureServer *-- HttpServer
+FigureServer *-- LiveChannel
+FigureServer ..> ServerHandle : returns
+FigureServer ..> AssetRegistry : serves assets
+FigureServer ..> Axis : watches version
+LiveChannel ..> Event : delivers client events
+LiveChannel ..> HttpServer : uses route_ws
