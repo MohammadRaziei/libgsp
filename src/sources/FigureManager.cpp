@@ -9,6 +9,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <stdexcept>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -34,13 +35,22 @@ using namespace kainjow;
 /**
  * Renders the index page listing all figures using 'index.mustache.html'.
  */
-std::string createHtmlIndex(const gsp::FigureManager& mgr) {
+struct IndexLinks {
+    bool is_server = true;
+    std::string prefix = "/figure/";  // href of figure N = prefix + N + suffix
+    std::string suffix;
+};
+
+std::string createHtmlIndex(const gsp::FigureManager& mgr, const IndexLinks& links = {}) {
     mustache::data ctx;
     gsp::logging::Logger _logger = gsp::logging::getLogger("FigureManager");
 
     const size_t n = mgr.count();
     ctx.set("count", std::to_string(n));
     ctx.set("has_figures", n > 0 ? "true" : "");
+    ctx.set("is_server", mustache::data(links.is_server));
+    ctx.set("href_prefix", links.prefix);
+    ctx.set("href_suffix", links.suffix);
 
     const std::string& name = mgr.name().empty() ? std::string("default") : mgr.name();
     ctx.set("figuremanager_name", name);
@@ -61,10 +71,10 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr) {
 
     mustache::data figures = mustache::list();
     for (size_t i = 0; i < n; ++i) {
-        const auto& f = mgr.getFigure(i);
+        const auto f = mgr.getFigure(i);
         mustache::data row;
         row.set("index1", std::to_string(i + 1));
-        row.set("title",  f.title());
+        row.set("title",  f->title());
         figures.push_back(row);
     }
     ctx.set("figures", figures);
@@ -82,10 +92,12 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr) {
 // ---------------- FigureManagerServer (httpp) ----------------
 #include <httpp/server.hpp>
 
+// Does not lock the manager while rendering: FigureManager methods lock themselves, and a render
+// can take long (many figures, big graphs).
 class FigureManagerServer {
 public:
-    FigureManagerServer(gsp::FigureManager* mgr, std::mutex& mtx)
-        : _mgr(mgr), _mtx(mtx), _logger(gsp::logging::getLogger("FigureManager")) {
+    explicit FigureManagerServer(gsp::FigureManager* mgr)
+        : _mgr(mgr), _logger(gsp::logging::getLogger("FigureManager")) {
         assert(_mgr != nullptr);
 
         _svr.get("/", [this](const httpp::server_request&, httpp::response& res) { getIndexRoute(res); });
@@ -107,13 +119,11 @@ private:
     }
 
     void getIndexRoute(httpp::response& res) const {
-        std::lock_guard<std::mutex> g(_mtx);
         _logger.debug("GET Index");
         reply(res, 200, createHtmlIndex(*_mgr), "text/html; charset=utf-8");
     }
 
     void getStatusRoute(httpp::response& res) const {
-        std::lock_guard<std::mutex> g(_mtx);
         _logger.debug("GET Status");
 
         const auto c = _mgr->count();
@@ -140,18 +150,17 @@ private:
 
         GSP_LOG(_logger, debug) << "GET Figure " << idx1;
 
-        std::lock_guard<std::mutex> g(_mtx);
-        if (idx1 == 0 || idx1 > _mgr->count()) {
-            GSP_LOG(_logger, error) << "Figure not found, idx must be in [1, " << _mgr->count() << "], got " << idx1;
+        const size_t n = _mgr->count();
+        if (idx1 == 0 || idx1 > n) {
+            GSP_LOG(_logger, error) << "Figure not found, idx must be in [1, " << n << "], got " << idx1;
             reply(res, 404, "Figure not found", "text/plain; charset=utf-8");
             return;
         }
-        reply(res, 200, _mgr->getFigure(idx1 - 1).render(), "text/html; charset=utf-8");
+        reply(res, 200, _mgr->renderFigure(idx1 - 1), "text/html; charset=utf-8");
     }
 
 private:
     gsp::FigureManager* _mgr;
-    std::mutex& _mtx;
     httpp::server _svr;
     gsp::logging::Logger _logger;
 };
@@ -191,17 +200,30 @@ FigureManager& FigureManager::instance(const std::string& name_ws) {
     return *(it->second);
 }
 
-size_t FigureManager::addFigure(const Figure& f) {
+std::shared_ptr<Figure> FigureManager::figure(const std::string& title) {
+    auto f = std::make_shared<Figure>(title);
+    addFigure(f);
+    return f;
+}
+
+size_t FigureManager::addFigure(std::shared_ptr<Figure> f) {
+    if (!f) throw std::invalid_argument("FigureManager::addFigure: null figure");
     std::lock_guard<std::mutex> lock(_mtx);
-    _figures.push_back(f);
+    _figures.push_back(std::move(f));
     return _figures.size();
 }
 
-const Figure& FigureManager::getFigure(size_t i) const {
+size_t FigureManager::addFigure(const Figure& f) {
+    return addFigure(std::make_shared<Figure>(f));
+}
+
+std::shared_ptr<Figure> FigureManager::getFigure(size_t i) const {
+    std::lock_guard<std::mutex> lock(_mtx);
     return _figures.at(i);
 }
 
 size_t FigureManager::count() const {
+    std::lock_guard<std::mutex> lock(_mtx);
     return _figures.size();
 }
 
@@ -209,31 +231,65 @@ const std::string& FigureManager::name() const {
     return _name;
 }
 
-// ---------------- HTTP Server ----------------
-
-void FigureManager::serve(int port) {
-    FigureManagerServer server(this, _mtx);
-
-    GSP_LOG(_logger, info) << "Starting server on http://127.0.0.1:" << port << "/";
-    _logger.info("routes: /, /figure/{id}, /status");
-    if (!server.listen("0.0.0.0", port)) GSP_LOG(_logger, error) << "Cannot listen on port " << port;
+FigureManager& FigureManager::useRender(RenderMiddleware mw) {
+    _pipeline.use(std::move(mw));
+    return *this;
 }
 
-// ---------------- Static Export ----------------
+std::string FigureManager::renderFigure(size_t i, RenderContext ctx) const {
+    const auto fig = getFigure(i);
+    ctx.pipeline = &_pipeline;
+    ctx.assets = &_assets;
+    return fig->render(ctx);
+}
 
-void FigureManager::save(const std::string& path) {
-    std::lock_guard<std::mutex> lock(_mtx);
-    std::ofstream ofs(path, std::ios::binary);
-    if (!ofs) {
-        GSP_LOG(_logger, error) << "Cannot open file: " << path;
-        return;
+// ---------------- HTTP Server ----------------
+
+void FigureManager::serve(int port, const std::string& host) {
+    FigureManagerServer server(this);
+
+    GSP_LOG(_logger, info) << "Starting server on http://" << host << ":" << port << "/";
+    _logger.info("routes: /, /figure/{id}, /status");
+    if (!server.listen(host.c_str(), port)) GSP_LOG(_logger, error) << "Cannot listen on " << host << ":" << port;
+}
+
+// ---------------- Static Export (no server) ----------------
+
+void FigureManager::writeSite(const std::string& dir, const std::string& index_name, const std::string& figure_prefix) {
+    std::error_code ec;
+    fs::create_directories(dir.empty() ? fs::path(".") : fs::path(dir), ec);
+    if (ec) throw std::runtime_error("FigureManager: cannot create directory " + dir + ": " + ec.message());
+
+    const size_t n = count();
+    for (size_t i = 0; i < n; ++i) {
+        RenderContext ctx;
+        ctx.assetMode = AssetMode::Inline;
+        const std::string html = renderFigure(i, ctx);
+        const fs::path file = fs::path(dir) / (figure_prefix + std::to_string(i + 1) + ".html");
+        std::ofstream ofs(file, std::ios::binary);
+        if (!ofs) throw std::runtime_error("FigureManager: cannot write " + file.string());
+        ofs << html;
     }
 
-    std::string html = createHtmlIndex(*this);
-    ofs << html;
-    ofs.close();
+    IndexLinks links;
+    links.is_server = false;
+    links.prefix = figure_prefix;
+    links.suffix = ".html";
+    const fs::path index = fs::path(dir) / index_name;
+    std::ofstream ofs(index, std::ios::binary);
+    if (!ofs) throw std::runtime_error("FigureManager: cannot write " + index.string());
+    ofs << createHtmlIndex(*this, links);
+    GSP_LOG(_logger, info) << "Static site written: " << index.string() << " (" << n << " figure(s))";
+}
 
-    GSP_LOG(_logger, info) << "Static index page written to: " << path;
+void FigureManager::saveDir(const std::string& dir) {
+    writeSite(dir, "index.html", "figure-");
+}
+
+void FigureManager::save(const std::string& path) {
+    const fs::path p(path);
+    const std::string stem = p.stem().string();
+    writeSite(p.parent_path().string(), p.filename().string(), stem + "-figure-");
 }
 
 } // namespace gsp

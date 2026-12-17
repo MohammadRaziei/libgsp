@@ -518,7 +518,7 @@
         {{#figures}}
         <div class="figure-card" data-figure-id="{{index1}}">
             <div class="card-preview">
-                <iframe src="/figure/{{index1}}" title="Preview of {{title}}" scrolling="no"></iframe>
+                <iframe src="{{{href_prefix}}}{{index1}}{{{href_suffix}}}" title="Preview of {{title}}" scrolling="no"></iframe>
                 <div class="preview-overlay">
                     <div class="click-hint">Click to view figure</div>
                 </div>
@@ -539,10 +539,10 @@
             <div>Link</div>
         </div>
         {{#figures}}
-        <a href="/figure/{{index1}}" class="list-item">
+        <a href="{{{href_prefix}}}{{index1}}{{{href_suffix}}}" class="list-item">
             <div class="list-id">#{{index1}}</div>
             <div class="list-title">{{title}}</div>
-            <div class="list-link">/figure/{{index1}}</div>
+            <div class="list-link">{{{href_prefix}}}{{index1}}{{{href_suffix}}}</div>
         </a>
         {{/figures}}
     </section>
@@ -560,6 +560,7 @@
     </div>
     {{/has_figures}}
 
+    {{#is_server}}
     <div class="status-section">
         <a href="/status" class="status-link">
             <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
@@ -568,6 +569,7 @@
             System Status: <code>/status</code>
         </a>
     </div>
+    {{/is_server}}
 </main>
 
 <script>
@@ -598,7 +600,7 @@
         gridCards.forEach(card => {
             card.addEventListener('click', function() {
                 const figureId = this.getAttribute('data-figure-id');
-                window.location.href = `/figure/${figureId}`;
+                window.location.href = `{{{href_prefix}}}${figureId}{{{href_suffix}}}`;
             });
         });
 

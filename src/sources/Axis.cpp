@@ -5,116 +5,282 @@
 #include "libgsp/plotting/Axis.h"
 
 #include <httpp/str_cat.hpp>
+
+#include <fstream>
+#include <map>
 #include <mustache.hpp>
-#include <string>
+#include <optional>
+#include <set>
+#include <stdexcept>
+
+#include "libgsp/plotting/Registry.h"
+#include "libgsp/plotting/Render.h"
+#include "libgsp/utils/Logging.h"
 
 namespace gsp {
+
+namespace {
+
+const std::string kDefaultView = Svg2DRenderer::kKey;
+
+struct Parts {
+    std::string head;
+    std::string body;
+    Fragment frag;  // frag.html == head + body
+};
+
+struct Snapshot {
+    AxisSpec spec;
+    std::string width, height, body_html, view;
+    std::optional<Isolation> isolation;
+    std::vector<std::shared_ptr<Plot>> plots;
+    uint64_t version = 0;
+};
+
+struct Built {
+    AxisModel model;
+    std::vector<Fragment> raws;
+    std::vector<std::string> warnings;
+    std::shared_ptr<const AxisRenderer> renderer;
+    std::string view_used;
+};
+
+bool supported(const RendererCaps& caps, const Primitive& p) {
+    const PrimitiveKind k = kindOf(p);
+    if (k == PrimitiveKind::Custom) {
+        return caps.supports(k) && caps.custom_kinds.count(std::get<prim::Custom>(p).kind) > 0;
+    }
+    return caps.supports(k);
+}
+
+// Plots -> model for `view`. Primitives the renderer cannot draw are dropped and reported, never fatal.
+Built buildModel(const Snapshot& s, const std::string& requested_view, const RenderContext& ctx) {
+    Built b;
+    b.view_used = requested_view;
+    b.renderer = ViewRegistry::global().get(b.view_used);
+    if (!b.renderer) {
+        b.warnings.push_back("unknown view '" + requested_view + "'; using '" + kDefaultView + "'");
+        b.view_used = kDefaultView;
+        b.renderer = ViewRegistry::global().get(b.view_used);
+    }
+    const RendererCaps caps = b.renderer->caps();
+    b.model.spec = s.spec;
+
+    std::map<PrimitiveKind, size_t> dropped;
+    for (const auto& plot : s.plots) {
+        if (auto own = plot->renderFor(b.view_used, ctx)) {  // the plot draws itself in this view
+            b.raws.push_back(std::move(*own));
+            continue;
+        }
+        Layer layer;
+        layer.label = plot->label();
+        layer.style = plot->style();
+        auto prims = plot->primitives();
+
+        bool all_ok = true;
+        for (const auto& p : *prims) {
+            if (!supported(caps, p)) { all_ok = false; break; }
+        }
+        if (all_ok) {
+            layer.prims = prims;
+            layer.bounds = plot->bounds();
+        } else {
+            auto kept = std::make_shared<std::vector<Primitive>>();
+            for (const auto& p : *prims) {
+                if (supported(caps, p)) kept->push_back(p);
+                else ++dropped[kindOf(p)];
+            }
+            layer.bounds = boundsOf(*kept);
+            layer.prims = std::move(kept);
+        }
+        b.model.bounds.unite(layer.bounds);
+        b.model.layers.push_back(std::move(layer));
+    }
+    for (const auto& [kind, n] : dropped) {
+        b.warnings.push_back(httpp::str_cat("view '", b.view_used, "' cannot draw ", n, " primitive(s) of kind ", toString(kind), "; skipped"));
+    }
+    return b;
+}
+
+// --- legacy HTML frame (header + body) -------------------------------------------------------
+const std::string& headTemplate() {
+    static const std::string tpl = R"(
+<div class="axis-header" style="font-weight:700;padding:10px 12px;border-bottom:1px solid #f0f0f0;background:#fafafa;color:#333;">
+  {{title}}
+</div>
+)";
+    return tpl;
+}
+
+const std::string& bodyTemplate() {
+    static const std::string tpl = R"(
+<div class="axis-body" style="padding:8px;width:{{width}};height:{{height}};min-height:200px;">
+  {{{content}}}
+</div>
+)";
+    return tpl;
+}
+
+std::string renderHeadHtml(const std::string& title) {
+    if (title.empty()) return {};
+    try {
+        kainjow::mustache::mustache tpl(headTemplate());
+        kainjow::mustache::data data;
+        data["title"] = title;
+        return tpl.render(data);
+    } catch (...) {
+        return "<div class=\"axis-header\">[Title Error]</div>";
+    }
+}
+
+std::string renderBodyHtml(const std::string& width, const std::string& height, const std::string& content) {
+    try {
+        kainjow::mustache::mustache tpl(bodyTemplate());
+        kainjow::mustache::data data;
+        data["width"] = width;
+        data["height"] = height;
+        data["content"] = content;
+        return tpl.render(data);
+    } catch (...) {
+        return httpp::str_cat(R"(<div class="axis-body" style="width:)", width, ";height:", height,
+                              R"(;background:#f9f9f9;color:#999;text-align:center;padding:20px;">Render failed</div>)");
+    }
+}
+
+// srcdoc payload of an isolated axis: assets and init script move inside the frame.
+std::string iframeHtml(const std::string& content, const Fragment& f, const RenderContext& ctx, std::vector<std::string>& warnings) {
+    std::string doc = "<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;height:100%}</style>";
+    for (const auto& a : uniqueAssets(f.assets)) {
+        Asset res = a;
+        if (!res.data && ctx.assets) {
+            if (auto reg = ctx.assets->get(a.key)) res.data = reg->data, res.is_gzip = reg->is_gzip;
+        }
+        doc += assetTag(res, ctx.assetMode, &warnings);
+    }
+    doc += "</head><body>" + content;
+    if (!f.init_js.empty()) doc += "<script>(function(){try{" + f.init_js + "}catch(e){console.error(e)}})();</script>";
+    doc += "</body></html>";
+    return "<iframe class=\"gsp-iframe\" style=\"width:100%;height:100%;border:0\" srcdoc=\"" + escapeHtml(doc) + "\"></iframe>";
+}
+
+Parts build(const Snapshot& s, const RenderContext& ctx) {
+    Built b = buildModel(s, s.view, ctx);
+
+    Fragment inner;
+    if (!b.model.layers.empty()) {
+        try {
+            inner = b.renderer->render(b.model, ctx);
+        } catch (const std::exception& e) {
+            b.warnings.push_back(std::string("renderer '") + b.view_used + "' failed: " + e.what());
+            inner.html = "<div class=\"gsp-error\" style=\"color:#b91c1c\">render failed</div>";
+        }
+    }
+    Fragment content;
+    content.html = s.body_html + inner.html;
+    content.assets = inner.assets;
+    content.init_js = inner.init_js;
+    for (const auto& r : b.raws) {
+        content.html += "<div class=\"gsp-raw\">" + r.html + "</div>";
+        content.assets.insert(content.assets.end(), r.assets.begin(), r.assets.end());
+        if (!r.init_js.empty()) content.init_js += (content.init_js.empty() ? "" : "\n") + r.init_js;
+        content.warnings.insert(content.warnings.end(), r.warnings.begin(), r.warnings.end());
+    }
+    content.warnings.insert(content.warnings.end(), inner.warnings.begin(), inner.warnings.end());
+    content.warnings.insert(content.warnings.end(), b.warnings.begin(), b.warnings.end());
+
+    const Isolation iso = s.isolation.value_or(ctx.isolation);
+    if (iso == Isolation::ShadowDom) {
+        content.warnings.push_back("Isolation::ShadowDom needs gsp.js (not available yet); using Module isolation");
+    }
+
+    Parts parts;
+    parts.head = renderHeadHtml(s.spec.title);
+
+    Fragment out;
+    out.warnings = content.warnings;
+    if (iso == Isolation::Iframe) {
+        parts.body = renderBodyHtml(s.width, s.height, iframeHtml(content.html, content, ctx, out.warnings));
+    } else {
+        parts.body = renderBodyHtml(s.width, s.height, content.html);
+        out.assets = content.assets;
+        out.init_js = content.init_js;
+    }
+    out.html = parts.head + parts.body;
+    parts.frag = std::move(out);
+
+    auto& log = gsp::logging::getLogger("Axis");
+    for (const auto& w : parts.frag.warnings) GSP_LOG(log, warning) << "axis '" << ctx.axis_id << "': " << w;
+    return parts;
+}
+
+}  // namespace
 
 // ------------------------
 // Implementation (Pimpl)
 // ------------------------
 struct Axis::Impl {
-    std::string title;
-    bool has_title = false;
-    std::string width = "100%";
-    std::string height = "400px";
-    std::string body_html;
+    struct Cache {
+        uint64_t version;
+        std::string axis_id;
+        AssetMode mode;
+        Theme theme;
+        Isolation isolation;
+        Parts parts;
+    };
 
-    // Cache
-    mutable bool _dirty = true;
-    mutable bool _dirty_head = true;
-    mutable bool _dirty_body = true;
-    mutable std::string _rendered;
-    mutable std::string _rendered_head;
-    mutable std::string _rendered_body;
+    mutable std::mutex m;
+    AxisSpec spec;
+    std::string width = "100%", height = "400px", body_html, view = kDefaultView;
+    std::optional<Isolation> isolation;
+    bool hold = true;
+    std::vector<std::shared_ptr<Plot>> plots;
+    // version() = own_version + sum(plot versions). Removing a plot moves its version into
+    // own_version, so version() never decreases.
+    uint64_t own_version = 1;
+    std::map<std::string, std::vector<std::function<void(const Event&)>>> handlers;
+    mutable std::optional<Cache> cache;
 
-    // --- Templates ---
-    static const std::string& head_template() {
-        static const std::string tpl = R"(
-<div class="axis-header" style="font-weight:700;padding:10px 12px;border-bottom:1px solid #f0f0f0;background:#fafafa;color:#333;">
-  {{title}}
-</div>
-)";
-        return tpl;
+    uint64_t versionLocked() const {
+        uint64_t v = own_version;
+        for (const auto& p : plots) v += p->version();
+        return v;
+    }
+    void bump() { ++own_version; }
+    void dropPlotsLocked() {
+        for (const auto& p : plots) own_version += p->version();
+        plots.clear();
     }
 
-    static const std::string& body_template() {
-        static const std::string tpl = R"(
-<div class="axis-body" style="padding:8px;width:{{width}};height:{{height}};min-height:200px;">
-  {{{content}}}
-</div>
-)";
-        return tpl;
+    Snapshot snapshot() const {
+        std::lock_guard<std::mutex> g(m);
+        Snapshot s;
+        s.spec = spec;
+        s.width = width;
+        s.height = height;
+        s.body_html = body_html;
+        s.view = view;
+        s.isolation = isolation;
+        s.plots = plots;
+        s.version = versionLocked();
+        return s;
     }
 
-    // --- Render Head ---
-    std::string renderHead() const {
-        if (!_dirty_head && !_rendered_head.empty()) {
-            return _rendered_head;
+    Parts parts(const RenderContext& ctx) const {
+        const Snapshot s = snapshot();
+        const Isolation iso = s.isolation.value_or(ctx.isolation);
+        {
+            std::lock_guard<std::mutex> g(m);
+            if (cache && cache->version == s.version && cache->axis_id == ctx.axis_id && cache->mode == ctx.assetMode &&
+                cache->theme == ctx.theme && cache->isolation == iso) {
+                return cache->parts;
+            }
         }
-
-        if (!has_title) {
-            _rendered_head.clear();
-            return _rendered_head;
+        Parts p = build(s, ctx);  // rendering runs without the lock: plots may be changed meanwhile
+        {
+            std::lock_guard<std::mutex> g(m);
+            cache = Cache{s.version, ctx.axis_id, ctx.assetMode, ctx.theme, iso, p};
         }
-
-        try {
-            kainjow::mustache::mustache tpl(head_template());
-            kainjow::mustache::data data;
-            data["title"] = title;
-            _rendered_head = tpl.render(data);
-            _dirty_head = false;
-        } catch (...) {
-            _rendered_head = "<div class=\"axis-header\">[Title Error]</div>";
-            _dirty_head = false;
-        }
-        return _rendered_head;
-    }
-
-    // --- Render Body ---
-    std::string renderBody() const {
-        if (!_dirty_body && !_rendered_body.empty()) {
-            return _rendered_body;
-        }
-
-        try {
-            kainjow::mustache::mustache tpl(body_template());
-            kainjow::mustache::data data;
-            data["width"] = width;
-            data["height"] = height;
-            data["content"] = body_html;
-
-            _rendered_body = tpl.render(data);
-            _dirty_body = false;
-        } catch (...) {
-            _rendered_body = httpp::str_cat(R"(<div class="axis-body" style="width:)", width, ";height:", height, R"(;background:#f9f9f9;color:#999;text-align:center;padding:20px;">Render failed</div>)");
-            _dirty_body = false;
-        }
-        return _rendered_body;
-    }
-
-    // --- Full Render ---
-    std::string render() const {
-        if (!_dirty && !_rendered.empty()) {
-            return _rendered;
-        }
-
-        std::string head = renderHead();
-        std::string body = renderBody();
-
-        _rendered.clear();
-        if (!head.empty()) _rendered += head;
-        if (!body.empty()) _rendered += body;
-
-        _dirty = false;
-        return _rendered;
-    }
-
-    // --- Mark dirty on change ---
-    void markDirty() {
-        _dirty = true;
-        _dirty_head = true;
-        _dirty_body = true;
+        return p;
     }
 };
 
@@ -122,8 +288,7 @@ struct Axis::Impl {
 // Public Methods
 // ------------------------
 
-Axis::Axis(const std::string& width, const std::string& height)
-    : _impl(std::make_shared<Impl>()) {
+Axis::Axis(const std::string& width, const std::string& height) : _impl(std::make_shared<Impl>()) {
     _impl->width = width;
     _impl->height = height;
 }
@@ -133,31 +298,35 @@ Axis::Axis(const Axis&) = default;
 Axis& Axis::operator=(const Axis&) = default;
 
 Axis& Axis::setTitle(const std::string& title) {
-    _impl->title = title;
-    _impl->has_title = true;
-    _impl->markDirty();
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->spec.title = title;
+    _impl->bump();
     return *this;
 }
 
 bool Axis::hasTitle() const {
-    return _impl->has_title;
+    std::lock_guard<std::mutex> g(_impl->m);
+    return !_impl->spec.title.empty();
 }
 
-const std::string& Axis::title() const {
-    return _impl->title;
+std::string Axis::title() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->spec.title;
 }
 
 Axis& Axis::setWidth(const std::string& width) {
     if (width.empty()) return *this;
+    std::lock_guard<std::mutex> g(_impl->m);
     _impl->width = width;
-    _impl->markDirty();
+    _impl->bump();
     return *this;
 }
 
 Axis& Axis::setHeight(const std::string& height) {
     if (height.empty()) return *this;
+    std::lock_guard<std::mutex> g(_impl->m);
     _impl->height = height;
-    _impl->markDirty();
+    _impl->bump();
     return *this;
 }
 
@@ -167,34 +336,165 @@ Axis& Axis::setSize(const std::string& width, const std::string& height) {
     return *this;
 }
 
-const std::string& Axis::width() const {
+std::string Axis::width() const {
+    std::lock_guard<std::mutex> g(_impl->m);
     return _impl->width;
 }
 
-const std::string& Axis::height() const {
+std::string Axis::height() const {
+    std::lock_guard<std::mutex> g(_impl->m);
     return _impl->height;
 }
 
 Axis& Axis::setBodyHtml(const std::string& html) {
+    std::lock_guard<std::mutex> g(_impl->m);
     _impl->body_html = html;
-    _impl->markDirty();
+    _impl->bump();
     return *this;
 }
 
-const std::string& Axis::bodyHtml() const {
+std::string Axis::bodyHtml() const {
+    std::lock_guard<std::mutex> g(_impl->m);
     return _impl->body_html;
 }
 
-std::string Axis::render() const {
-    return _impl->render();
+Axis& Axis::setView(const std::string& key) {
+    if (key.empty()) throw std::invalid_argument("Axis::setView: empty view key");
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->view = key;
+    _impl->bump();
+    return *this;
 }
 
-std::string Axis::renderHead() const {
-    return _impl->renderHead();
+std::string Axis::view() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->view;
 }
 
-std::string Axis::renderBody() const {
-    return _impl->renderBody();
+Axis& Axis::setIsolation(Isolation mode) {
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->isolation = mode;
+    _impl->bump();
+    return *this;
 }
 
-} // namespace gsp
+Isolation Axis::isolation() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->isolation.value_or(Isolation::Module);
+}
+
+Axis& Axis::plot(std::shared_ptr<Plot> p) {
+    if (!p) throw std::invalid_argument("Axis::plot: null plot");
+    std::lock_guard<std::mutex> g(_impl->m);
+    if (!_impl->hold) _impl->dropPlotsLocked();
+    _impl->plots.push_back(std::move(p));
+    _impl->bump();
+    return *this;
+}
+
+Axis& Axis::clear() {
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->dropPlotsLocked();
+    _impl->bump();
+    return *this;
+}
+
+Axis& Axis::hold(bool on) {
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->hold = on;
+    return *this;
+}
+
+bool Axis::holding() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->hold;
+}
+
+size_t Axis::plotCount() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->plots.size();
+}
+
+std::vector<std::shared_ptr<Plot>> Axis::plots() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->plots;
+}
+
+Axis& Axis::setSpec(const AxisSpec& spec) {
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->spec = spec;
+    _impl->bump();
+    return *this;
+}
+
+AxisSpec Axis::spec() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->spec;
+}
+
+#define GSP_AXIS_SPEC_SETTER(NAME, ...)               \
+    {                                                 \
+        std::lock_guard<std::mutex> g(_impl->m);      \
+        auto& spec_ = _impl->spec;                    \
+        __VA_ARGS__;                                  \
+        _impl->bump();                                \
+        return *this;                                 \
+    }
+
+Axis& Axis::setXLabel(const std::string& s) GSP_AXIS_SPEC_SETTER(setXLabel, spec_.x.label = s)
+Axis& Axis::setYLabel(const std::string& s) GSP_AXIS_SPEC_SETTER(setYLabel, spec_.y.label = s)
+Axis& Axis::setZLabel(const std::string& s) GSP_AXIS_SPEC_SETTER(setZLabel, spec_.z.label = s)
+Axis& Axis::setXLim(double lo, double hi) GSP_AXIS_SPEC_SETTER(setXLim, spec_.x.min = lo; spec_.x.max = hi)
+Axis& Axis::setYLim(double lo, double hi) GSP_AXIS_SPEC_SETTER(setYLim, spec_.y.min = lo; spec_.y.max = hi)
+Axis& Axis::setZLim(double lo, double hi) GSP_AXIS_SPEC_SETTER(setZLim, spec_.z.min = lo; spec_.z.max = hi)
+Axis& Axis::setGrid(bool on) GSP_AXIS_SPEC_SETTER(setGrid, spec_.grid = on)
+Axis& Axis::setEqualAspect(bool on) GSP_AXIS_SPEC_SETTER(setEqualAspect, spec_.equalAspect = on)
+Axis& Axis::setTheme(Theme t) GSP_AXIS_SPEC_SETTER(setTheme, spec_.theme = t)
+
+#undef GSP_AXIS_SPEC_SETTER
+
+Axis& Axis::on(const std::string& eventName, std::function<void(const Event&)> cb) {
+    if (!cb) return *this;
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->handlers[eventName].push_back(std::move(cb));
+    return *this;
+}
+
+void Axis::emit(const Event& e) const {
+    std::vector<std::function<void(const Event&)>> cbs;
+    {
+        std::lock_guard<std::mutex> g(_impl->m);
+        auto it = _impl->handlers.find(e.name);
+        if (it != _impl->handlers.end()) cbs = it->second;
+    }
+    for (const auto& cb : cbs) cb(e);  // outside the lock: a callback may call invalidate() or render()
+}
+
+uint64_t Axis::version() const {
+    std::lock_guard<std::mutex> g(_impl->m);
+    return _impl->versionLocked();
+}
+
+void Axis::invalidate() {
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->bump();
+}
+
+Fragment Axis::render(const RenderContext& ctx) const { return _impl->parts(ctx).frag; }
+
+std::string Axis::render() const { return _impl->parts(RenderContext{}).frag.html; }
+
+std::string Axis::renderHead() const { return _impl->parts(RenderContext{}).head; }
+
+std::string Axis::renderBody() const { return _impl->parts(RenderContext{}).body; }
+
+void Axis::saveSvg(const std::string& path) const {
+    const Snapshot s = _impl->snapshot();
+    RenderContext ctx;
+    const Built b = buildModel(s, Svg2DRenderer::kKey, ctx);
+    std::ofstream ofs(path, std::ios::binary);
+    if (!ofs) throw std::runtime_error("Axis::saveSvg: cannot open " + path);
+    ofs << Svg2DRenderer::svg(b.model, ctx, true);
+}
+
+}  // namespace gsp

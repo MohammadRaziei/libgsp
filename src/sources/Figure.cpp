@@ -3,75 +3,108 @@
 //
 
 #include "libgsp/plotting/Figure.h"
+
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mustache.hpp>
+#include <set>
+#include <stdexcept>
+
+#include "Templates.h"
 #include "libgsp/io/File.h"
 #include "libgsp/plotting/Axis.h"
+#include "libgsp/plotting/Registry.h"
+#include "libgsp/plotting/Render.h"
 #include "libgsp/utils/GspInfo.h"
-
-#include <filesystem>
-#include <stdexcept>
-#include <set>
-
-
-#include <mustache.hpp>
-
 #include "templates/figure_mustache_html.h"
-#include "Templates.h"
 
 namespace fs = std::filesystem;
 using namespace kainjow;
 
 namespace gsp {
 
+namespace {
+std::atomic<uint64_t> g_next_uid{1};
 
+struct Cell {
+    std::shared_ptr<Axis> axis;
+    uint32_t r0, c0, r1, c1;  // inclusive grid rectangle
+};
+}  // namespace
 
 // --- Constructor ---
 Figure::Figure(const std::string& title)
-    : _title(title), _logger(gsp::logging::getLogger("Figure")) {
-    resize(1, 1);
+    : _uid(g_next_uid.fetch_add(1)), _title(title), _logger(gsp::logging::getLogger("Figure")) {
+    resizeLocked(1, 1);
+}
 
+Figure::Figure(const Figure& other) : _uid(other._uid), _logger(other._logger) {
+    std::lock_guard<std::mutex> g(other._mtx);
+    _title = other._title;
+    _layout = other._layout;
+    _axes = other._axes;
+}
+
+Figure& Figure::operator=(const Figure& other) {
+    if (this == &other) return *this;
+    std::scoped_lock g(_mtx, other._mtx);
+    _title = other._title;
+    _layout = other._layout;
+    _axes = other._axes;
+    return *this;
 }
 
 // --- Title ---
 Figure& Figure::setTitle(const std::string& t) {
+    std::lock_guard<std::mutex> g(_mtx);
     _title = t;
-    _dirty = true;
     return *this;
 }
 
-const std::string& Figure::title() const {
+std::string Figure::title() const {
+    std::lock_guard<std::mutex> g(_mtx);
     return _title;
 }
 
 // --- Layout ---
 Figure& Figure::setSubplot(uint32_t r, uint32_t c) {
-    return resize(r, c);
+    std::lock_guard<std::mutex> g(_mtx);
+    return resizeLocked(r, c);
 }
 
 Figure& Figure::setLayout(FigureLayout l) {
+    if (l.rows == 0 || l.cols == 0) throw std::invalid_argument("rows and cols must be at least 1");
+    std::lock_guard<std::mutex> g(_mtx);
     _layout = std::move(l);
-    remake();
-    _dirty = true;
+    remakeLocked();
     return *this;
 }
 
-const FigureLayout& Figure::layout() const {
+FigureLayout Figure::layout() const {
+    std::lock_guard<std::mutex> g(_mtx);
     return _layout;
 }
 
 uint32_t Figure::rows() const {
+    std::lock_guard<std::mutex> g(_mtx);
     return _layout.rows;
 }
 
 uint32_t Figure::cols() const {
+    std::lock_guard<std::mutex> g(_mtx);
     return _layout.cols;
 }
 
 uint32_t Figure::subplotCount() const {
+    std::lock_guard<std::mutex> g(_mtx);
     return static_cast<uint32_t>(_axes.size());
 }
 
 // --- Subplot access ---
 Axis& Figure::subplot(uint32_t i) {
+    std::lock_guard<std::mutex> g(_mtx);
     if (i >= _axes.size()) {
         throw std::out_of_range("subplot index out of range");
     }
@@ -79,16 +112,18 @@ Axis& Figure::subplot(uint32_t i) {
 }
 
 Axis& Figure::subplot(uint32_t r, uint32_t c) {
-    return *_axes.at(idx(r, c));
+    std::lock_guard<std::mutex> g(_mtx);
+    return *_axes.at(idxLocked(r, c));
 }
 
 Axis& Figure::subplot(const std::set<uint32_t>& indices) {
     if (indices.empty()) {
         throw std::invalid_argument("Subplot indices set is empty.");
     }
+    std::lock_guard<std::mutex> g(_mtx);
 
-    const uint32_t total = subplotCount();
-    const uint32_t grid_cols = cols();
+    const uint32_t total = static_cast<uint32_t>(_axes.size());
+    const uint32_t grid_cols = _layout.cols;
 
     // Validate all indices are in range
     for (uint32_t i : indices) {
@@ -98,33 +133,20 @@ Axis& Figure::subplot(const std::set<uint32_t>& indices) {
     }
 
     // indices is already sorted and unique (property of std::set)
-
     uint32_t min_r = UINT32_MAX, max_r = 0;
     uint32_t min_c = UINT32_MAX, max_c = 0;
-    std::set<std::pair<uint32_t, uint32_t>> cell_set;
-
     for (uint32_t idx : indices) {
-        uint32_t r = idx / grid_cols;
-        uint32_t c = idx % grid_cols;
+        const uint32_t r = idx / grid_cols;
+        const uint32_t c = idx % grid_cols;
         min_r = std::min(min_r, r);
         max_r = std::max(max_r, r);
         min_c = std::min(min_c, c);
         max_c = std::max(max_c, c);
-        cell_set.insert({r, c});
     }
 
-    uint32_t expected = (max_r - min_r + 1) * (max_c - min_c + 1);
+    const uint32_t expected = (max_r - min_r + 1) * (max_c - min_c + 1);
     if (indices.size() != expected) {
         throw std::invalid_argument("Indices do not form a contiguous rectangular block.");
-    }
-
-    // Final verification
-    for (uint32_t r = min_r; r <= max_r; ++r) {
-        for (uint32_t c = min_c; c <= max_c; ++c) {
-            if (cell_set.count({r, c}) == 0) {
-                throw std::invalid_argument("Indices do not form a contiguous rectangular block (missing cell).");
-            }
-        }
     }
 
     auto shared_axis = _axes[*indices.begin()];
@@ -133,24 +155,86 @@ Axis& Figure::subplot(const std::set<uint32_t>& indices) {
     for (uint32_t idx : indices) {
         _axes[idx] = shared_axis;
     }
-
     return *shared_axis;
 }
+
 // --- Rendering ---
-std::string Figure::render() const {
-    if (!_dirty && !_rendered.empty()) {
-        return _rendered;
+std::string Figure::render() const { return render(RenderContext{}); }
+
+std::string Figure::render(const RenderContext& base) const {
+    std::string title;
+    FigureLayout layout;
+    std::vector<std::shared_ptr<Axis>> axes;
+    {
+        std::lock_guard<std::mutex> g(_mtx);
+        title = _title;
+        layout = _layout;
+        axes = _axes;
     }
 
-    mustache::data view;
-    view["title"] = _title;
-    view["initial_comments"] = templates::getInitialComments();
-    view["rows"] = static_cast<long long>(_layout.rows);
-    view["cols"] = static_cast<long long>(_layout.cols);
-    view["gap_px"] = _layout.gap_px;
-    if (!_layout.css_class.empty()) {
-        view["css_class"] = _layout.css_class;
+    // distinct axes in grid order, each with the rectangle of cells it covers
+    std::vector<Cell> cells;
+    std::map<const Axis*, size_t> pos;
+    for (uint32_t i = 0; i < axes.size(); ++i) {
+        const uint32_t r = i / layout.cols, c = i % layout.cols;
+        auto it = pos.find(axes[i].get());
+        if (it == pos.end()) {
+            pos.emplace(axes[i].get(), cells.size());
+            cells.push_back({axes[i], r, c, r, c});
+        } else {
+            Cell& cell = cells[it->second];
+            cell.r1 = std::max(cell.r1, r);
+            cell.c1 = std::max(cell.c1, c);
+        }
     }
+
+    std::vector<Asset> all_assets;
+    std::vector<std::string> warnings;
+    std::string init_html;
+    mustache::data axes_list(mustache::data::type::list);
+
+    for (size_t k = 0; k < cells.size(); ++k) {
+        RenderContext ctx = base;
+        ctx.axis_id = "f" + std::to_string(_uid) + "a" + std::to_string(k);
+        Fragment f = cells[k].axis->render(ctx);
+        if (base.pipeline) f = base.pipeline->run(std::move(f), ctx);
+
+        all_assets.insert(all_assets.end(), f.assets.begin(), f.assets.end());
+        warnings.insert(warnings.end(), f.warnings.begin(), f.warnings.end());
+        if (!f.init_js.empty()) {
+            init_html += "<script>(function(){try{\n" + f.init_js + "\n}catch(e){console.error(e)}})();</script>\n";
+        }
+
+        mustache::data axis_data;
+        axis_data["inner_html"] = f.html;
+        axis_data["cell_style"] = "grid-row:" + std::to_string(cells[k].r0 + 1) + " / span " + std::to_string(cells[k].r1 - cells[k].r0 + 1) +
+                                  ";grid-column:" + std::to_string(cells[k].c0 + 1) + " / span " + std::to_string(cells[k].c1 - cells[k].c0 + 1);
+        axes_list.push_back(axis_data);
+    }
+
+    std::string assets_html;
+    for (Asset a : uniqueAssets(all_assets)) {
+        if (!a.data && base.assets) {
+            if (auto reg = base.assets->get(a.key)) {
+                a.data = reg->data;
+                a.is_gzip = reg->is_gzip;
+            }
+        }
+        assets_html += assetTag(a, base.assetMode, &warnings);
+    }
+    for (const auto& w : warnings) GSP_LOG(_logger, warning) << "figure '" << title << "': " << w;
+
+    mustache::data view;
+    view["title"] = title;
+    view["initial_comments"] = templates::getInitialComments();
+    view["rows"] = static_cast<long long>(layout.rows);
+    view["cols"] = static_cast<long long>(layout.cols);
+    view["gap_px"] = layout.gap_px;
+    if (!layout.css_class.empty()) {
+        view["css_class"] = layout.css_class;
+    }
+    view["assets_html"] = assets_html;
+    view["init_html"] = init_html;
 
     // Add GspInfo meta tags
     const auto& info = gsp::info::GspInfo::instance();
@@ -161,56 +245,45 @@ std::string Figure::render() const {
     view["gsp_site_url"] = info.siteUrl();
     view["gsp_language"] = info.language();
     view["gsp_os"] = info.os();
-
-    mustache::data axes_list(mustache::data::type::list);
-    for (const auto& ax_ptr : _axes) {
-        mustache::data axis_data;
-
-        if (ax_ptr->hasTitle()) {
-            axis_data["has_title"] = true;
-            axis_data["title"] = ax_ptr->title();
-        } else {
-            axis_data["has_title"] = false;
-        }
-
-        axis_data["inner_html"] = ax_ptr->render();
-        axes_list.push_back(axis_data);
-    }
-
     view.set("axes", axes_list);
+
     try {
         mustache::mustache tpl(templates::figure_mustache_html);
-        _rendered = tpl.render(view);
+        return tpl.render(view);
     } catch (const std::exception&) {
         return "<h3>template error: invalid mustache</h3>";
     }
-    _dirty = false;
+}
 
-    return _rendered;
+void Figure::saveHtml(const std::string& path) const {
+    RenderContext ctx;
+    ctx.assetMode = AssetMode::Inline;
+    const std::string html = render(ctx);
+    std::ofstream ofs(path, std::ios::binary);
+    if (!ofs) throw std::runtime_error("Figure::saveHtml: cannot open " + path);
+    ofs << html;
 }
 
 // --- Private helpers ---
-Figure& Figure::resize(uint32_t r, uint32_t c) {
+Figure& Figure::resizeLocked(uint32_t r, uint32_t c) {
     if (r == 0 || c == 0) {
         throw std::invalid_argument("rows and cols must be at least 1");
     }
     _layout.rows = r;
     _layout.cols = c;
-    remake();
-    _dirty = true;
+    remakeLocked();
     return *this;
 }
 
-void Figure::remake() {
+void Figure::remakeLocked() {
     _axes.clear();
-    _axes.reserve(_layout.rows * _layout.cols);
+    _axes.reserve(static_cast<size_t>(_layout.rows) * _layout.cols);
     for (uint32_t i = 0; i < _layout.rows * _layout.cols; ++i) {
         _axes.push_back(std::make_shared<Axis>());
     }
-    _dirty = true;
 }
 
-uint32_t Figure::idx(uint32_t r, uint32_t c) const {
+uint32_t Figure::idxLocked(uint32_t r, uint32_t c) const {
     if (r >= _layout.rows || c >= _layout.cols) {
         throw std::out_of_range("subplot index (row, col) out of range");
     }
@@ -218,7 +291,10 @@ uint32_t Figure::idx(uint32_t r, uint32_t c) const {
 }
 
 uint32_t Figure::numSubplots() const {
-    return std::set(_axes.begin(), _axes.end()).size();
+    std::lock_guard<std::mutex> g(_mtx);
+    std::set<const Axis*> distinct;
+    for (const auto& a : _axes) distinct.insert(a.get());
+    return static_cast<uint32_t>(distinct.size());
 }
 
-} // namespace gsp
+}  // namespace gsp

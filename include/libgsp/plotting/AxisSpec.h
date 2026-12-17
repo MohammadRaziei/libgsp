@@ -1,0 +1,59 @@
+//
+// AxisSpec: everything that describes a coordinate system independent of the backend.
+//
+
+#ifndef LIBGSP_PLOTTING_AXISSPEC_H
+#define LIBGSP_PLOTTING_AXISSPEC_H
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "libgsp/plotting/Types.h"
+
+namespace gsp {
+
+enum class Scale { Linear, Log };
+
+struct Limits {
+    double lo = 0.0;
+    double hi = 1.0;
+};
+
+// One dimension (x, y or z). min/max set => fixed limit; unset => taken from the data (with padding).
+struct Dim {
+    std::string label;
+    std::optional<double> min;
+    std::optional<double> max;
+    std::vector<double> ticks;  // empty => automatic
+    Scale scale = Scale::Linear;
+};
+
+struct ResolvedLimits {
+    Limits x, y, z;
+};
+
+struct AxisSpec {
+    std::string title;
+    bool grid = true;
+    bool equalAspect = false;
+    Theme theme = Theme::Auto;
+    Dim x, y, z;
+
+    // Union of all layers' bounds -> concrete limits. Never returns NaN or an empty range.
+    // `aspect` is (plot area width / height) in px; only used when equalAspect is set (0 = unknown).
+    GSP_API ResolvedLimits resolveLimits(const Bounds& b, double aspect = 0.0) const;
+};
+
+// "Nice" tick positions (1, 2, 5 x 10^k) inside [lo, hi]. Empty if the range is degenerate.
+GSP_API std::vector<double> niceTicks(double lo, double hi, int target = 6);
+// 10^k (and 2x / 5x when there are fewer than 3 decades) inside [lo, hi]; lo must be > 0.
+GSP_API std::vector<double> logTicks(double lo, double hi);
+// Explicit ticks of `d` that lie inside `lim`, or automatic ticks for its scale.
+GSP_API std::vector<double> ticksFor(const Dim& d, const Limits& lim);
+GSP_API std::string formatTick(double v);
+
+}  // namespace gsp
+
+#endif  // LIBGSP_PLOTTING_AXISSPEC_H
