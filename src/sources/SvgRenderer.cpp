@@ -1,5 +1,5 @@
 //
-// Svg2DRenderer: static SVG for an AxisModel. No JavaScript, no external assets.
+// SvgRenderer: static SVG for an AxisModel. No JavaScript, no external assets.
 //
 // Theme: colors come from CSS variables scoped to the axis class (.gsp-ax-<id>); data-theme on the
 // <svg> root selects light / dark / auto (prefers-color-scheme), so the same file works offline.
@@ -11,7 +11,9 @@
 #include <map>
 #include <sstream>
 
+#include "Scene.h"
 #include "libgsp/plotting/Render.h"
+#include "templates/gsp_js.h"
 
 namespace gsp {
 
@@ -82,7 +84,7 @@ std::string layerColor(const Layer& l, size_t index) {
 
 }  // namespace
 
-RendererCaps Svg2DRenderer::caps() const {
+RendererCaps SvgRenderer::caps() const {
     RendererCaps c;
     c.supports3D = false;
     c.interactive = false;
@@ -91,18 +93,75 @@ RendererCaps Svg2DRenderer::caps() const {
     return c;
 }
 
-Fragment Svg2DRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
+namespace {
+
+// container + scene data + the shared viewer script
+Fragment viewer(const AxisModel& model, const RenderContext& ctx, const char* mode, const std::string& initial) {
+    Fragment f;
+    const std::string id = cssIdent(ctx.axis_id) + "-scene";
+    f.html = "<div id=\"" + id + "\" class=\"gsp-scene\" style=\"min-width:0;contain:inline-size\" data-mode=\"" + mode + "\">"
+             "<div class=\"gsp-stage\" style=\"height:400px\">" + initial + "</div>"
+             "<script type=\"application/json\">" + scene::json(model) + "</script></div>";
+    Asset js;
+    js.key = "gsp.js";
+    js.kind = AssetKind::Script;
+    js.mime = "text/javascript";
+    js.data = std::make_shared<const std::string>(templates::gsp_js);
+    f.assets.push_back(std::move(js));
+    f.init_js = "GSP.mount(document.getElementById(\"" + id + "\"));";
+    return f;
+}
+
+RendererCaps sceneCaps() {
+    RendererCaps c;
+    c.supports3D = true;
+    c.interactive = true;
+    c.needsJs = true;
+    c.primitives = {PrimitiveKind::Point, PrimitiveKind::Segment, PrimitiveKind::Stem};
+    return c;
+}
+
+}  // namespace
+
+Fragment SvgRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
+    if (scene::isScene(model)) return viewer(model, ctx, "svg", svg(model, ctx, false));
     Fragment f;
     f.html = svg(model, ctx, false);
     return f;
 }
 
-std::string Svg2DRenderer::svg(const AxisModel& model, const RenderContext& ctx, bool standalone) {
+Fragment WebGLRenderer::render(const AxisModel& model, const RenderContext& ctx) const { return viewer(model, ctx, "webgl", ""); }
+RendererCaps WebGLRenderer::caps() const { return sceneCaps(); }
+
+Fragment HybridRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
+    return viewer(model, ctx, "hybrid", SvgRenderer::svg(model, ctx, false));
+}
+RendererCaps HybridRenderer::caps() const { return sceneCaps(); }
+
+std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, bool standalone) {
     const std::string id = cssIdent(ctx.axis_id);
     const std::string cls = "gsp-ax-" + id;
     const Theme theme = model.spec.theme != Theme::Auto ? model.spec.theme : ctx.theme;
 
-    const ResolvedLimits lim = model.spec.resolveLimits(model.bounds, kPW / kPH);
+    // on_z stems are drawn upwards from their node: make room for the tips
+    Bounds bounds = model.bounds;
+    bool has_z_stems = false;
+    for (const Layer& layer : model.layers) {
+        if (!layer.prims) continue;
+        for (const Primitive& p : *layer.prims) {
+            const auto* s = std::get_if<prim::Stem>(&p);
+            if (s && s->on_z) {
+                bounds.extend(s->x, s->y + (s->z - s->base), 0.0);
+                has_z_stems = true;
+            }
+        }
+    }
+    if (has_z_stems && !bounds.empty()) {
+        const double pad = 0.12 * std::max(bounds.ymax - bounds.ymin, 0.25 * (bounds.xmax - bounds.xmin));
+        bounds.extend(bounds.xmin, bounds.ymin - pad, 0.0);
+        bounds.extend(bounds.xmin, bounds.ymax + pad, 0.0);
+    }
+    const ResolvedLimits lim = model.spec.resolveLimits(bounds, kPW / kPH);
     Mapper m;
     m.x = lim.x;
     m.y = lim.y;
@@ -118,6 +177,11 @@ std::string Svg2DRenderer::svg(const AxisModel& model, const RenderContext& ctx,
     o << " style=\"width:100%;height:100%;display:block\">\n";
     o << "<style>" << scopedCss(cls) << "</style>\n";
     o << "<rect class=\"gsp-bg\" width=\"" << num(kW) << "\" height=\"" << num(kH) << "\"/>\n";
+
+    if (scene::isScene(model)) {
+        o << "<g class=\"gsp-scene-g\">" << scene::svgBody(model) << "</g>\n</svg>\n";
+        return o.str();
+    }
 
     const auto xt = ticksFor(model.spec.x, lim.x);
     const auto yt = ticksFor(model.spec.y, lim.y);
@@ -170,8 +234,22 @@ std::string Svg2DRenderer::svg(const AxisModel& model, const RenderContext& ctx,
                 }
                 case PrimitiveKind::Stem: {
                     const auto& s = std::get<prim::Stem>(p);
-                    if (s.on_z) break;  // value axis is z: not drawable in a 2D view
-                    const double ax = m.px(s.x), ay = m.py(s.base), by = m.py(s.y);
+                    double ax = m.px(s.x), ay = m.py(s.base), by = m.py(s.y);
+                    if (s.on_z) {  // value axis is z: draw it upwards from the node
+                        const double node = m.py(s.y), tip = m.py(s.y + (s.z - s.base));
+                        const double dir = s.z < s.base ? 1.0 : -1.0;
+                        ay = node + dir * s.offset;
+                        by = ay + (tip - node);
+                        if (std::isfinite(ax) && std::isfinite(by)) {
+                            const std::string c = escapeHtml(s.color.empty() ? lcolor : s.color);
+                            pts << "<circle class=\"gsp-pt\" cx=\"" << num(ax) << "\" cy=\"" << num(by)
+                                << "\" r=\"4\" style=\"fill:" << c << "\"/>\n";
+                            if (!s.label.empty()) {
+                                texts << "<text x=\"" << num(ax) << "\" y=\"" << num(by + dir * 13) << "\" dy=\"0.35em\" "
+                                      << "text-anchor=\"middle\" style=\"fill:" << c << "\">" << escapeHtml(s.label) << "</text>\n";
+                            }
+                        }
+                    }
                     if (!std::isfinite(ax) || !std::isfinite(ay) || !std::isfinite(by)) break;
                     auto& d = paths[{s.color.empty() ? lcolor : s.color, num(s.width > 0 ? s.width : layer.style.width)}];
                     d += "M" + num(ax) + " " + num(ay) + "L" + num(ax) + " " + num(by);
@@ -188,6 +266,10 @@ std::string Svg2DRenderer::svg(const AxisModel& model, const RenderContext& ctx,
                         pts << "/>\n";
                     } else {
                         pts << "><title>" << escapeHtml(s.label) << "</title></circle>\n";
+                    }
+                    if (!s.text.empty()) {
+                        texts << "<text x=\"" << num(cx) << "\" y=\"" << num(cy) << "\" dy=\"0.35em\" text-anchor=\"middle\" "
+                              << "style=\"fill:#111827;font-size:15px;pointer-events:none\">" << escapeHtml(s.text) << "</text>\n";
                     }
                     break;
                 }
@@ -217,11 +299,11 @@ std::string Svg2DRenderer::svg(const AxisModel& model, const RenderContext& ctx,
     o << "</g>\n";
 
     // frame, ticks, labels (on top of the data)
-    o << "<rect class=\"gsp-frame\" x=\"" << num(kML) << "\" y=\"" << num(kMT) << "\" width=\"" << num(kPW)
+    if (model.spec.frame) o << "<rect class=\"gsp-frame\" x=\"" << num(kML) << "\" y=\"" << num(kMT) << "\" width=\"" << num(kPW)
       << "\" height=\"" << num(kPH) << "\"/>\n";
     for (double t : xt) {
         const double p = m.px(t);
-        if (!std::isfinite(p)) continue;
+        if (!model.spec.frame || !std::isfinite(p)) continue;
         o << "<line class=\"gsp-tick\" x1=\"" << num(p) << "\" y1=\"" << num(kMT + kPH) << "\" x2=\"" << num(p)
           << "\" y2=\"" << num(kMT + kPH + 4) << "\"/>"
           << "<text x=\"" << num(p) << "\" y=\"" << num(kMT + kPH + 18) << "\" text-anchor=\"middle\">"
@@ -229,7 +311,7 @@ std::string Svg2DRenderer::svg(const AxisModel& model, const RenderContext& ctx,
     }
     for (double t : yt) {
         const double p = m.py(t);
-        if (!std::isfinite(p)) continue;
+        if (!model.spec.frame || !std::isfinite(p)) continue;
         o << "<line class=\"gsp-tick\" x1=\"" << num(kML - 4) << "\" y1=\"" << num(p) << "\" x2=\"" << num(kML)
           << "\" y2=\"" << num(p) << "\"/>"
           << "<text x=\"" << num(kML - 8) << "\" y=\"" << num(p) << "\" dy=\"0.32em\" text-anchor=\"end\">"

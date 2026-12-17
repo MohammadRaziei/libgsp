@@ -3,6 +3,7 @@
 //
 
 #include "libgsp/plotting/GraphPlot.h"
+#include "Scene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -112,6 +113,34 @@ GraphPlot& GraphPlot::setSignalScale(double scale) {
     return *this;
 }
 
+GraphPlot& GraphPlot::setSignalStyle(SignalStyle style) {
+    mutate([&] { _style = style; });
+    return *this;
+}
+
+GraphPlot& GraphPlot::setStemDirection(double x, double y, double z) {
+    mutate([&] { _stem_dir = {x, y, z}; });
+    return *this;
+}
+
+std::optional<Colorbar> GraphPlot::computeColorbar() const {
+    double max = 0;
+    for (double v : _signal)
+        if (std::isfinite(v)) max = std::max(max, std::fabs(v));
+    std::array<double, 3> n{};
+    const bool planar = scene::planeNormal(_coords, n);
+    const bool colored = _style == SignalStyle::Color || _style == SignalStyle::Both || _style == SignalStyle::Auto;
+    (void)planar;
+    if (_signal.empty() || max == 0 || !colored) return std::nullopt;
+    Colorbar c;
+    c.max = max;
+    for (int i = 0; i < 24; ++i) {
+        const double t = i / 23.0;
+        c.stops.push_back(_colormap ? _colormap(t) : coolwarm(t));
+    }
+    return c;
+}
+
 GraphPlot& GraphPlot::setShowStems(bool on) {
     mutate([&] { _show_stems = on; });
     return *this;
@@ -139,23 +168,37 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
         prim::Segment seg;
         seg.x0 = _coords[s][0]; seg.y0 = _coords[s][1]; seg.z0 = _coords[s][2];
         seg.x1 = _coords[t][0]; seg.y1 = _coords[t][1]; seg.z1 = _coords[t][2];
-        seg.color = "var(--gsp-c7)";
-        seg.width = 1.0;
+        seg.color = "var(--gsp-fg)";
+        seg.width = 2.0;
         out.emplace_back(std::move(seg));
     }
 
     const bool has_signal = !_signal.empty();
-    double lo = 0.0, hi = 0.0;
-    if (has_signal) {
-        lo = std::numeric_limits<double>::infinity();
-        hi = -lo;
-        for (double v : _signal) {
-            if (!std::isfinite(v)) continue;
-            lo = std::min(lo, v);
-            hi = std::max(hi, v);
-        }
-        if (!(lo <= hi)) { lo = 0.0; hi = 0.0; }
+    double max = 0.0;  // largest magnitude: zero maps to the middle of the colormap
+    for (double v : _signal)
+        if (std::isfinite(v)) max = std::max(max, std::fabs(v));
+
+    std::array<double, 3> normal{0, 0, 1};
+    const bool planar = scene::planeNormal(_coords, normal);
+    const SignalStyle style = _style != SignalStyle::Auto ? _style : planar ? SignalStyle::Stem : SignalStyle::Color;
+    const bool colored = style == SignalStyle::Color || style == SignalStyle::Both;
+    const bool stems = _show_stems && (style == SignalStyle::Stem || style == SignalStyle::Both);
+
+    std::array<double, 3> dir = _stem_dir;
+    if (dir[0] == 0 && dir[1] == 0 && dir[2] == 0) dir = planar ? normal : std::array<double, 3>{0, 0, 1};
+
+    double extent = 0.0;
+    for (int k = 0; k < 3 && !_coords.empty(); ++k) {
+        double lo = _coords[0][k], hi = lo;
+        for (const auto& c : _coords) { lo = std::min(lo, c[k]); hi = std::max(hi, c[k]); }
+        extent = std::max(extent, hi - lo);
     }
+    const double scale = _signal_scale != 0 ? _signal_scale : max > 0 ? 0.25 * (extent > 0 ? extent : 1.0) / max : 1.0;
+
+    // large graphs get small nodes and no text
+    const size_t n = _coords.size();
+    const bool labelled = n <= 50;
+    const double radius = n <= 20 ? 16.0 : std::max(3.0, 16.0 * std::sqrt(20.0 / static_cast<double>(n)));
 
     for (uint32_t i = 0; i < _coords.size(); ++i) {
         const double v = has_signal ? _signal[i] : 0.0;
@@ -163,25 +206,31 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
 
         prim::Point p;
         p.x = _coords[i][0]; p.y = _coords[i][1]; p.z = _coords[i][2];
-        if (has_signal && std::isfinite(v)) {
-            const double t = hi > lo ? (v - lo) / (hi - lo) : 0.5;
-            p.color = _colormap ? _colormap(t) : viridis(t);
+        if (has_signal && style != SignalStyle::None && std::isfinite(v)) {
+            const double t = max > 0 ? 0.5 + 0.5 * v / max : 0.5;
+            p.tint = _colormap ? _colormap(t) : coolwarm(t);
         }
+        p.color = colored && !p.tint.empty() ? p.tint : "#22b8d6";
+        p.size = radius;
         if (_tooltip) {
             p.label = _tooltip(i, v, name);
         } else {
             p.label = (name.empty() ? "node " + std::to_string(i) : name) + (has_signal ? ": " + fmtValue(v) : std::string());
         }
-        const std::string color = p.color;
+        if (labelled) p.text = name.empty() ? "v" + std::to_string(i) : name;
         out.emplace_back(std::move(p));
 
-        if (has_signal && _show_stems && std::isfinite(v)) {
+        if (has_signal && stems && std::isfinite(v)) {
             prim::Stem st;
             st.x = _coords[i][0]; st.y = _coords[i][1];
             st.base = _coords[i][2];
-            st.z = _coords[i][2] + v * _signal_scale;
+            st.z = _coords[i][2] + v * scale;
+            st.dx = dir[0]; st.dy = dir[1]; st.dz = dir[2];
             st.on_z = true;
-            st.color = color;
+            st.color = "#ef4444";
+            st.width = 3.0;
+            st.offset = radius;
+            if (labelled) st.label = fmtValue(v);
             out.emplace_back(std::move(st));
         }
     }

@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@ struct Layer {
     Style style;
     Bounds bounds;
     std::shared_ptr<const std::vector<Primitive>> prims;
+    std::optional<Colorbar> colorbar;
 };
 
 struct AxisModel {
@@ -44,21 +46,34 @@ class GSP_API AxisRenderer {
 };
 
 // Static SVG, no JavaScript. Draws Point, Segment, 2D Stem and Text; ignores z.
-class GSP_API Svg2DRenderer : public AxisRenderer {
+// Vector view. Graph axes can be rotated in the browser; saveSvg needs no JavaScript.
+class GSP_API SvgRenderer : public AxisRenderer {
    public:
-    static constexpr const char* kKey = "svg2d";
+    static constexpr const char* kKey = "svg";
 
     Fragment render(const AxisModel& model, const RenderContext& ctx) const override;
     RendererCaps caps() const override;
 
-    // The <svg> element only (with its scoped <style> inside). `standalone` adds the XML
-    // declaration so the string can be written as a .svg file.
     static std::string svg(const AxisModel& model, const RenderContext& ctx, bool standalone = false);
 };
+using Svg2DRenderer = SvgRenderer;  // previous name
 
-// ---------------------------------------------------------------------------
-// Middleware (onion): `next` runs the rest of the chain.
-// ---------------------------------------------------------------------------
+// GPU view of the same scene, for large graphs.
+class GSP_API WebGLRenderer : public AxisRenderer {
+   public:
+    static constexpr const char* kKey = "webgl";
+    Fragment render(const AxisModel& model, const RenderContext& ctx) const override;
+    RendererCaps caps() const override;
+};
+
+// SVG first, with a switch to WebGL that keeps the camera.
+class GSP_API HybridRenderer : public AxisRenderer {
+   public:
+    static constexpr const char* kKey = "hybrid";
+    Fragment render(const AxisModel& model, const RenderContext& ctx) const override;
+    RendererCaps caps() const override;
+};
+
 using RenderNext = std::function<Fragment(Fragment, const RenderContext&)>;
 using RenderMiddleware = std::function<Fragment(Fragment, const RenderContext&, const RenderNext&)>;
 

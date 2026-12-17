@@ -774,7 +774,7 @@ TEST(GraphPlotTest, RendersInSvg2DWithoutWarningsAndWithTooltips) {
     ax.plot(gp);
     const Fragment f = ax.render(RenderContext{});
     EXPECT_TRUE(f.warnings.empty());
-    EXPECT_EQ(countOf(f.html, "<circle"), 4u);
+    EXPECT_EQ(countOf(f.html, "<circle"), 8u);  // 4 nodes + 4 stem tips
     EXPECT_TRUE(contains(f.html, "<title>n1=31</title>"));
 }
 
@@ -785,4 +785,47 @@ TEST(GraphPlotTest, ColormapsStayInRange) {
             EXPECT_EQ(c[0], '#');
         }
     }
+}
+
+TEST(SceneViewsTest, GraphAxisRendersInEveryView) {
+    for (const char* key : {"svg", "svg2d", "webgl", "hybrid"}) {
+        SmallGraph g;
+        Axis ax;
+        ax.plot(std::make_shared<GraphPlot>(g.graph, g.signal));
+        ax.setView(key);
+        const Fragment f = ax.render(RenderContext{});
+        EXPECT_TRUE(f.warnings.empty()) << key;
+        EXPECT_TRUE(contains(f.html, "gsp-scene")) << key;
+        EXPECT_TRUE(contains(f.html, "application/json")) << key;
+        bool has_js = false;
+        for (const auto& a : f.assets) has_js = has_js || a.key == "gsp.js";
+        EXPECT_TRUE(has_js) << key;
+    }
+}
+
+TEST(SceneViewsTest, SvgViewDrawsTheSceneWithoutScript) {
+    SmallGraph g;
+    Axis ax;
+    ax.plot(std::make_shared<GraphPlot>(g.graph, g.signal));
+    const std::string path = "scene_view_test.svg";
+    ax.saveSvg(path);
+    std::ifstream in(path);
+    const std::string svg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::remove(path.c_str());
+    EXPECT_TRUE(contains(svg, "gsp-scene-g"));
+    EXPECT_FALSE(contains(svg, "<script"));
+}
+
+TEST(SceneViewsTest, SignalStyleColorHasNoStemsAndAColorbar) {
+    SmallGraph g;
+    auto gp = std::make_shared<GraphPlot>(g.graph, g.signal);
+    gp->setSignalStyle(SignalStyle::Color);
+    EXPECT_TRUE(gp->colorbar().has_value());
+    size_t stems = 0;
+    for (const auto& p : *gp->primitives()) stems += std::holds_alternative<prim::Stem>(p) ? 1 : 0;
+    EXPECT_EQ(stems, 0u);
+    gp->setSignalStyle(SignalStyle::Both);
+    stems = 0;
+    for (const auto& p : *gp->primitives()) stems += std::holds_alternative<prim::Stem>(p) ? 1 : 0;
+    EXPECT_EQ(stems, 4u);
 }

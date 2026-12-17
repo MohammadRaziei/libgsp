@@ -42,9 +42,11 @@ class GSP_API GraphPlot : public Plot {
     // Signal values per node; size must equal the number of nodes (std::invalid_argument otherwise).
     GraphPlot& setSignal(const std::vector<double>& values);
     GraphPlot& clearSignal();
-    GraphPlot& setSignalScale(double scale);   // height of the stems: value * scale (default 1)
-    GraphPlot& setShowStems(bool on);          // stems only exist for 3D views (default on)
-    GraphPlot& setColormap(ColorStrategy f);   // empty function => viridis
+    GraphPlot& setSignalStyle(SignalStyle style);
+    GraphPlot& setStemDirection(double x, double y, double z);  // default: normal of the graph plane, else +z
+    GraphPlot& setSignalScale(double scale);   // stem length: value * scale (default: longest = 1/4 of the graph)
+    GraphPlot& setShowStems(bool on);          // signal stems and their values (default on)
+    GraphPlot& setColormap(ColorStrategy f);   // empty function => one fixed node color
     GraphPlot& setTooltip(TooltipStrategy f);  // empty function => default text
 
     size_t numNodes() const;
@@ -53,13 +55,16 @@ class GSP_API GraphPlot : public Plot {
 
    protected:
     std::vector<Primitive> computePrimitives() const override;
+    std::optional<Colorbar> computeColorbar() const override;
 
    private:
     std::vector<std::array<double, 3>> _coords;
     std::vector<std::string> _names;
     std::vector<std::tuple<uint32_t, uint32_t, double>> _edges;
     std::vector<double> _signal;  // empty => no signal
-    double _signal_scale = 1.0;
+    double _signal_scale = 0.0;  // 0 => automatic
+    SignalStyle _style = SignalStyle::Auto;
+    std::array<double, 3> _stem_dir{0, 0, 0};  // 0 => automatic
     bool _show_stems = true;
     ColorStrategy _colormap;
     TooltipStrategy _tooltip;

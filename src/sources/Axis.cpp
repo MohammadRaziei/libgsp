@@ -4,6 +4,7 @@
 
 #include "libgsp/plotting/Axis.h"
 
+#include <algorithm>
 #include <httpp/str_cat.hpp>
 
 #include <fstream>
@@ -21,7 +22,7 @@ namespace gsp {
 
 namespace {
 
-const std::string kDefaultView = Svg2DRenderer::kKey;
+const std::string kDefaultView = SvgRenderer::kKey;
 
 struct Parts {
     std::string head;
@@ -31,6 +32,7 @@ struct Parts {
 
 struct Snapshot {
     AxisSpec spec;
+    bool grid_set = false, aspect_set = false;  // chosen by the caller
     std::string width, height, body_html, view;
     std::optional<Isolation> isolation;
     std::vector<std::shared_ptr<Plot>> plots;
@@ -66,6 +68,13 @@ Built buildModel(const Snapshot& s, const std::string& requested_view, const Ren
     const RendererCaps caps = b.renderer->caps();
     b.model.spec = s.spec;
 
+    // an axis that holds only graphs looks bare unless the caller chose otherwise
+    const bool only_graphs = !s.plots.empty() && std::all_of(s.plots.begin(), s.plots.end(), [](const auto& p) {
+        return std::string(p->typeName()) == "graph";
+    });
+    if (only_graphs && !s.grid_set) b.model.spec.grid = b.model.spec.frame = false;
+    if (only_graphs && !s.aspect_set) b.model.spec.equalAspect = true;
+
     std::map<PrimitiveKind, size_t> dropped;
     for (const auto& plot : s.plots) {
         if (auto own = plot->renderFor(b.view_used, ctx)) {  // the plot draws itself in this view
@@ -75,6 +84,7 @@ Built buildModel(const Snapshot& s, const std::string& requested_view, const Ren
         Layer layer;
         layer.label = plot->label();
         layer.style = plot->style();
+        layer.colorbar = plot->colorbar();
         auto prims = plot->primitives();
 
         bool all_ok = true;
@@ -230,6 +240,7 @@ struct Axis::Impl {
 
     mutable std::mutex m;
     AxisSpec spec;
+    bool grid_set = false, aspect_set = false;
     std::string width = "100%", height = "400px", body_html, view = kDefaultView;
     std::optional<Isolation> isolation;
     bool hold = true;
@@ -255,6 +266,8 @@ struct Axis::Impl {
         std::lock_guard<std::mutex> g(m);
         Snapshot s;
         s.spec = spec;
+        s.grid_set = grid_set;
+        s.aspect_set = aspect_set;
         s.width = width;
         s.height = height;
         s.body_html = body_html;
@@ -423,6 +436,7 @@ std::vector<std::shared_ptr<Plot>> Axis::plots() const {
 Axis& Axis::setSpec(const AxisSpec& spec) {
     std::lock_guard<std::mutex> g(_impl->m);
     _impl->spec = spec;
+    _impl->grid_set = _impl->aspect_set = true;
     _impl->bump();
     return *this;
 }
@@ -447,8 +461,12 @@ Axis& Axis::setZLabel(const std::string& s) GSP_AXIS_SPEC_SETTER(setZLabel, spec
 Axis& Axis::setXLim(double lo, double hi) GSP_AXIS_SPEC_SETTER(setXLim, spec_.x.min = lo; spec_.x.max = hi)
 Axis& Axis::setYLim(double lo, double hi) GSP_AXIS_SPEC_SETTER(setYLim, spec_.y.min = lo; spec_.y.max = hi)
 Axis& Axis::setZLim(double lo, double hi) GSP_AXIS_SPEC_SETTER(setZLim, spec_.z.min = lo; spec_.z.max = hi)
-Axis& Axis::setGrid(bool on) GSP_AXIS_SPEC_SETTER(setGrid, spec_.grid = on)
-Axis& Axis::setEqualAspect(bool on) GSP_AXIS_SPEC_SETTER(setEqualAspect, spec_.equalAspect = on)
+Axis& Axis::setGrid(bool on) GSP_AXIS_SPEC_SETTER(setGrid, spec_.grid = on; _impl->grid_set = true)
+Axis& Axis::setEqualAspect(bool on) GSP_AXIS_SPEC_SETTER(setEqualAspect, spec_.equalAspect = on; _impl->aspect_set = true)
+Axis& Axis::setCamera(double az, double el) GSP_AXIS_SPEC_SETTER(setCamera, spec_.azimuth = az; spec_.elevation = el)
+Axis& Axis::setView(View v) {
+    return setView(std::string(v == View::WebGL ? WebGLRenderer::kKey : v == View::Hybrid ? HybridRenderer::kKey : SvgRenderer::kKey));
+}
 Axis& Axis::setTheme(Theme t) GSP_AXIS_SPEC_SETTER(setTheme, spec_.theme = t)
 
 #undef GSP_AXIS_SPEC_SETTER
@@ -491,10 +509,10 @@ std::string Axis::renderBody() const { return _impl->parts(RenderContext{}).body
 void Axis::saveSvg(const std::string& path) const {
     const Snapshot s = _impl->snapshot();
     RenderContext ctx;
-    const Built b = buildModel(s, Svg2DRenderer::kKey, ctx);
+    const Built b = buildModel(s, SvgRenderer::kKey, ctx);
     std::ofstream ofs(path, std::ios::binary);
     if (!ofs) throw std::runtime_error("Axis::saveSvg: cannot open " + path);
-    ofs << Svg2DRenderer::svg(b.model, ctx, true);
+    ofs << SvgRenderer::svg(b.model, ctx, true);
 }
 
 }  // namespace gsp

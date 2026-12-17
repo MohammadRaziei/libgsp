@@ -1,0 +1,260 @@
+#include "Scene.h"
+
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+
+#include "libgsp/plotting/Plot.h"
+
+namespace gsp::scene {
+namespace {
+
+constexpr double kW = 800, kH = 500, kPi = 3.141592653589793;
+
+Vec3 sub(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+double dot(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+Vec3 cross(const Vec3& a, const Vec3& b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+Vec3 unit(const Vec3& a) {
+    const double l = std::sqrt(dot(a, a));
+    return l > 0 ? Vec3{a[0] / l, a[1] / l, a[2] / l} : Vec3{0, 0, 1};
+}
+
+struct Node { Vec3 p; std::string color, tint, tip, text; double r; };
+struct Edge { Vec3 a, b; };
+struct Stem { Vec3 p, q; std::string color, label; double r; };
+
+struct Scene {
+    std::vector<Node> nodes;
+    std::vector<Edge> edges;
+    std::vector<Stem> stems;
+    std::vector<std::string> bar;  // colormap samples, low to high
+    double barMax = 0, az = 0, el = 90;
+    bool planar = false;
+};
+
+Scene build(const AxisModel& m) {
+    Scene s;
+    for (const Layer& l : m.layers) {
+        if (!l.prims) continue;
+        if (l.colorbar) { s.bar = l.colorbar->stops; s.barMax = l.colorbar->max; }
+        for (const Primitive& p : *l.prims) {
+            if (const auto* n = std::get_if<prim::Point>(&p)) {
+                const std::string c = n->color.empty() ? "#22b8d6" : n->color;
+                s.nodes.push_back({{n->x, n->y, n->z}, c, n->tint.empty() ? c : n->tint, n->label, n->text,
+                                   n->size > 0 ? n->size : l.style.size});
+            } else if (const auto* e = std::get_if<prim::Segment>(&p)) {
+                s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}});
+            } else if (const auto* t = std::get_if<prim::Stem>(&p)) {
+                const Vec3 base{t->x, t->y, t->base};
+                const Vec3 d = unit({t->dx, t->dy, t->dz});
+                const double len = t->z - t->base;
+                s.stems.push_back({base, {base[0] + d[0] * len, base[1] + d[1] * len, base[2] + d[2] * len},
+                                   t->color.empty() ? "#ef4444" : t->color, t->label, t->offset});
+            }
+        }
+    }
+
+    // centre the data; turn a planar graph so that its plane is x-y
+    std::vector<Vec3> pts;
+    for (const auto& n : s.nodes) pts.push_back(n.p);
+    Vec3 lo{0, 0, 0}, hi{0, 0, 0};
+    for (size_t i = 0; i < pts.size(); ++i)
+        for (int k = 0; k < 3; ++k) {
+            lo[k] = i ? std::min(lo[k], pts[i][k]) : pts[i][k];
+            hi[k] = i ? std::max(hi[k], pts[i][k]) : pts[i][k];
+        }
+    const Vec3 c{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
+    Vec3 n{0, 0, 1};
+    s.planar = planeNormal(pts, n);
+    Vec3 u{1, 0, 0}, v{0, 1, 0}, w{0, 0, 1};
+    if (s.planar && std::fabs(n[2]) < 1 - 1e-9) {
+        w = n;
+        u = unit(cross(std::fabs(n[2]) > 0.9 ? Vec3{0, 1, 0} : Vec3{0, 0, 1}, n));
+        v = cross(w, u);
+    }
+    auto turn = [&](Vec3& p) { const Vec3 q = sub(p, c); p = {dot(q, u), dot(q, v), dot(q, w)}; };
+    for (auto& x : s.nodes) turn(x.p);
+    for (auto& x : s.edges) { turn(x.a); turn(x.b); }
+    for (auto& x : s.stems) { turn(x.p); turn(x.q); }
+
+    const bool tilted = !s.stems.empty() || !s.planar;
+    s.az = m.spec.azimuth.value_or(tilted ? -20.0 : 0.0);
+    s.el = m.spec.elevation.value_or(tilted ? 35.0 : 90.0);
+    return s;
+}
+
+struct P2 { double x, y, depth; };
+
+// the plane drawn under a planar graph: the bounding box of the nodes plus a margin
+std::vector<Vec3> planeCorners(const Scene& s) {
+    if (s.nodes.empty()) return {};
+    Vec3 lo = s.nodes[0].p, hi = lo;
+    for (const auto& n : s.nodes)
+        for (int i = 0; i < 2; ++i) { lo[i] = std::min(lo[i], n.p[i]); hi[i] = std::max(hi[i], n.p[i]); }
+    const double pad = 0.08 * std::max(hi[0] - lo[0], hi[1] - lo[1]);
+    return {{lo[0] - pad, lo[1] - pad, 0}, {hi[0] + pad, lo[1] - pad, 0}, {hi[0] + pad, hi[1] + pad, 0}, {lo[0] - pad, hi[1] + pad, 0}};
+}
+
+P2 rotate(const Vec3& p, double az, double el) {
+    const double a = az * kPi / 180, e = el * kPi / 180;
+    const double x = std::cos(a) * p[0] - std::sin(a) * p[1], y = std::sin(a) * p[0] + std::cos(a) * p[1];
+    return {x, y * std::sin(e) + p[2] * std::cos(e), p[2] * std::sin(e) - y * std::cos(e)};
+}
+
+std::string num(double v) {
+    std::ostringstream o;
+    o.precision(6);
+    o << (std::isfinite(v) && std::fabs(v) > 1e-9 ? v : 0.0);
+    return o.str();
+}
+
+std::string quote(const std::string& s) {
+    static const char* hex = "0123456789abcdef";
+    std::string o = "\"";
+    for (unsigned char ch : s) {
+        if (ch == '"' || ch == '\\') { o += '\\'; o += static_cast<char>(ch); }
+        else if (ch < 0x20 || ch == '<' || ch == '>' || ch == '&') { o += "\\u00"; o += hex[ch >> 4]; o += hex[ch & 15]; }
+        else o += static_cast<char>(ch);
+    }
+    return o + '"';
+}
+
+std::string vec(const Vec3& p) { return '[' + num(p[0]) + ',' + num(p[1]) + ',' + num(p[2]) + ']'; }
+
+}  // namespace
+
+bool planeNormal(const std::vector<Vec3>& pts, Vec3& n) {
+    n = {0, 0, 1};
+    if (pts.size() < 3) return true;
+    const Vec3 p0 = pts[0];
+    Vec3 a{0, 0, 0};
+    for (const auto& p : pts) { const Vec3 d = sub(p, p0); if (dot(d, d) > dot(a, a)) a = d; }
+    const double scale = std::sqrt(dot(a, a));
+    if (scale == 0) return true;
+    Vec3 best{0, 0, 0};
+    for (const auto& p : pts) { const Vec3 c = cross(a, sub(p, p0)); if (dot(c, c) > dot(best, best)) best = c; }
+    if (std::sqrt(dot(best, best)) < 1e-9 * scale * scale) {  // collinear
+        n = std::fabs(a[2]) < 1e-9 * scale ? Vec3{0, 0, 1} : unit(cross(a, {0, 1, 0}));
+        return true;
+    }
+    n = unit(best);
+    int k = 0;
+    for (int i = 1; i < 3; ++i) if (std::fabs(n[i]) > std::fabs(n[k])) k = i;
+    if (n[k] < 0) n = {-n[0], -n[1], -n[2]};
+    for (const auto& p : pts)
+        if (std::fabs(dot(sub(p, p0), n)) > 1e-6 * scale) return false;
+    return true;
+}
+
+std::string json(const AxisModel& model) {
+    const Scene s = build(model);
+    std::ostringstream o;
+    o << "{\"az\":" << num(s.az) << ",\"el\":" << num(s.el) << ",\"planar\":" << (s.planar ? "true" : "false") << ",\"nodes\":[";
+    for (size_t i = 0; i < s.nodes.size(); ++i) {
+        const auto& n = s.nodes[i];
+        o << (i ? "," : "") << "{\"p\":" << vec(n.p) << ",\"c\":" << quote(n.color) << ",\"t\":" << quote(n.tint)
+          << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << '}';
+    }
+    o << "],\"edges\":[";
+    for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ']';
+    o << "],\"stems\":[";
+    for (size_t i = 0; i < s.stems.size(); ++i) {
+        const auto& t = s.stems[i];
+        o << (i ? "," : "") << "{\"p\":" << vec(t.p) << ",\"q\":" << vec(t.q) << ",\"c\":" << quote(t.color)
+          << ",\"s\":" << quote(t.label) << ",\"r\":" << num(t.r) << '}';
+    }
+    o << "],\"barMax\":" << num(s.barMax) << ",\"bar\":[";
+    for (size_t i = 0; i < s.bar.size(); ++i) o << (i ? "," : "") << quote(s.bar[i]);
+    o << "]}";
+    return o.str();
+}
+
+std::string svgBody(const AxisModel& model) {
+    const Scene s = build(model);
+    // fit the projected scene into the viewBox
+    double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    auto grow = [&](const Vec3& p) {
+        const P2 q = rotate(p, s.az, s.el);
+        x0 = std::min(x0, q.x); x1 = std::max(x1, q.x);
+        y0 = std::min(y0, q.y); y1 = std::max(y1, q.y);
+    };
+    for (const auto& n : s.nodes) grow(n.p);
+    for (const auto& t : s.stems) grow(t.q);
+    if (s.planar && s.el <= 80)
+        for (const Vec3& c : planeCorners(s)) grow(c);
+    const double right = s.bar.empty() ? 0 : 70;
+    const double k = std::min((kW - 120 - right) / std::max(x1 - x0, 1e-9), (kH - 110) / std::max(y1 - y0, 1e-9));
+    auto map = [&](const Vec3& p) {
+        const P2 q = rotate(p, s.az, s.el);
+        return P2{(kW - right) / 2 + (q.x - (x0 + x1) / 2) * k, kH / 2 - (q.y - (y0 + y1) / 2) * k, q.depth};
+    };
+    auto line = [](const P2& a, const P2& b, const std::string& color, double width) {
+        return "<line x1=\"" + num(a.x) + "\" y1=\"" + num(a.y) + "\" x2=\"" + num(b.x) + "\" y2=\"" + num(b.y) +
+               "\" stroke-linecap=\"round\" stroke-width=\"" + num(width) + "\" style=\"stroke:" + escapeHtml(color) + "\"/>\n";
+    };
+    auto text = [](double x, double y, const std::string& t, const std::string& color, double size) {
+        return "<text x=\"" + num(x) + "\" y=\"" + num(y) + "\" dy=\"0.35em\" text-anchor=\"middle\" style=\"fill:" +
+               escapeHtml(color) + ";font-size:" + num(size) + "px;pointer-events:none\">" + escapeHtml(t) + "</text>\n";
+    };
+
+    std::ostringstream o;
+    const bool top = s.el > 80;
+    if (s.planar && !top && !s.nodes.empty()) {  // the graph plane
+        o << "<polygon style=\"fill:var(--gsp-fg);fill-opacity:.05\" points=\"";
+        for (const Vec3& c : planeCorners(s)) {
+            const P2 q = map(c);
+            o << num(q.x) << ',' << num(q.y) << ' ';
+        }
+        o << "\"/>\n";
+    }
+    for (const auto& e : s.edges) o << line(map(e.a), map(e.b), "#94a3b8", 2);
+
+    // nodes and stems, far to near
+    struct Item { double depth; std::string svg; };
+    std::vector<Item> items;
+    for (const auto& n : s.nodes) {
+        const P2 q = map(n.p);
+        const std::string fill = top && !s.stems.empty() ? n.tint : n.color;
+        std::string g = "<circle cx=\"" + num(q.x) + "\" cy=\"" + num(q.y) + "\" r=\"" + num(n.r) +
+                        "\" stroke=\"#334155\" stroke-width=\"1.2\" style=\"fill:" + escapeHtml(fill) + "\"><title>" +
+                        escapeHtml(n.tip) + "</title></circle>\n";
+        if (!n.text.empty()) {
+            // dark text on light fills, white on dark ones
+            double lum = 1;
+            if (fill.size() == 7 && fill[0] == '#') {
+                const long v = std::strtol(fill.c_str() + 1, nullptr, 16);
+                lum = (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
+            }
+            g += text(q.x, q.y, n.text, lum < 0.55 ? "#ffffff" : "#111827", 14);
+        }
+        items.push_back({q.depth, std::move(g)});
+    }
+    for (const auto& t : s.stems) {
+        const P2 a = map(t.p), b = map(t.q);
+        const double dx = b.x - a.x, dy = b.y - a.y, len = std::hypot(dx, dy);
+        if (len < 2) continue;  // pointing at the viewer
+        const double ux = dx / len, uy = dy / len;
+        const P2 from{a.x + ux * t.r, a.y + uy * t.r, 0}, to{b.x + ux * t.r, b.y + uy * t.r, 0};
+        std::string g = line(from, to, t.color, 3) + "<circle cx=\"" + num(to.x) + "\" cy=\"" + num(to.y) +
+                        "\" r=\"4\" style=\"fill:" + escapeHtml(t.color) + "\"/>\n";
+        if (!t.label.empty()) g += text(to.x + ux * 14, to.y + uy * 14, t.label, t.color, 12);
+        items.push_back({b.depth >= a.depth ? a.depth + 1e-6 : a.depth - 1e-6, std::move(g)});
+    }
+    std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.depth < b.depth; });
+    for (const auto& i : items) o << i.svg;
+
+    if (!s.bar.empty() && (s.stems.empty() || top || (!s.nodes.empty() && s.nodes[0].color == s.nodes[0].tint))) {
+        const double x = kW - 56, y = 130, h = 240, step = h / s.bar.size();
+        for (size_t i = 0; i < s.bar.size(); ++i)
+            o << "<rect x=\"" << num(x) << "\" y=\"" << num(y + h - (i + 1) * step) << "\" width=\"12\" height=\"" << num(step + 0.5)
+              << "\" style=\"fill:" << escapeHtml(s.bar[i]) << "\"/>\n";
+        const char* fg = "var(--gsp-fg)";
+        o << text(x + 6, y - 12, "+" + num(std::round(s.barMax * 1000) / 1000), fg, 11)
+          << text(x + 6, y + h + 12, "-" + num(std::round(s.barMax * 1000) / 1000), fg, 11);
+    }
+    return o.str();
+}
+
+}  // namespace gsp::scene

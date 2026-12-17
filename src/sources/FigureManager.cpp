@@ -21,6 +21,7 @@
 #include "libgsp/utils/GspInfo.h"
 
 #include "templates/assets/libgsp_logo_svg.h"
+#include "templates/gsp_js.h"
 #include "templates/index_mustache_html.h"
 #include "templates/assets/libgsp_logo_ascii_txt.h"
 
@@ -101,6 +102,9 @@ public:
         assert(_mgr != nullptr);
 
         _svr.get("/", [this](const httpp::server_request&, httpp::response& res) { getIndexRoute(res); });
+        _svr.get("/assets/gsp.js", [](const httpp::server_request&, httpp::response& res) {
+            reply(res, 200, templates::gsp_js, "text/javascript; charset=utf-8");
+        });
         _svr.get("/status", [this](const httpp::server_request&, httpp::response& res) { getStatusRoute(res); });
         _svr.get("/figure/{id}", [this](const httpp::server_request& req, httpp::response& res) { getFigureRoute(req, res); });
     }

@@ -25,6 +25,8 @@
 
 namespace gsp {
 
+enum class View { Svg, WebGL, Hybrid };
+
 class GSP_API Axis {
    public:
     // default: width = "100%", height = "400px"
@@ -51,7 +53,9 @@ class GSP_API Axis {
     std::string bodyHtml() const;
 
     // --- View (backend) ---
-    Axis& setView(const std::string& key);  // unknown key => falls back to "svg2d" with a warning
+    Axis& setView(View view);
+    Axis& setCamera(double azimuth, double elevation);  // degrees; elevation 90 = top view
+    Axis& setView(const std::string& key);  // unknown key => falls back to "svg" with a warning
     std::string view() const;
     Axis& setIsolation(Isolation mode);     // Module (default) | Iframe (ShadowDom falls back to Module)
     Isolation isolation() const;

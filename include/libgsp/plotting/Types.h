@@ -86,6 +86,8 @@ struct Point {
     double size = 0;
     std::string color;
     std::string label;  // tooltip text
+    std::string text;   // drawn inside the marker
+    std::string tint;   // colour of the value, used by views that hide the stems
 };
 
 struct Segment {
@@ -97,13 +99,17 @@ struct Segment {
 
 // A stem runs along the "value axis" from `base` to the tip:
 //   on_z == false : (x, base) -> (x, y)          2D stem plot (value axis is y)
-//   on_z == true  : (x, y, base) -> (x, y, z)    graph signal (value axis is z); 2D views skip it
+//   on_z == true  : (x, y, base) -> (x, y, z)    graph signal (value axis is z); 2D views draw it
+//                   upwards on screen, z - base being measured in y data units
 struct Stem {
     double x = 0, y = 0, z = 0;
     double base = 0;
     bool on_z = false;
     double width = 0;
     std::string color;
+    double offset = 0;  // px between the anchor and the start of an on_z stem (2D views)
+    std::string label;  // text at the tip of an on_z stem (2D views)
+    double dx = 0, dy = 0, dz = 1;  // direction of an on_z stem in scene views; length is z - base
 };
 
 struct Text {
@@ -147,6 +153,11 @@ struct Asset {
     std::string url;                          // Linked mode; empty => "/assets/<key>"
     std::shared_ptr<const std::string> data;  // bytes (needed for Inline mode)
     bool is_gzip = false;                     // `data` is gzip-compressed
+};
+
+struct Colorbar {
+    double max = 0;                  // the bar spans [-max, max]
+    std::vector<std::string> stops;  // CSS colours, low to high
 };
 
 struct Fragment {

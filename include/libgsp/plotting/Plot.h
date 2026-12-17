@@ -24,6 +24,9 @@
 
 namespace gsp {
 
+// How a graph signal is shown. Auto: stems for planar graphs, colour otherwise.
+enum class SignalStyle { Auto, Color, Stem, Both, None };
+
 class GSP_API Plot {
    public:
     Plot();
@@ -52,6 +55,12 @@ class GSP_API Plot {
    protected:
     virtual std::vector<Primitive> computePrimitives() const = 0;
     // `prims` is the result of computePrimitives(); override for a cheaper or tighter answer.
+    virtual std::optional<Colorbar> computeColorbar() const { return std::nullopt; }
+
+   public:
+    std::optional<Colorbar> colorbar() const { return computeColorbar(); }
+
+   protected:
     virtual Bounds computeBounds(const std::vector<Primitive>& prims) const;
 
     // Run `f` (which changes this object's data) under the state lock, then bump version().

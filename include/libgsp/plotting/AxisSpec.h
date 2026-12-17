@@ -37,8 +37,10 @@ struct ResolvedLimits {
 struct AxisSpec {
     std::string title;
     bool grid = true;
+    bool frame = true;  // border, ticks and tick labels
     bool equalAspect = false;
     Theme theme = Theme::Auto;
+    std::optional<double> azimuth, elevation;  // camera in degrees (elevation 90 = top view), graph axes only
     Dim x, y, z;
 
     // Union of all layers' bounds -> concrete limits. Never returns NaN or an empty range.
