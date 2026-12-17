@@ -7,14 +7,14 @@
 
 uint32_t countNumNodes(const gsp::BaseGraph& graph) {
     auto logger = gsp::logging::getLogger("countNumNodes");
-    logger->info("graph type: {}", graph.type());
+    HTTPP_LOG(*logger, info) << "graph type: " << graph.type();
     uint32_t count_nodes = 0;
     for (auto it = graph.begin(); it != graph.end(); ++it) {
 //        it->coord.setX(10);
-        logger->info("Node {}: {} @ ({:.5g},{:.5g},{:.5g})", it->id, it->name, it->coord.x(), it->coord.y(), it->coord.z());
+        HTTPP_LOG(*logger, info) << "Node " << it->id << ": " << it->name << " @ (" << httpp::logging::sformat("%.5g", it->coord.x()) << "," << httpp::logging::sformat("%.5g", it->coord.y()) << "," << httpp::logging::sformat("%.5g", it->coord.z()) << ")";
         ++count_nodes;
     }
-    logger->info("There is {} nodes", count_nodes);
+    HTTPP_LOG(*logger, info) << "There is " << count_nodes << " nodes";
     return count_nodes;
 }
 
@@ -24,11 +24,11 @@ uint32_t countNumEdges(const gsp::BaseGraph& graph) {
     uint32_t num_edges = 0;
     auto edge_gen = graph.iterEdges();
     while (auto edge = edge_gen.next()) {
-        logger->info("Edge: from[{}] to[{}] weight[{:.5g}]", edge->source(), edge->target(), edge->weight());
+        HTTPP_LOG(*logger, info) << "Edge: from[" << edge->source() << "] to[" << edge->target() << "] weight[" << httpp::logging::sformat("%.5g", edge->weight()) << "]";
         ++num_edges;
     }
 
-    logger->info("There is {} edges", num_edges);
+    HTTPP_LOG(*logger, info) << "There is " << num_edges << " edges";
     return num_edges;
 }
 
@@ -69,8 +69,7 @@ int main(int argc, char** argv) {
 
     logger->info("Testing reversed iterator functionality:");
     for (auto it = graph.rbegin(); it != graph.rend(); ++it) {
-        logger->info("reversed: Node {}: {} @ ({:.5g},{:.5g},{:.5g})", it->id, it->name,
-                     it->coord.x(), it->coord.y(), it->coord.z());
+        HTTPP_LOG(*logger, info) << "reversed: Node " << it->id << ": " << it->name << " @ (" << httpp::logging::sformat("%.5g", it->coord.x()) << "," << httpp::logging::sformat("%.5g", it->coord.y()) << "," << httpp::logging::sformat("%.5g", it->coord.z()) << ")";
     }
 
     // Test the new iterator functionality
@@ -79,8 +78,7 @@ int main(int argc, char** argv) {
     // Test range-based for loop
     logger->info("Range-based for loop:");
     for (const auto& node : graph) {
-        logger->info("  Node ID: {}, Name: {}, Coord: ({:.5g},{:.5g},{:.5g})",
-                     node.id, node.name, node.coord.x(), node.coord.y(), node.coord.z());
+        HTTPP_LOG(*logger, info) << "  Node ID: " << node.id << ", Name: " << node.name << ", Coord: (" << httpp::logging::sformat("%.5g", node.coord.x()) << "," << httpp::logging::sformat("%.5g", node.coord.y()) << "," << httpp::logging::sformat("%.5g", node.coord.z()) << ")";
     }
 
     // Test non-const begin/end
@@ -88,8 +86,7 @@ int main(int argc, char** argv) {
     for (auto it = graph.begin(); it != graph.end(); ++it) {
         auto& coord = it->coord;
         coord.set(coord.x() * 2, coord.y() * 2, coord.z() + 1);
-        logger->info("  Node ID: {}, Name: {}, Coord: ({:.5g},{:.5g},{:.5g})",
-                    it->id, it->name, it->coord.x(), it->coord.y(), it->coord.z());
+        HTTPP_LOG(*logger, info) << "  Node ID: " << it->id << ", Name: " << it->name << ", Coord: (" << httpp::logging::sformat("%.5g", it->coord.x()) << "," << httpp::logging::sformat("%.5g", it->coord.y()) << "," << httpp::logging::sformat("%.5g", it->coord.z()) << ")";
     }
 
     // Test const begin/end
@@ -97,15 +94,13 @@ int main(int argc, char** argv) {
     const gsp::BaseGraph& const_graph = graph;
     for (auto it = const_graph.begin(); it != const_graph.end(); ++it) {
         // it->coord.setCoord(2, 2, 2); // ERROR
-        logger->info("  Node ID: {}, Name: {}, Coord: ({:.5g},{:.5g},{:.5g})",
-                    it->id, it->name, it->coord.x(), it->coord.y(), it->coord.z());
+        HTTPP_LOG(*logger, info) << "  Node ID: " << it->id << ", Name: " << it->name << ", Coord: (" << httpp::logging::sformat("%.5g", it->coord.x()) << "," << httpp::logging::sformat("%.5g", it->coord.y()) << "," << httpp::logging::sformat("%.5g", it->coord.z()) << ")";
     }
 
     // Test cbegin/cend
     logger->info("cbegin to cend:");
     for (auto it = const_graph.cbegin(); it != const_graph.cend(); ++it) {
-        logger->info("  Node ID: {}, Name: {}, Coord: ({:.5g},{:.5g},{:.5g})",
-                    it->id, it->name, it->coord.x(), it->coord.y(), it->coord.z());
+        HTTPP_LOG(*logger, info) << "  Node ID: " << it->id << ", Name: " << it->name << ", Coord: (" << httpp::logging::sformat("%.5g", it->coord.x()) << "," << httpp::logging::sformat("%.5g", it->coord.y()) << "," << httpp::logging::sformat("%.5g", it->coord.z()) << ")";
     }
 
     // Test new EdgeGenerator functionality
@@ -113,57 +108,53 @@ int main(int argc, char** argv) {
 
     {
         auto dense_graph = graph.toDense();
-        logger->info("graph type: {}; expected: DenseGraph", dense_graph.type());
+        HTTPP_LOG(*logger, info) << "graph type: " << dense_graph.type() << "; expected: DenseGraph";
         auto edge_gen = dense_graph.iterEdges();
         logger->info("Dense graph edges via iterEdges:");
         int edge_count = 0;
         while (const auto edge = edge_gen.next()) {
 //            *edge = 10; // error
-            logger->info("  Edge {}: from {} to {} with weight {:.5g}",
-                        edge_count++, edge->source(), edge->target(), edge->weight());
+            HTTPP_LOG(*logger, info) << "  Edge " << edge_count++ << ": from " << edge->source() << " to " << edge->target() << " with weight " << httpp::logging::sformat("%.5g", edge->weight());
         }
     }
 
     // Test sparse graph edges
     {
         const auto sparse_graph = graph.toSparse();
-        logger->info("graph type: {}; expected: SparseGraph", sparse_graph.type());
+        HTTPP_LOG(*logger, info) << "graph type: " << sparse_graph.type() << "; expected: SparseGraph";
         auto edge_gen = sparse_graph.iterEdges();
         logger->info("Sparse graph edges via iterEdges:");
         int edge_count = 0;
         while (auto edge = edge_gen.next()) {
 //            *edge = 3; // error
-            logger->info("  Edge {}: from {} to {} with weight {:.5g}",
-                        edge_count++, edge->source(), edge->target(), edge->weight());
+            HTTPP_LOG(*logger, info) << "  Edge " << edge_count++ << ": from " << edge->source() << " to " << edge->target() << " with weight " << httpp::logging::sformat("%.5g", edge->weight());
         }
     }
 
     // Test edge iteration with threshold
     {
         auto dense_graph = graph.toDense();
-        logger->info("graph type: {}; expected: DenseGraph", dense_graph.type());
+        HTTPP_LOG(*logger, info) << "graph type: " << dense_graph.type() << "; expected: DenseGraph";
         auto edge_gen = dense_graph.iterEdges(0.5); // threshold of 0.5
         logger->info("Dense graph edges with threshold 0.5:");
         int edge_count = 0;
         while (auto edge = edge_gen.next()) {
             *edge *= 10;
-            logger->info("  Edge {}: from {} to {} with weight {:.5g}",
-                        edge_count++, edge->source(), edge->target(), edge->weight());
+            HTTPP_LOG(*logger, info) << "  Edge " << edge_count++ << ": from " << edge->source() << " to " << edge->target() << " with weight " << httpp::logging::sformat("%.5g", edge->weight());
         }
     }
 
     // Test reset functionality
     {
         const auto dense_graph = graph.toDense();
-        logger->info("graph type: {}; expected: DenseGraph", dense_graph.type());
+        HTTPP_LOG(*logger, info) << "graph type: " << dense_graph.type() << "; expected: DenseGraph";
 
         auto edge_gen = dense_graph.iterEdges();
         logger->info("Testing reset functionality:");
 
         // Get first edge
         if (auto edge = edge_gen.next()) {
-            logger->info("  First edge: from {} to {} with weight {:.5g}",
-                        edge->source(), edge->target(), edge->weight());
+            HTTPP_LOG(*logger, info) << "  First edge: from " << edge->source() << " to " << edge->target() << " with weight " << httpp::logging::sformat("%.5g", edge->weight());
         }
 
         // Reset the generator
@@ -171,8 +162,7 @@ int main(int argc, char** argv) {
 
         // Get first edge again
         if (auto edge = edge_gen.next()) {
-            logger->info("  First edge after reset: from {} to {} with weight {:.5g}",
-                         edge->source(), edge->target(), edge->weight());
+            HTTPP_LOG(*logger, info) << "  First edge after reset: from " << edge->source() << " to " << edge->target() << " with weight " << httpp::logging::sformat("%.5g", edge->weight());
         }
     }
 
@@ -183,63 +173,63 @@ int main(int argc, char** argv) {
     logger->info("Testing iterator arithmetic:");
     auto begin_it = graph.begin();
     auto end_it = graph.end();
-    logger->info("Graph has {} nodes", end_it - begin_it);
+    HTTPP_LOG(*logger, info) << "Graph has " << end_it - begin_it << " nodes";
 
     // Test += operator
     auto it = graph.begin();
-    logger->info("First node: ID={}, Name={}", it->id, it->name);
+    HTTPP_LOG(*logger, info) << ("First node: ID=") << it->id << (", Name=") << it->name;
     it += 2;
-    logger->info("After += 2: ID={}, Name={}", it->id, it->name);
+    HTTPP_LOG(*logger, info) << ("After += 2: ID=") << it->id << (", Name=") << it->name;
 
     // Test -= operator
     it -= 1;
-    logger->info("After -= 1: ID={}, Name={}", it->id, it->name);
+    HTTPP_LOG(*logger, info) << ("After -= 1: ID=") << it->id << (", Name=") << it->name;
 
     // Test + operator
     auto it_plus_2 = graph.begin() + 2;
-    logger->info("Iterator + 2: ID={}, Name={}", it_plus_2->id, it_plus_2->name);
+    HTTPP_LOG(*logger, info) << ("Iterator + 2: ID=") << it_plus_2->id << (", Name=") << it_plus_2->name;
 
     // Test - operator
     auto it_minus_1 = it_plus_2 - 1;
-    logger->info("Iterator - 1: ID={}, Name={}", it_minus_1->id, it_minus_1->name);
+    HTTPP_LOG(*logger, info) << ("Iterator - 1: ID=") << it_minus_1->id << (", Name=") << it_minus_1->name;
 
     // Test subscript operator
     logger->info("Testing subscript operator:");
     auto start_it = graph.begin();
-    logger->info("start_it[0]: ID={}, Name={}", start_it[0].id, start_it[0].name);
-    logger->info("start_it[1]: ID={}, Name={}", start_it[1].id, start_it[1].name);
-    logger->info("start_it[2]: ID={}, Name={}", start_it[2].id, start_it[2].name);
+    HTTPP_LOG(*logger, info) << ("start_it[0]: ID=") << start_it[0].id << (", Name=") << start_it[0].name;
+    HTTPP_LOG(*logger, info) << ("start_it[1]: ID=") << start_it[1].id << (", Name=") << start_it[1].name;
+    HTTPP_LOG(*logger, info) << ("start_it[2]: ID=") << start_it[2].id << (", Name=") << start_it[2].name;
 
     // Test comparison operators
     logger->info("Testing comparison operators:");
     auto it1 = graph.begin();
     auto it2 = graph.begin() + 1;
-    logger->info("it1 < it2: {}", it1 < it2);
-    logger->info("it1 <= it2: {}", it1 <= it2);
-    logger->info("it1 > it2: {}", it1 > it2);
-    logger->info("it1 >= it1: {}", it1 >= it1);
+    HTTPP_LOG(*logger, info) << "it1 < it2: " << (it1 < it2);
+    HTTPP_LOG(*logger, info) << "it1 <= it2: " << (it1 <= it2);
+    HTTPP_LOG(*logger, info) << "it1 > it2: " << (it1 > it2);
+    HTTPP_LOG(*logger, info) << "it1 >= it1: " << (it1 >= it1);
 
     // Test random access iteration
     logger->info("Testing random access iteration:");
     for (int i = 0; i < (graph.end() - graph.begin()); ++i) {
         auto node_it = graph.begin() + i;
-        logger->info("  Node at index {}: ID={}, Name={}", i, node_it->id, node_it->name);
+        HTTPP_LOG(*logger, info) << "  Node at index " << i << (": ID=") << node_it->id << (", Name=") << node_it->name;
     }
 
     // Test const iterator functionality
     logger->info("Testing const iterator functionality:");
     auto const_begin = const_graph.begin();
     auto const_end = const_graph.end();
-    logger->info("Const iterator arithmetic: distance = {}", const_end - const_begin);
+    HTTPP_LOG(*logger, info) << ("Const iterator arithmetic: distance = ") << const_end - const_begin;
 
     auto const_it = const_graph.begin() + 1;
-    logger->info("Const iterator at position 1: ID={}, Name={}", const_it->id, const_it->name);
+    HTTPP_LOG(*logger, info) << ("Const iterator at position 1: ID=") << const_it->id << (", Name=") << const_it->name;
 
     // Test iterator subtraction
     logger->info("Testing iterator subtraction:");
     auto pos1 = graph.begin() + 1;
     auto pos3 = graph.begin() + 3;
-    logger->info("Distance between position 3 and 1: {}", pos3 - pos1);
+    HTTPP_LOG(*logger, info) << "Distance between position 3 and 1: " << pos3 - pos1;
 
     // Test threshold functionality in toSparse and toDense methods
     logger->info("Testing threshold functionality in toSparse and toDense methods:");
@@ -257,15 +247,15 @@ int main(int argc, char** argv) {
 
         test_graph.setEdges(test_edges, true);
 
-        logger->info("Original graph has {} edges", test_graph.edges().size());
+        HTTPP_LOG(*logger, info) << "Original graph has " << test_graph.edges().size() << " edges";
 
         // Test toSparse with threshold 0.5 (should exclude edges with weight <= 0.5)
         auto sparse_thresh = test_graph.toSparse(0.5);
         auto sparse_edges_thresh = sparse_thresh.edges();
 
-        logger->info("Sparse graph with threshold 0.5 has {} edges:", sparse_edges_thresh.size());
+        HTTPP_LOG(*logger, info) << "Sparse graph with threshold 0.5 has " << sparse_edges_thresh.size() << " edges:";
         for (const auto& edge : sparse_edges_thresh) {
-            logger->info("  Edge: {} -> {} with weight {:.5g}", edge.source(), edge.target(), edge.weight());
+            HTTPP_LOG(*logger, info) << "  Edge: " << edge.source() << " -> " << edge.target() << " with weight " << httpp::logging::sformat("%.5g", edge.weight());
         }
 
         // Verify that only edges with weight > 0.5 are present
@@ -273,7 +263,7 @@ int main(int argc, char** argv) {
         for (const auto& edge : sparse_edges_thresh) {
             if (edge.weight() <= 0.5) {
                 all_above_threshold = false;
-                logger->error("ERROR: Found edge with weight {} <= 0.5", edge.weight());
+                HTTPP_LOG(*logger, error) << "ERROR: Found edge with weight " << edge.weight() << " <= 0.5";
             }
         }
 
@@ -287,9 +277,9 @@ int main(int argc, char** argv) {
         auto dense_thresh = sparse_thresh.toDense(0.4);
         auto dense_edges_thresh = dense_thresh.edges();
 
-        logger->info("Dense graph converted back with threshold 0.4 has {} edges:", dense_edges_thresh.size());
+        HTTPP_LOG(*logger, info) << "Dense graph converted back with threshold 0.4 has " << dense_edges_thresh.size() << " edges:";
         for (const auto& edge : dense_edges_thresh) {
-            logger->info("  Edge: {} -> {} with weight {:.5g}", edge.source(), edge.target(), edge.weight());
+            HTTPP_LOG(*logger, info) << "  Edge: " << edge.source() << " -> " << edge.target() << " with weight " << httpp::logging::sformat("%.5g", edge.weight());
         }
 
         // Verify that only edges with weight > 0.4 are present
@@ -297,7 +287,7 @@ int main(int argc, char** argv) {
         for (const auto& edge : dense_edges_thresh) {
             if (edge.weight() <= 0.4) {
                 all_above_threshold = false;
-                logger->error("ERROR: Found edge with weight {} <= 0.4", edge.weight());
+                HTTPP_LOG(*logger, error) << "ERROR: Found edge with weight " << edge.weight() << " <= 0.4";
             }
         }
 

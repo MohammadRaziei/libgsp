@@ -134,12 +134,12 @@ int main(int argc, char** argv) {
     using Scalar = float;
 
     // Generate synthetic data
-    logger->info("Generating synthetic data: {} samples, {} features", n_samples, n_features);
+    HTTPP_LOG(*logger, info) << "Generating synthetic data: " << n_samples << " samples, " << n_features << " features";
     tic;
 //    Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> X(n_samples, n_features); X.setRandom();
     auto X = generate_grid_data<Scalar>(n_samples, n_features, snr);
     toc;
-    logger->info("Generating synthetic data: \n{}", (X));
+    HTTPP_LOG(*logger, info) << "Generating synthetic data: \n" << (X);
 
 
     // Compute pairwise distances using ANN
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
 
     // Run optimization
     auto max_iter = 30;
-    logger->info("Starting graph learning optimization (Max Iter: {})...", max_iter);
+    HTTPP_LOG(*logger, info) << "Starting graph learning optimization (Max Iter: " << max_iter << ")...";
     tic;
     auto W = learner.setMaxIterations(max_iter)
             .setVerbosity(2)
@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
 //    toc;
 
     // Final log
-    logger->info("Optimization finished. Result W shape: {}x{}", W.rows(), W.cols());
+    HTTPP_LOG(*logger, info) << "Optimization finished. Result W shape: " << W.rows() << "x" << W.cols();
 
 
 

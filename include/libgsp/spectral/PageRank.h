@@ -93,7 +93,7 @@ public:
             error = (y-x).norm();
             x = y;
         }
-        this->logger_->debug("stop after {} iteration with error: {}", iter_count, error);
+        HTTPP_LOG(*this->logger_, debug) << "stop after " << iter_count << " iteration with error: " << error;
 
         return x;
     }

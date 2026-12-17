@@ -12,12 +12,12 @@ int main() {
 
     auto& info = gsp::info::GspInfo::instance();
 
-    logger->info("version  : {}", info.version());
-    logger->info("language : {}", info.language());
-    logger->info("os       : {}", info.os());
-    logger->info("author   : {}", info.authorName());
-    logger->info("email    : {}", info.authorEmail());
-    logger->info("site     : {}", info.siteUrl());
+    HTTPP_LOG(*logger, info) << "version  : " << info.version();
+    HTTPP_LOG(*logger, info) << "language : " << info.language();
+    HTTPP_LOG(*logger, info) << "os       : " << info.os();
+    HTTPP_LOG(*logger, info) << "author   : " << info.authorName();
+    HTTPP_LOG(*logger, info) << "email    : " << info.authorEmail();
+    HTTPP_LOG(*logger, info) << "site     : " << info.siteUrl();
 
     // ---- list dependencies (git submodules) ----
     const auto& deps = info.dependencies();
@@ -30,13 +30,13 @@ int main() {
     };
 
     if (deps.empty()) {
-        logger->warn("dependencies: none found");
+        logger->warning("dependencies: none found");
     } else {
-        logger->info("dependencies ({}):", deps.size());
+        HTTPP_LOG(*logger, info) << "dependencies (" << deps.size() << "):";
         for (const auto& [key, sm] : deps) {
             // key is usually the last component of path; sm.name duplicates that
-            logger->info("  {:<16} type={:<7} path={} url={}",
-                         sm.name, typeToStr(sm.type), sm.path, sm.url);
+            logger->info("  %-16s type=%-7s path=%s url=%s",
+                         sm.name.c_str(), typeToStr(sm.type), sm.path.c_str(), sm.url.c_str());
         }
     }
 

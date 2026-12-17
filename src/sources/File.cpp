@@ -17,7 +17,7 @@ std::string gsp::io::readFile(const std::string& filename) {
     std::ifstream file(filename, std::ios::binary);
 
     if (!file) {
-        _logger->error("Unable to open file: {}", filename);
+        HTTPP_LOG(*_logger, error) << "Unable to open file: " << filename;
         return "";
     }
 
@@ -41,7 +41,7 @@ void gsp::io::writeFile(const std::string& filename, const std::string& data) {
     std::ofstream file(filename, std::ios::binary);
 
     if (!file) {
-        _logger->error("Unable to open file for writing: {}", filename);
+        HTTPP_LOG(*_logger, error) << "Unable to open file for writing: " << filename;
         return;
     }
 
@@ -56,7 +56,7 @@ void gsp::io::writeFile(const std::string& filename, const std::string& data) {
 std::string gsp::io::loadTemplate(const std::string& filename) {
     const auto template_path = fs::path(__FILE__).parent_path() / "templates" / filename;
     if (!fs::exists(template_path)) {
-        return gsp::format("<h3>Template not found: {}</h3>", template_path.string());
+        return httpp::str_cat("<h3>Template not found: ", template_path.string(), "</h3>");
     }
     return gsp::io::readFile(template_path.string());
 }

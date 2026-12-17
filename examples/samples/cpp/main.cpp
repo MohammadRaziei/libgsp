@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
 //         num_edges++;
 //     }
 //     toc;
-//     logger->info("num edges = {}", num_edges);
+//     HTTPP_LOG(*logger, info) << ("num edges = ") << num_edges;
 //
 // //
 // //    tic;
@@ -71,13 +71,13 @@ int main(int argc, char** argv) {
 //         printf("from %d to %d with weight %.2f\n", edge->source, edge->target, edge->weight);
 //         num_edges++;
 //     }
-//     logger->info("num edges = {}", num_edges);
+//     HTTPP_LOG(*logger, info) << ("num edges = ") << num_edges;
 //
-//     logger->info("coords:\n{}", (graph.coords()));
+//     HTTPP_LOG(*logger, info) << "coords:\n" << (graph.coords());
 //
 //     // Shorthands
 //     const Eigen::MatrixXd& W = graph.weights();      // adjacency (NxN)
-//     logger->info("Weights matrix W:\n{}", (W));
+//     HTTPP_LOG(*logger, info) << "Weights matrix W:\n" << (W);
 //
 //
 //     // degree = sum of rows
@@ -88,8 +88,8 @@ int main(int argc, char** argv) {
 //
 //
 //     // Log/print
-//     logger->info("Degree vector:\n{}", (degree.transpose()));
-//     logger->info("Laplacian matrix L:\n{}", (L));
+//     HTTPP_LOG(*logger, info) << "Degree vector:\n" << (degree.transpose());
+//     HTTPP_LOG(*logger, info) << "Laplacian matrix L:\n" << (L);
 //
 //     // Signal (view over std::vector without copy)
 //     gsp::GraphSignal graph_signal(graph, signal);

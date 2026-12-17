@@ -7,7 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "libgsp/utils/GspInfo.h"
-#include "libgsp/utils/Format.h"
+#include <httpp/str_cat.hpp>
 
 using namespace gsp::info;
 

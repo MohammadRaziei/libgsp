@@ -63,7 +63,7 @@ int initial_setting() noexcept {
         if (text.empty()) return 0;
         int n = 0;
         if (parse_threads_setting(text, n)) return n;
-        threadsLog()->warn("LIBGSP_THREADS={} is not auto, off or a number of threads; using auto", text);
+        HTTPP_LOG(*threadsLog(), warning) << ("LIBGSP_THREADS=") << text << " is not auto, off or a number of threads; using auto";
     } catch (...) {
     }
     return 0;
@@ -128,7 +128,7 @@ unsigned long long parallel_runs() noexcept { return g_runs.load(std::memory_ord
 void note_parallel_run() noexcept { g_runs.fetch_add(1, std::memory_order_relaxed); }
 
 void warn_threads_unavailable(std::size_t missing, std::size_t total) {
-    threadsLog()->warn("could not start {} of {} thread(s); those pieces run on the calling thread", missing, total);
+    HTTPP_LOG(*threadsLog(), warning) << "could not start " << missing << " of " << total << " thread(s); those pieces run on the calling thread";
 }
 
 }  // namespace detail
@@ -143,7 +143,7 @@ bool set_threads(int n) noexcept {
     if (n < 0) return false;
     detail::setting().store(n, std::memory_order_relaxed);
     try {
-        detail::threadsLog()->debug("thread ceiling set to {} for the process (0 is auto)", n);
+        HTTPP_LOG(*detail::threadsLog(), debug) << "thread ceiling set to " << n << " for the process (0 is auto)";
     } catch (...) {
     }
     return true;

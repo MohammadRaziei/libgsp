@@ -8,6 +8,35 @@
 #include "project/pyproject_toml.h"
 #include "project/gitmodules.h"
 
+namespace {
+// Pads/centers `s` to `width` columns (UTF-8 code points count as one) with `fill` (a UTF-8 string) on the free side(s).
+inline size_t displayWidth(std::string_view s) {
+    size_t n = 0;
+    for (unsigned char c : s) n += (c & 0xC0) != 0x80;
+    return n;
+}
+inline std::string padRight(std::string_view s, size_t width, std::string_view fill = " ") {
+    std::string out(s);
+    for (size_t w = displayWidth(s); w < width; ++w) out.append(fill);
+    return out;
+}
+inline std::string padLeft(std::string_view s, size_t width, std::string_view fill = " ") {
+    std::string out;
+    for (size_t w = displayWidth(s); w < width; ++w) out.append(fill);
+    return out.append(s);
+}
+inline std::string center(std::string_view s, size_t width, std::string_view fill = " ") {
+    const size_t w = displayWidth(s);
+    const size_t free = width > w ? width - w : 0, left = free / 2;
+    std::string out;
+    for (size_t i = 0; i < left; ++i) out.append(fill);
+    out.append(s);
+    for (size_t i = 0; i < free - left; ++i) out.append(fill);
+    return out;
+}
+
+}  // namespace
+
 
 namespace gsp::info {
 
@@ -64,7 +93,7 @@ void GspInfo::parsePyproject() {
             _logger->error("Missing [project] table in pyproject.toml.");
         }
     } catch (const toml::parse_error& e) {
-        _logger->error("Failed to parse pyproject.toml: {}", e.description());
+        HTTPP_LOG(*_logger, error) << "Failed to parse pyproject.toml: " << e.description();
         // keep defaults
     }
 }
@@ -108,7 +137,7 @@ void GspInfo::parseGitmodules() {
             }
         }
     } catch (const toml::parse_error& e) {
-        _logger->error("Failed to parse rewritten .gitmodules as TOML: {}", e.description());
+        HTTPP_LOG(*_logger, error) << "Failed to parse rewritten .gitmodules as TOML: " << e.description();
     }
 }
 
@@ -148,10 +177,10 @@ std::string GspInfo::str(bool verbose) const {
     constexpr int width = 98;
     std::string buf;
     auto line = [&](const std::string& l, const std::string& r, const std::string& fill, const std::string& text) {
-        buf += l + gsp::center(text, width, fill) + r + "\n";
+        buf += l + center(text, width, fill) + r + "\n";
     };
     auto row = [&](std::string_view key, const std::string& value) {
-        buf += "║ " + gsp::padRight(key, 16) + ": " + gsp::padRight(value, width - 20) + " ║\n";
+        buf += "║ " + padRight(key, 16) + ": " + padRight(value, width - 20) + " ║\n";
     };
 
     line("╔", "╗", "═", " G S P  —  Project Info ");
@@ -159,23 +188,23 @@ std::string GspInfo::str(bool verbose) const {
     row("Version", trunc(_version, 57));
     row("Language", trunc(_language, 57));
     row("OS", trunc(_os, 57));
-    row("Author", gsp::format("{} <{}>", trunc(_author_name, 38), trunc(_author_email, width - 38 - 5)));
+    row("Author", httpp::str_cat(trunc(_author_name, 38), " <", trunc(_author_email, width - 38 - 5), ">"));
     row("Website", trunc(_site_url, 57));
 
     if (verbose) {
-        line("╠", "╣", "═", gsp::format(" Dependencies ({}) ", _deps.size()));
+        line("╠", "╣", "═", httpp::str_cat(" Dependencies (", _deps.size(), ") "));
 
         const int url_width = width - 56;
         auto dep = [&](const std::string& n, const std::string& name, const std::string& path, const std::string& url,
                        const std::string& x) {
-            buf += "║ " + gsp::padLeft(n, 3) + " │ " + gsp::padRight(name, 18) + " │ " + gsp::padRight(path, 20) + " │ " +
-                   gsp::padRight(url, url_width) + " │ " + x + " ║\n";
+            buf += "║ " + padLeft(n, 3) + " │ " + padRight(name, 18) + " │ " + padRight(path, 20) + " │ " +
+                   padRight(url, url_width) + " │ " + x + " ║\n";
         };
         dep("Num", "Name", "Path", "URL", "X");
         line("╟", "╢", "─", "");
 
         if (_deps.empty()) {
-            buf += "║ " + gsp::center("— no dependencies —", width) + " ║\n";
+            buf += "║ " + center("— no dependencies —", width) + " ║\n";
         } else {
             int i = 0;
             for (const auto& kv : _deps) {

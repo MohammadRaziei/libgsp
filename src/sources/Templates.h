@@ -8,14 +8,12 @@
 #include "templates/assets/libgsp_logo_ascii_txt.h"
 #include "libgsp/utils/GspInfo.h"
 
-#include "libgsp/utils/Format.h"
+#include <httpp/str_cat.hpp>
 
 namespace templates {
     inline std::string getInitialComments() {
         const auto& info = gsp::info::GspInfo::instance();
-        return gsp::format("{}\n\n\n{}",
-            templates::assets::libgsp_logo_ascii_txt,
-            info.str(false));
+        return httpp::str_cat(templates::assets::libgsp_logo_ascii_txt, "\n\n\n", info.str(false));
     }
 }
 

@@ -19,9 +19,7 @@ void testPagerankAlgorithms(gsp::Graph<Matrix>& graph, double p, typename gsp::P
     stic; auto pagerank = pr.run(); stoc;
     auto elapsed2 = tictoc;
 
-    logger->info("method: {}, graph type: {}, elapsed time: {} ({}+{}), page rank: \n{}",
-                 pr.method(), graph.type(), elapsed1 + elapsed2, elapsed1, elapsed2,
-                 (pagerank.transpose()));
+    HTTPP_LOG(*logger, info) << "method: " << pr.method() << ", graph type: " << graph.type() << ", elapsed time: " << elapsed1 + elapsed2 << " (" << elapsed1 << "+" << elapsed2 << "), page rank: \n" << (pagerank.transpose());
 }
 
 int main() {
@@ -35,7 +33,7 @@ int main() {
     dense_graph.setEdges(edges, false);
     dense_graph.setCoords(coords_vec);
 
-    logger->info("graph W: \n{}", (dense_graph.weights()));
+    HTTPP_LOG(*logger, info) << "graph W: \n" << (dense_graph.weights());
     gsp::SparseGraph sparse_graph = dense_graph.toSparse();
 
     testPagerankAlgorithms(dense_graph, 1, gsp::PageRankMethod::Base);

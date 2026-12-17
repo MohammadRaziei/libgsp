@@ -4,7 +4,7 @@
 
 #include "libgsp/plotting/Axis.h"
 
-#include "libgsp/utils/Format.h"
+#include <httpp/str_cat.hpp>
 #include <mustache.hpp>
 #include <string>
 
@@ -87,10 +87,7 @@ struct Axis::Impl {
             _rendered_body = tpl.render(data);
             _dirty_body = false;
         } catch (...) {
-            _rendered_body = gsp::format(
-                R"(<div class="axis-body" style="width:{};height:{};background:#f9f9f9;color:#999;text-align:center;padding:20px;">Render failed</div>)",
-                width, height
-            );
+            _rendered_body = httpp::str_cat(R"(<div class="axis-body" style="width:)", width, ";height:", height, R"(;background:#f9f9f9;color:#999;text-align:center;padding:20px;">Render failed</div>)");
             _dirty_body = false;
         }
         return _rendered_body;

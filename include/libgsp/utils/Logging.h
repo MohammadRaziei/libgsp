@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-#include "libgsp/utils/Format.h"
+#include <httpp/str_cat.hpp>
 
 #if !defined(__PRETTY_FUNCTION__) && defined(__FUNCSIG__)
 #define __PRETTY_FUNCTION__ __FUNCSIG__
@@ -31,37 +31,14 @@ inline std::string _methodName(const std::string& prettyFunction)
 
 namespace gsp::logging {
 
+// Plain aliases of httpp::logging, no wrapper. Every libgsp logger lives under the tree "gsp" (gsp.Figure, gsp.simd, ...), so one
+// switch sets them all: basicConfig() here, or `httpp.bridge_logger("gsp")` from Python (done by `import libgsp`).
+//     logger->info("n=%zu name=%s", n, name.c_str());                       // printf style, checked by the compiler
+//     HTTPP_LOG(*logger, debug) << "x=" << x;                               // or the stream form: any type with operator<<
+//     HTTPP_LOGF(*logger, trace, "x=%d", x);                                // trace has no method
+// A logger lives as long as the process, so a pointer is all a class has to keep. `warn` of the old code is `warning`.
 using level = httpp::logging::level;
-
-// Every libgsp logger lives under the tree "gsp" (gsp.Figure, gsp.simd, ...), so one switch sets them all:
-// basicConfig() here, or `httpp.bridge_logger("gsp")` from Python (done by `import libgsp`).
-// Calls keep the old `{}` style: logger->info("n = {}", n); a lone std::string is logged as it is.
-class Logger {
-public:
-    // The default one is the root of the tree ("gsp"): a member that is never assigned still logs, it does not crash.
-    Logger() : l_(&httpp::logging::get_logger("gsp")) {}
-    explicit Logger(httpp::logging::logger& l) : l_(&l) {}
-
-    Logger* operator->() { return this; }
-    const Logger* operator->() const { return this; }
-
-    httpp::logging::logger& native() const { return *l_; }
-
-    template <class... A> void trace(std::string_view f, const A&... a) const { emit(level::trace, f, a...); }
-    template <class... A> void debug(std::string_view f, const A&... a) const { emit(level::debug, f, a...); }
-    template <class... A> void info(std::string_view f, const A&... a) const { emit(level::info, f, a...); }
-    template <class... A> void warn(std::string_view f, const A&... a) const { emit(level::warning, f, a...); }
-    template <class... A> void error(std::string_view f, const A&... a) const { emit(level::error, f, a...); }
-    template <class... A> void critical(std::string_view f, const A&... a) const { emit(level::critical, f, a...); }
-
-private:
-    template <class... A>
-    void emit(level lv, std::string_view f, const A&... a) const {
-        if (!l_->enabled(lv)) return;
-        l_->log_from(lv, {}, gsp::format(f, a...));
-    }
-    httpp::logging::logger* l_;
-};
+using Logger = httpp::logging::logger*;
 
 // Console (stderr) + file handler on the "gsp" logger; pass an empty `logfile` for console only.
 // `pattern` is httpp's: "%(asctime)s [%(levelname)s] %(name)s: %(message)s".

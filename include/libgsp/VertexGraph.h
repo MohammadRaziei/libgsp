@@ -135,7 +135,7 @@ public:
     gsp::VertexGraph mul(const gsp::VertexGraph& other) const;
     gsp::VertexGraph operator*(const gsp::VertexGraph& other) const;
 
-    std::string default_name_format = "v{}";
+    std::string default_name_format = "v%u";   // printf style, one argument: the index
 
 
 

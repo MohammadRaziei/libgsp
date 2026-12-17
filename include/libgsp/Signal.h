@@ -123,8 +123,8 @@ public:
         : logger_(gsp::logging::getLogger("Signal")),
           signal_(vec), mask_(mask) {
             if (mask.size() != vec.size()) {
-                const std::string msg = gsp::format("Signal size mismatch: {} != {}", vec.size(), mask.size());
-                logger_->error(msg);
+                const std::string msg = httpp::str_cat("Signal size mismatch: ", vec.size(), " != ", mask.size());
+                HTTPP_LOG(*logger_, error) << msg;
                 throw std::invalid_argument(msg);
             }
             applyMask();
@@ -147,8 +147,8 @@ public:
           signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
           mask_(mask) {
         if (mask.size() != mask_.size()) {
-            const std::string msg = gsp::format("Signal size mismatch: {} != {}", vec.size(), mask.size());
-            logger_->error(msg);
+            const std::string msg = httpp::str_cat("Signal size mismatch: ", vec.size(), " != ", mask.size());
+            HTTPP_LOG(*logger_, error) << msg;
             throw std::invalid_argument(msg);
         }
         applyMask();
@@ -182,8 +182,8 @@ public:
     // mask API
     void setMask(SignalMask m) {
         if (m.size() != size()) {
-            const std::string msg = gsp::format("setMask: size mismatch {} != {}", size(), m.size());
-            logger_->error(msg);
+            const std::string msg = httpp::str_cat("setMask: size mismatch ", size(), " != ", m.size());
+            HTTPP_LOG(*logger_, error) << msg;
             throw std::invalid_argument(msg);
         }
         mask_ = std::move(m);
@@ -383,12 +383,12 @@ public:
     // pretty-print
     [[nodiscard]] std::string str() const {
         std::string buf;
-        buf += gsp::format( "[");
+        httpp::str_cat_to(buf, "[");
         for (int i = 0; i < size(); ++i) {
-            buf += gsp::format( mask_.at(i) ? gsp::format("{}", signal_(i)) : "n");
-            if (i + 1 < size()) buf += gsp::format( ", ");
+            buf += mask_.at(i) ? httpp::str_cat(signal_(i)) : "n";
+            if (i + 1 < size()) httpp::str_cat_to(buf, ", ");
         }
-        buf += gsp::format( "]'");
+        httpp::str_cat_to(buf, "]'");
         return buf;
     }
 

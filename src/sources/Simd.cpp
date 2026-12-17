@@ -78,14 +78,14 @@ std::size_t initial() {
         if (want == entries()[i].name) return i;
     std::string have;
     for (const entry& en : entries()) have += (have.empty() ? "" : ", ") + std::string(en.name);
-    simdLog()->warn("LIBGSP_SIMD={} is not an available SIMD backend (available: {}); using {}", e, have, entries().front().name);
+    HTTPP_LOG(*simdLog(), warning) << ("LIBGSP_SIMD=") << e << " is not an available SIMD backend (available: " << have << "); using " << entries().front().name;
     return 0;
 }
 
 // The first choice, said once (at DEBUG) so that a diagnosis can tell which backend ran.
 std::size_t initial_logged() {
     const std::size_t i = initial();
-    simdLog()->debug("backend {} selected ({} available)", entries()[i].name, entries().size());
+    HTTPP_LOG(*simdLog(), debug) << "backend " << entries()[i].name << " selected (" << entries().size() << " available)";
     return i;
 }
 
@@ -128,7 +128,7 @@ bool set_simd(std::string_view name) noexcept {
     if (i == npos) return false;
     current().store(i, std::memory_order_relaxed);
     try {
-        simdLog()->debug("backend set to {} for the process", entries()[i].name);
+        HTTPP_LOG(*simdLog(), debug) << "backend set to " << entries()[i].name << " for the process";
     } catch (...) {
     }
     return true;

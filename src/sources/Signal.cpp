@@ -22,8 +22,8 @@ SignalMask::SignalMask(uint32_t size, const std::initializer_list<std::pair<uint
     resize(size);
     for (const auto& [idx, value] : mask) {
         if (idx >= size) {
-            std::string msg = gsp::format("Invalid index {} in initializer list", idx);
-            logger_->error(msg);
+            std::string msg = httpp::str_cat("Invalid index ", idx, " in initializer list");
+            HTTPP_LOG(*logger_, error) << msg;
             throw std::out_of_range(msg);
         }
         if (!value) sparse_complement_.coeffRef(idx) = static_cast<uint8_t>(1);
@@ -40,8 +40,8 @@ void SignalMask::resize(uint32_t size) {
 
 void SignalMask::set(uint32_t idx, bool value) {
     if (idx >= size_) {
-        std::string msg = gsp::format("Invalid index {}", idx);
-        logger_->error(msg);
+        std::string msg = httpp::str_cat("Invalid index ", idx);
+        HTTPP_LOG(*logger_, error) << msg;
         throw std::out_of_range(msg);
     }
 
@@ -58,8 +58,8 @@ void SignalMask::set(uint32_t idx, bool value) {
 
 bool SignalMask::at(uint32_t idx) const {
     if (idx >= size_) {
-        std::string msg = gsp::format("Invalid index {}", idx);
-        logger_->error(msg);
+        std::string msg = httpp::str_cat("Invalid index ", idx);
+        HTTPP_LOG(*logger_, error) << msg;
         throw std::out_of_range(msg);
     }
     // true iff not present (or zero) in complement
@@ -100,8 +100,8 @@ SignalMask SignalMask::operator+(const SignalMask& other) const {
 
 SignalMask& SignalMask::operator+=(const SignalMask& other) {
     if (other.size() != size()) {
-        const std::string msg = gsp::format("size mismatched");
-        logger_->error(msg);
+        const std::string msg = httpp::str_cat("size mismatched");
+        HTTPP_LOG(*logger_, error) << msg;
         throw std::invalid_argument(msg);
     }
 
@@ -115,13 +115,13 @@ SignalMask& SignalMask::operator+=(const SignalMask& other) {
 
 std::string SignalMask::str() const {
     std::string buf;
-    buf += gsp::format( "[");
+    httpp::str_cat_to(buf, "[");
     for (uint32_t i = 0; i < size_; ++i) {
-        buf += gsp::format( at(i) ? "1" : "n");
+        buf += at(i) ? "1" : "n";
         if (i + 1 < size_) {
-            buf += gsp::format( ", ");
+            httpp::str_cat_to(buf, ", ");
         }
     }
-    buf += gsp::format( "]");
+    httpp::str_cat_to(buf, "]");
     return buf;
 }

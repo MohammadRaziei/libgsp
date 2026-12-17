@@ -14,7 +14,7 @@
 #include <mutex>
 
 #include "mustache.hpp"           // for Mustache templating
-#include "libgsp/utils/Format.h"
+#include <httpp/str_cat.hpp>
 
 #include "libgsp/utils/String.h"  // for trim()
 #include "libgsp/utils/GspInfo.h"
@@ -71,8 +71,8 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr) {
 
     mustache::mustache tmpl(templates::index_mustache_html);
     if (!tmpl.is_valid()) { 
-        const std::string msg = gsp::format("Template error: {}", tmpl.error_message());
-        _logger->error(msg);
+        const std::string msg = httpp::str_cat("Template error: ", tmpl.error_message());
+        HTTPP_LOG(*_logger, error) << msg;
         return msg;
     }
     return tmpl.render(ctx);
@@ -121,10 +121,10 @@ private:
         figs.reserve(c * 16);
         for (size_t i = 0; i < c; ++i) {
             if (i) figs += ',';
-            figs += gsp::format("\"/figure/{}\"", i + 1);
+            httpp::str_cat_to(figs, "\"/figure/", i + 1, "\"");
         }
         const std::string inst = _mgr->name().empty() ? "default" : _mgr->name();
-        reply(res, 200, gsp::format("{{\"ok\":true,\"instance\":\"{}\",\"count\":{},\"figures\":[{}]}}", inst, c, figs),
+        reply(res, 200, httpp::str_cat("{\"ok\":true,\"instance\":\"", inst, "\",\"count\":", c, ",\"figures\":[", figs, "]}"),
               "application/json");
     }
 
@@ -138,11 +138,11 @@ private:
             return;
         }
 
-        _logger->debug("GET Figure {}", idx1);
+        HTTPP_LOG(*_logger, debug) << "GET Figure " << idx1;
 
         std::lock_guard<std::mutex> g(_mtx);
         if (idx1 == 0 || idx1 > _mgr->count()) {
-            _logger->error("Figure not found, idx must be in [1, {}], got {}", _mgr->count(), idx1);
+            HTTPP_LOG(*_logger, error) << "Figure not found, idx must be in [1, " << _mgr->count() << "], got " << idx1;
             reply(res, 404, "Figure not found", "text/plain; charset=utf-8");
             return;
         }
@@ -214,9 +214,9 @@ const std::string& FigureManager::name() const {
 void FigureManager::serve(int port) {
     FigureManagerServer server(this, _mtx);
 
-    _logger->info("Starting server on http://127.0.0.1:{}/", port);
+    HTTPP_LOG(*_logger, info) << "Starting server on http://127.0.0.1:" << port << "/";
     _logger->info("routes: /, /figure/{id}, /status");
-    if (!server.listen("0.0.0.0", port)) _logger->error("Cannot listen on port {}", port);
+    if (!server.listen("0.0.0.0", port)) HTTPP_LOG(*_logger, error) << "Cannot listen on port " << port;
 }
 
 // ---------------- Static Export ----------------
@@ -225,7 +225,7 @@ void FigureManager::save(const std::string& path) {
     std::lock_guard<std::mutex> lock(_mtx);
     std::ofstream ofs(path, std::ios::binary);
     if (!ofs) {
-        _logger->error("Cannot open file: {}", path);
+        HTTPP_LOG(*_logger, error) << "Cannot open file: " << path;
         return;
     }
 
@@ -233,7 +233,7 @@ void FigureManager::save(const std::string& path) {
     ofs << html;
     ofs.close();
 
-    _logger->info("Static index page written to: {}", path);
+    HTTPP_LOG(*_logger, info) << "Static index page written to: " << path;
 }
 
 } // namespace gsp

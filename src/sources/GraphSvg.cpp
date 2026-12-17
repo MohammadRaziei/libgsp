@@ -9,7 +9,7 @@
 #include <sstream>
 
 #include <mustache.hpp>
-#include "libgsp/utils/Format.h"
+#include <httpp/str_cat.hpp>
 
 #include <pugixml.hpp>
 
@@ -58,9 +58,9 @@ struct GraphSvg::Impl {
         nodes = graph.nodes();
         edges = graph.edges();
 
-        // logger->trace("Creating GraphSvg with {} nodes and {} edges", nodes.size(), edges.size());
+        // HTTPP_LOG(*logger, trace) << "Creating GraphSvg with " << nodes.size() << " nodes and " << edges.size() << " edges";
         // if (signal_opt)
-        //     logger->trace("Signal provided with size {}", signal_opt->size());
+        //     HTTPP_LOG(*logger, trace) << "Signal provided with size " << signal_opt->size();
 
         // Initialize signal
         const auto n = nodes.size();
@@ -69,13 +69,13 @@ struct GraphSvg::Impl {
             if (signal_opt->size() == n) {
                 signal = signal_opt->vector();
             } else {
-                std::string msg = gsp::format("Signal size mismatch: got {}, expected {}", signal_opt->size(), n);
-                logger->error(msg);
+                std::string msg = httpp::str_cat("Signal size mismatch: got ", signal_opt->size(), ", expected ", n);
+                HTTPP_LOG(*logger, error) << msg;
                 throw std::invalid_argument(msg);
             }
         }
-        // logger->trace("Signal initialized with size {}", signal.size());
-        // if (signal_opt) logger->trace("Signal values: {}", signal_opt->str());
+        // HTTPP_LOG(*logger, trace) << "Signal initialized with size " << signal.size();
+        // if (signal_opt) HTTPP_LOG(*logger, trace) << "Signal values: " << signal_opt->str();
 
         // Build default XML config registry
         config = std::make_shared<pugi::xml_document>();
@@ -240,28 +240,13 @@ struct GraphSvg::Impl {
         (void)node_radius; // applied inline in body
 
         std::string css;
-        css += gsp::format(
-            "  svg{{ {1};{0} }}\n",
-            (*svg_bg ? gsp::format(" background:{};", svg_bg) : std::string{}),
-            svg_css);
-        css += gsp::format(
-            "  .node{{ fill:{}; stroke:{}; stroke-width:.7; opacity:{} }}\n",
-            node_fill, node_stroke, node_opacity);
-        css += gsp::format(
-            "  .node-label{{ fill:{}; font-size:{}; text-anchor:middle; dominant-baseline:middle }}\n",
-            label_fill, label_font);
-        css += gsp::format(
-            "  .edge{{ stroke:{}; stroke-width:{} }}\n",
-            edge_stroke, edge_width);
-        css += gsp::format(
-            "  .signal{{ stroke:{}; fill:{}; stroke-width:{} }}\n",
-            sig_color, sig_color, sig_width);
-        css += gsp::format(
-            "  circle.signal{{ r:{} }}\n",
-            sig_tip_r);
-        css += gsp::format(
-            "  .signal-text{{ fill:{} }}\n",
-            sig_lbl_fill);
+        httpp::str_cat_to(css, "  svg{ ", svg_css, ";", (*svg_bg ? httpp::str_cat(" background:", svg_bg, ";") : std::string{}), " }\n");
+        httpp::str_cat_to(css, "  .node{ fill:", node_fill, "; stroke:", node_stroke, "; stroke-width:.7; opacity:", node_opacity, " }\n");
+        httpp::str_cat_to(css, "  .node-label{ fill:", label_fill, "; font-size:", label_font, "; text-anchor:middle; dominant-baseline:middle }\n");
+        httpp::str_cat_to(css, "  .edge{ stroke:", edge_stroke, "; stroke-width:", edge_width, " }\n");
+        httpp::str_cat_to(css, "  .signal{ stroke:", sig_color, "; fill:", sig_color, "; stroke-width:", sig_width, " }\n");
+        httpp::str_cat_to(css, "  circle.signal{ r:", sig_tip_r, " }\n");
+        httpp::str_cat_to(css, "  .signal-text{ fill:", sig_lbl_fill, " }\n");
 
         return {css.data(), css.size()};
     }
@@ -283,9 +268,7 @@ struct GraphSvg::Impl {
             const double x2 = node_space_scale * t.x() - min_x;
             const double y2 = -node_space_scale * t.y() + max_y;
 
-            body += gsp::format(
-                R"(  <line class="edge" x1="{}" y1="{}" x2="{}" y2="{}" v1="{}" v2="{}" weight="{}"/>)"
-                "\n", x1, y1, x2, y2, e.source(), e.target(), e.weight());
+            httpp::str_cat_to(body, R"(  <line class="edge" x1=")", x1, R"(" y1=")", y1, R"(" x2=")", x2, R"(" y2=")", y2, R"(" v1=")", e.source(), R"(" v2=")", e.target(), R"(" weight=")", e.weight(), R"("/>)" "\n");
         }
 
         // Nodes + signals
@@ -295,34 +278,24 @@ struct GraphSvg::Impl {
             const double Y = -node_space_scale * node.coord.y() + max_y;
             const double Z = node.coord.z();
             const std::string name = node.name.empty()
-                                     ? gsp::format("v{}", node.id)
+                                     ? httpp::str_cat("v", node.id)
                                      : node.name;
 
-            body += gsp::format(
-                R"(  <circle class="node" cx="{}" cy="{}" r="{}" vx="{}" vy="{}" vz="{}" v="{}" name="{}"/>)"
-                "\n", X, Y, node_radius, node.coord.x(), node.coord.y(), Z, node.id, name);
+            httpp::str_cat_to(body, R"(  <circle class="node" cx=")", X, R"(" cy=")", Y, R"(" r=")", node_radius, R"(" vx=")", node.coord.x(), R"(" vy=")", node.coord.y(), R"(" vz=")", Z, R"(" v=")", node.id, R"(" name=")", name, R"("/>)" "\n");
 
-            body += gsp::format(
-                R"(  <text class="node-label" x="{}" y="{}">{}</text>)"
-                "\n", X, Y, name);
+            httpp::str_cat_to(body, R"(  <text class="node-label" x=")", X, R"(" y=")", Y, R"(">)", name, "</text>" "\n");
 
             if (signal[i].has_value()) {
                 const double s = *signal[i];
                 const double dy = -s * signal_scale; // SVG Y goes down
                 const double x2 = X, y2 = Y + dy;
 
-                body += gsp::format(
-                    R"(  <line class="signal" x1="{}" y1="{}" x2="{}" y2="{}"/>)"
-                    "\n", X, Y, x2, y2);
+                httpp::str_cat_to(body, R"(  <line class="signal" x1=")", X, R"(" y1=")", Y, R"(" x2=")", x2, R"(" y2=")", y2, R"("/>)" "\n");
 
-                body += gsp::format(
-                    R"(  <circle class="signal" cx="{}" cy="{}" r="1"/>)"
-                    "\n", x2, y2);
+                httpp::str_cat_to(body, R"(  <circle class="signal" cx=")", x2, R"(" cy=")", y2, R"(" r="1"/>)" "\n");
 
                 const double ty = y2 + ((dy < 0.0) ? -sig_lbl_font : sig_lbl_font);
-                body += gsp::format(
-                    R"(  <text class="signal-text" text-anchor="middle" dominant-baseline="middle" font-size="{}px" x="{}" y="{}">{}</text>)"
-                    "\n", sig_lbl_font, X, ty, s);
+                httpp::str_cat_to(body, R"(  <text class="signal-text" text-anchor="middle" dominant-baseline="middle" font-size=")", sig_lbl_font, R"(px" x=")", X, R"(" y=")", ty, R"(">)", s, "</text>" "\n");
             }
         }
 
@@ -334,10 +307,10 @@ struct GraphSvg::Impl {
                                      const std::string& metadata,
                                      const std::string& style,
                                      const std::string& body) const {
-        // logger->trace("rendering with config (xml)");
+        // HTTPP_LOG(*logger, trace) << "rendering with config (xml)";
         kainjow::mustache::data ctx;
-        ctx.set("width",  gsp::format("{}", width));
-        ctx.set("height", gsp::format("{}", height));
+        ctx.set("width",  httpp::str_cat(width));
+        ctx.set("height", httpp::str_cat(height));
         ctx.set("title",  title);
         ctx.set("metadata", metadata); // template must use {{{metadata}}}
         ctx.set("style",   style);     // {{{style}}}
@@ -347,8 +320,8 @@ struct GraphSvg::Impl {
 
         kainjow::mustache::mustache tpl(tpl_str);
         if (!tpl.is_valid()) {
-            logger->error("Mustache template error: {}", tpl.error_message());
-            return gsp::format("<!-- template error: {} -->", tpl.error_message());
+            HTTPP_LOG(*logger, error) << "Mustache template error: " << tpl.error_message();
+            return httpp::str_cat("<!-- template error: ", tpl.error_message(), " -->");
         }
         return tpl.render(ctx);
     }
@@ -370,12 +343,12 @@ GraphSvg& GraphSvg::loadConfig(const std::string& file_path) {
     pugi::xml_document incoming;
     auto res = incoming.load_file(file_path.c_str());
     if (!res) {
-        pimpl->logger->error("loadConfig: parse failed: {}", res.description());
+        HTTPP_LOG(*pimpl->logger, error) << "loadConfig: parse failed: " << res.description();
         throw std::runtime_error("XML parse failed");
     }
     auto src = incoming.child("config");
     if (!src) {
-        pimpl->logger->error("loadConfig: <config> root not found in '{}'", file_path);
+        HTTPP_LOG(*pimpl->logger, error) << "loadConfig: <config> root not found in '" << file_path << "'";
         throw std::runtime_error("XML root <config> not found");
     }
 
@@ -395,7 +368,7 @@ GraphSvg& GraphSvg::loadsConfig(const std::string& xml_text) {
     pugi::xml_document incoming;
     auto res = incoming.load_string(xml_text.c_str());
     if (!res) {
-        pimpl->logger->error("loadsConfig: parse failed: {}", res.description());
+        HTTPP_LOG(*pimpl->logger, error) << "loadsConfig: parse failed: " << res.description();
         throw std::runtime_error("XML parse failed");
     }
     auto src = incoming.child("config");
@@ -417,10 +390,10 @@ GraphSvg& GraphSvg::loadsConfig(const std::string& xml_text) {
 
 GraphSvg& GraphSvg::dumpConfig(const std::string& file_path) const {
     if (!pimpl->config->save_file(file_path.c_str(), PUGIXML_TEXT("  "))) {
-        pimpl->logger->error("dumpConfig: save failed '{}'", file_path);
+        HTTPP_LOG(*pimpl->logger, error) << "dumpConfig: save failed '" << file_path << "'";
         throw std::runtime_error("dumpConfig: save failed");
     }
-    pimpl->logger->info("Saved XML config to {}", file_path);
+    HTTPP_LOG(*pimpl->logger, info) << "Saved XML config to " << file_path;
     return const_cast<GraphSvg&>(*this);
 }
 
@@ -469,7 +442,7 @@ GraphSvg& GraphSvg::setStyleOverride(const std::string& css) {
 GraphSvg& GraphSvg::setSignal(const Eigen::VectorXd& s) {
     const auto n = pimpl->nodes.size();
     if (s.size() != static_cast<Eigen::Index>(n)) {
-        pimpl->logger->warn("setSignal size mismatch: got {}, expected {}", s.size(), n);
+        HTTPP_LOG(*pimpl->logger, warning) << "setSignal size mismatch: got " << s.size() << ", expected " << n;
         return *this;
     }
     for (size_t i = 0; i < n; ++i)
@@ -480,7 +453,7 @@ GraphSvg& GraphSvg::setSignal(const Eigen::VectorXd& s) {
 
 GraphSvg& GraphSvg::addSignal(uint32_t idx, double value) {
     if (idx >= pimpl->signal.size()) {
-        pimpl->logger->warn("addSignal: index {} out of range (n={})", idx, pimpl->signal.size());
+        HTTPP_LOG(*pimpl->logger, warning) << "addSignal: index " << idx << (" out of range (n=") << pimpl->signal.size() << ")";
         return *this;
     }
     pimpl->signal[idx] = value;
@@ -514,7 +487,7 @@ const std::string& GraphSvg::svg() const {
 void GraphSvg::save(const std::string& filepath) const {
     const auto svg_s = render();
     gsp::io::writeFile(filepath, svg_s);
-    pimpl->logger->info("Saved SVG to {}", filepath);
+    HTTPP_LOG(*pimpl->logger, info) << "Saved SVG to " << filepath;
 }
 
 // Convenience for quick theming edits
