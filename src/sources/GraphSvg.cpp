@@ -58,9 +58,9 @@ struct GraphSvg::Impl {
         nodes = graph.nodes();
         edges = graph.edges();
 
-        // HTTPP_LOG(*logger, trace) << "Creating GraphSvg with " << nodes.size() << " nodes and " << edges.size() << " edges";
+        // GSP_LOG(logger, trace) << "Creating GraphSvg with " << nodes.size() << " nodes and " << edges.size() << " edges";
         // if (signal_opt)
-        //     HTTPP_LOG(*logger, trace) << "Signal provided with size " << signal_opt->size();
+        //     GSP_LOG(logger, trace) << "Signal provided with size " << signal_opt->size();
 
         // Initialize signal
         const auto n = nodes.size();
@@ -70,12 +70,12 @@ struct GraphSvg::Impl {
                 signal = signal_opt->vector();
             } else {
                 std::string msg = httpp::str_cat("Signal size mismatch: got ", signal_opt->size(), ", expected ", n);
-                HTTPP_LOG(*logger, error) << msg;
+                GSP_LOG(logger, error) << msg;
                 throw std::invalid_argument(msg);
             }
         }
-        // HTTPP_LOG(*logger, trace) << "Signal initialized with size " << signal.size();
-        // if (signal_opt) HTTPP_LOG(*logger, trace) << "Signal values: " << signal_opt->str();
+        // GSP_LOG(logger, trace) << "Signal initialized with size " << signal.size();
+        // if (signal_opt) GSP_LOG(logger, trace) << "Signal values: " << signal_opt->str();
 
         // Build default XML config registry
         config = std::make_shared<pugi::xml_document>();
@@ -307,7 +307,7 @@ struct GraphSvg::Impl {
                                      const std::string& metadata,
                                      const std::string& style,
                                      const std::string& body) const {
-        // HTTPP_LOG(*logger, trace) << "rendering with config (xml)";
+        // GSP_LOG(logger, trace) << "rendering with config (xml)";
         kainjow::mustache::data ctx;
         ctx.set("width",  httpp::str_cat(width));
         ctx.set("height", httpp::str_cat(height));
@@ -320,7 +320,7 @@ struct GraphSvg::Impl {
 
         kainjow::mustache::mustache tpl(tpl_str);
         if (!tpl.is_valid()) {
-            HTTPP_LOG(*logger, error) << "Mustache template error: " << tpl.error_message();
+            GSP_LOG(logger, error) << "Mustache template error: " << tpl.error_message();
             return httpp::str_cat("<!-- template error: ", tpl.error_message(), " -->");
         }
         return tpl.render(ctx);
@@ -343,12 +343,12 @@ GraphSvg& GraphSvg::loadConfig(const std::string& file_path) {
     pugi::xml_document incoming;
     auto res = incoming.load_file(file_path.c_str());
     if (!res) {
-        HTTPP_LOG(*pimpl->logger, error) << "loadConfig: parse failed: " << res.description();
+        GSP_LOG(pimpl->logger, error) << "loadConfig: parse failed: " << res.description();
         throw std::runtime_error("XML parse failed");
     }
     auto src = incoming.child("config");
     if (!src) {
-        HTTPP_LOG(*pimpl->logger, error) << "loadConfig: <config> root not found in '" << file_path << "'";
+        GSP_LOG(pimpl->logger, error) << "loadConfig: <config> root not found in '" << file_path << "'";
         throw std::runtime_error("XML root <config> not found");
     }
 
@@ -368,12 +368,12 @@ GraphSvg& GraphSvg::loadsConfig(const std::string& xml_text) {
     pugi::xml_document incoming;
     auto res = incoming.load_string(xml_text.c_str());
     if (!res) {
-        HTTPP_LOG(*pimpl->logger, error) << "loadsConfig: parse failed: " << res.description();
+        GSP_LOG(pimpl->logger, error) << "loadsConfig: parse failed: " << res.description();
         throw std::runtime_error("XML parse failed");
     }
     auto src = incoming.child("config");
     if (!src) {
-        pimpl->logger->error("loadsConfig: <config> root not found in string");
+        pimpl->logger.error("loadsConfig: <config> root not found in string");
         throw std::runtime_error("XML root <config> not found");
     }
 
@@ -390,10 +390,10 @@ GraphSvg& GraphSvg::loadsConfig(const std::string& xml_text) {
 
 GraphSvg& GraphSvg::dumpConfig(const std::string& file_path) const {
     if (!pimpl->config->save_file(file_path.c_str(), PUGIXML_TEXT("  "))) {
-        HTTPP_LOG(*pimpl->logger, error) << "dumpConfig: save failed '" << file_path << "'";
+        GSP_LOG(pimpl->logger, error) << "dumpConfig: save failed '" << file_path << "'";
         throw std::runtime_error("dumpConfig: save failed");
     }
-    HTTPP_LOG(*pimpl->logger, info) << "Saved XML config to " << file_path;
+    GSP_LOG(pimpl->logger, info) << "Saved XML config to " << file_path;
     return const_cast<GraphSvg&>(*this);
 }
 
@@ -442,7 +442,7 @@ GraphSvg& GraphSvg::setStyleOverride(const std::string& css) {
 GraphSvg& GraphSvg::setSignal(const Eigen::VectorXd& s) {
     const auto n = pimpl->nodes.size();
     if (s.size() != static_cast<Eigen::Index>(n)) {
-        HTTPP_LOG(*pimpl->logger, warning) << "setSignal size mismatch: got " << s.size() << ", expected " << n;
+        GSP_LOG(pimpl->logger, warning) << "setSignal size mismatch: got " << s.size() << ", expected " << n;
         return *this;
     }
     for (size_t i = 0; i < n; ++i)
@@ -453,7 +453,7 @@ GraphSvg& GraphSvg::setSignal(const Eigen::VectorXd& s) {
 
 GraphSvg& GraphSvg::addSignal(uint32_t idx, double value) {
     if (idx >= pimpl->signal.size()) {
-        HTTPP_LOG(*pimpl->logger, warning) << "addSignal: index " << idx << (" out of range (n=") << pimpl->signal.size() << ")";
+        GSP_LOG(pimpl->logger, warning) << "addSignal: index " << idx << (" out of range (n=") << pimpl->signal.size() << ")";
         return *this;
     }
     pimpl->signal[idx] = value;
@@ -487,7 +487,7 @@ const std::string& GraphSvg::svg() const {
 void GraphSvg::save(const std::string& filepath) const {
     const auto svg_s = render();
     gsp::io::writeFile(filepath, svg_s);
-    HTTPP_LOG(*pimpl->logger, info) << "Saved SVG to " << filepath;
+    GSP_LOG(pimpl->logger, info) << "Saved SVG to " << filepath;
 }
 
 // Convenience for quick theming edits

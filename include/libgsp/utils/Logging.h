@@ -33,12 +33,16 @@ namespace gsp::logging {
 
 // Plain aliases of httpp::logging, no wrapper. Every libgsp logger lives under the tree "gsp" (gsp.Figure, gsp.simd, ...), so one
 // switch sets them all: basicConfig() here, or `httpp.bridge_logger("gsp")` from Python (done by `import libgsp`).
-//     logger->info("n=%zu name=%s", n, name.c_str());                       // printf style, checked by the compiler
-//     HTTPP_LOG(*logger, debug) << "x=" << x;                               // or the stream form: any type with operator<<
-//     HTTPP_LOGF(*logger, trace, "x=%d", x);                                // trace has no method
-// A logger lives as long as the process, so a pointer is all a class has to keep. `warn` of the old code is `warning`.
+//     GSP_LOG(logger, debug) << "x=" << x;                        // stream form: any type with operator<< (strings, Eigen, ...)
+//     GSP_LOGF(logger, info, "n=%zu name=%s", n, name.c_str());   // printf form, checked by the compiler; `trace` works too
+//     logger.info("text");                                        // plain text
+// Levels are bare names: trace debug info warning error critical. Both macros skip their arguments when the level is off.
+// A logger lives as long as the process, and (like in httpp) a class keeps a reference to it.
+#define GSP_LOG HTTPP_LOG
+#define GSP_LOGF HTTPP_LOGF
+
 using level = httpp::logging::level;
-using Logger = httpp::logging::logger*;
+using Logger = httpp::logging::logger&;
 
 // Console (stderr) + file handler on the "gsp" logger; pass an empty `logfile` for console only.
 // `pattern` is httpp's: "%(asctime)s [%(levelname)s] %(name)s: %(message)s".

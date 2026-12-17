@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
 //         num_edges++;
 //     }
 //     toc;
-//     HTTPP_LOG(*logger, info) << ("num edges = ") << num_edges;
+//     GSP_LOG(logger, info) << ("num edges = ") << num_edges;
 //
 // //
 // //    tic;
@@ -71,13 +71,13 @@ int main(int argc, char** argv) {
 //         printf("from %d to %d with weight %.2f\n", edge->source, edge->target, edge->weight);
 //         num_edges++;
 //     }
-//     HTTPP_LOG(*logger, info) << ("num edges = ") << num_edges;
+//     GSP_LOG(logger, info) << ("num edges = ") << num_edges;
 //
-//     HTTPP_LOG(*logger, info) << "coords:\n" << (graph.coords());
+//     GSP_LOG(logger, info) << "coords:\n" << (graph.coords());
 //
 //     // Shorthands
 //     const Eigen::MatrixXd& W = graph.weights();      // adjacency (NxN)
-//     HTTPP_LOG(*logger, info) << "Weights matrix W:\n" << (W);
+//     GSP_LOG(logger, info) << "Weights matrix W:\n" << (W);
 //
 //
 //     // degree = sum of rows
@@ -88,8 +88,8 @@ int main(int argc, char** argv) {
 //
 //
 //     // Log/print
-//     HTTPP_LOG(*logger, info) << "Degree vector:\n" << (degree.transpose());
-//     HTTPP_LOG(*logger, info) << "Laplacian matrix L:\n" << (L);
+//     GSP_LOG(logger, info) << "Degree vector:\n" << (degree.transpose());
+//     GSP_LOG(logger, info) << "Laplacian matrix L:\n" << (L);
 //
 //     // Signal (view over std::vector without copy)
 //     gsp::GraphSignal graph_signal(graph, signal);
@@ -105,9 +105,9 @@ int main(int argc, char** argv) {
 //
 //     // std::string svg = render_svg(edges, coords_vec, signal_vec, options);
 // //    writeFile("graph.svg", svg);
-//     logger->info("SVG file written to graph.svg");
+//     logger.info("SVG file written to graph.svg");
 //
-//     logger->info("\ngood bye :)\n");
+//     logger.info("\ngood bye :)\n");
 //
 // //    return svg2png(svg);
 }

@@ -413,7 +413,7 @@ namespace gsp {
         stats_.pos_violation.clear();
 
         if (verbosity_ > 1) {
-            HTTPP_LOG(*logger_, info) << "Starting optimization... Nodes: " << n;
+            GSP_LOG(logger_, info) << "Starting optimization... Nodes: " << n;
         }
 
         MatrixType grad_h;
@@ -551,13 +551,13 @@ namespace gsp {
 
             // Logging
             if (verbosity_ > 1) {
-                HTTPP_LOG(*logger_, info) << "Iter " << iter << ": Primal " << httpp::logging::sformat("%.6e", rel_norm_primal) << ", Dual " << httpp::logging::sformat("%.6e", rel_norm_dual);
+                GSP_LOG(logger_, info) << "Iter " << iter << ": Primal " << httpp::logging::sformat("%.6e", rel_norm_primal) << ", Dual " << httpp::logging::sformat("%.6e", rel_norm_dual);
             }
 
             // Check convergence
             if (rel_norm_primal < tol_ && rel_norm_dual < tol_) {
                 if (verbosity_ > 0) {
-                    HTTPP_LOG(*logger_, info) << "Converged at iteration " << iter;
+                    GSP_LOG(logger_, info) << "Converged at iteration " << iter;
                 }
                 stats_.iterations = iter + 1;
                 break;
@@ -569,7 +569,7 @@ namespace gsp {
         stats_.time = std::chrono::duration<double>(end_time - start_time).count();
 
         if (verbosity_ > 0) {
-            HTTPP_LOG(*logger_, info) << "Finished. Time: " << httpp::logging::sformat("%.3f", stats_.time) << "s";
+            GSP_LOG(logger_, info) << "Finished. Time: " << httpp::logging::sformat("%.3f", stats_.time) << "s";
         }
 
         return W;

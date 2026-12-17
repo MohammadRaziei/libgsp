@@ -72,7 +72,7 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr) {
     mustache::mustache tmpl(templates::index_mustache_html);
     if (!tmpl.is_valid()) { 
         const std::string msg = httpp::str_cat("Template error: ", tmpl.error_message());
-        HTTPP_LOG(*_logger, error) << msg;
+        GSP_LOG(_logger, error) << msg;
         return msg;
     }
     return tmpl.render(ctx);
@@ -108,13 +108,13 @@ private:
 
     void getIndexRoute(httpp::response& res) const {
         std::lock_guard<std::mutex> g(_mtx);
-        _logger->debug("GET Index");
+        _logger.debug("GET Index");
         reply(res, 200, createHtmlIndex(*_mgr), "text/html; charset=utf-8");
     }
 
     void getStatusRoute(httpp::response& res) const {
         std::lock_guard<std::mutex> g(_mtx);
-        _logger->debug("GET Status");
+        _logger.debug("GET Status");
 
         const auto c = _mgr->count();
         std::string figs;
@@ -133,16 +133,16 @@ private:
         try {
             idx1 = req.path_param<size_t>("id");  // "/figure/abc" or "/figure/-1" throws
         } catch (...) {
-            _logger->error("Invalid figure index");
+            _logger.error("Invalid figure index");
             reply(res, 400, "Invalid figure index", "text/plain; charset=utf-8");
             return;
         }
 
-        HTTPP_LOG(*_logger, debug) << "GET Figure " << idx1;
+        GSP_LOG(_logger, debug) << "GET Figure " << idx1;
 
         std::lock_guard<std::mutex> g(_mtx);
         if (idx1 == 0 || idx1 > _mgr->count()) {
-            HTTPP_LOG(*_logger, error) << "Figure not found, idx must be in [1, " << _mgr->count() << "], got " << idx1;
+            GSP_LOG(_logger, error) << "Figure not found, idx must be in [1, " << _mgr->count() << "], got " << idx1;
             reply(res, 404, "Figure not found", "text/plain; charset=utf-8");
             return;
         }
@@ -214,9 +214,9 @@ const std::string& FigureManager::name() const {
 void FigureManager::serve(int port) {
     FigureManagerServer server(this, _mtx);
 
-    HTTPP_LOG(*_logger, info) << "Starting server on http://127.0.0.1:" << port << "/";
-    _logger->info("routes: /, /figure/{id}, /status");
-    if (!server.listen("0.0.0.0", port)) HTTPP_LOG(*_logger, error) << "Cannot listen on port " << port;
+    GSP_LOG(_logger, info) << "Starting server on http://127.0.0.1:" << port << "/";
+    _logger.info("routes: /, /figure/{id}, /status");
+    if (!server.listen("0.0.0.0", port)) GSP_LOG(_logger, error) << "Cannot listen on port " << port;
 }
 
 // ---------------- Static Export ----------------
@@ -225,7 +225,7 @@ void FigureManager::save(const std::string& path) {
     std::lock_guard<std::mutex> lock(_mtx);
     std::ofstream ofs(path, std::ios::binary);
     if (!ofs) {
-        HTTPP_LOG(*_logger, error) << "Cannot open file: " << path;
+        GSP_LOG(_logger, error) << "Cannot open file: " << path;
         return;
     }
 
@@ -233,7 +233,7 @@ void FigureManager::save(const std::string& path) {
     ofs << html;
     ofs.close();
 
-    HTTPP_LOG(*_logger, info) << "Static index page written to: " << path;
+    GSP_LOG(_logger, info) << "Static index page written to: " << path;
 }
 
 } // namespace gsp

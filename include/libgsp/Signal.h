@@ -98,7 +98,7 @@ public:
 private:
     uint32_t size_{0};
     SparseComplementMask sparse_complement_;
-    gsp::logging::Logger logger_;
+    inline static gsp::logging::Logger logger_ = gsp::logging::getLogger("SignalMask");   // one for all objects: they stay assignable
 };
 
 
@@ -110,45 +110,39 @@ public:
 
     // --- Constructors ---
     explicit Signal(int size = 0)
-        : logger_(gsp::logging::getLogger("Signal")),
-          signal_(size), mask_(size) {
+        : signal_(size), mask_(size) {
         signal_.setZero();
     }
 
     Signal(const VectorT& vec)
-        : logger_(gsp::logging::getLogger("Signal")),
-          signal_(vec), mask_(vec.size()) {}
+        : signal_(vec), mask_(vec.size()) {}
 
     Signal(const VectorT& vec, const SignalMask& mask)
-        : logger_(gsp::logging::getLogger("Signal")),
-          signal_(vec), mask_(mask) {
+        : signal_(vec), mask_(mask) {
             if (mask.size() != vec.size()) {
                 const std::string msg = httpp::str_cat("Signal size mismatch: ", vec.size(), " != ", mask.size());
-                HTTPP_LOG(*logger_, error) << msg;
+                GSP_LOG(logger_, error) << msg;
                 throw std::invalid_argument(msg);
             }
             applyMask();
         }
 
     Signal(const std::initializer_list<T>& vec)
-        : logger_(gsp::logging::getLogger("Signal")),
-          signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
+        : signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
           mask_(vec.size()) {}
 
     Signal(const std::initializer_list<T>& vec, const std::initializer_list<std::pair<uint32_t, bool>>& mask)
-       : logger_(gsp::logging::getLogger("Signal")),
-         signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
+       : signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
          mask_(static_cast<uint32_t>(vec.size()), mask) {
         applyMask();
     }
 
     Signal(const std::initializer_list<T>& vec, const std::initializer_list<uint8_t>& mask)
-        : logger_(gsp::logging::getLogger("Signal")),
-          signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
+        : signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
           mask_(mask) {
         if (mask.size() != mask_.size()) {
             const std::string msg = httpp::str_cat("Signal size mismatch: ", vec.size(), " != ", mask.size());
-            HTTPP_LOG(*logger_, error) << msg;
+            GSP_LOG(logger_, error) << msg;
             throw std::invalid_argument(msg);
         }
         applyMask();
@@ -183,7 +177,7 @@ public:
     void setMask(SignalMask m) {
         if (m.size() != size()) {
             const std::string msg = httpp::str_cat("setMask: size mismatch ", size(), " != ", m.size());
-            HTTPP_LOG(*logger_, error) << msg;
+            GSP_LOG(logger_, error) << msg;
             throw std::invalid_argument(msg);
         }
         mask_ = std::move(m);
@@ -395,7 +389,7 @@ public:
 private:
     VectorT signal_;
     SignalMask mask_;
-    gsp::logging::Logger logger_;
+    inline static gsp::logging::Logger logger_ = gsp::logging::getLogger("Signal");
 };
 
 template <typename T, typename Func>

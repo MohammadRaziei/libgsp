@@ -18,7 +18,7 @@ gsp::VertexGraph::VertexGraph(uint32_t num_nodes) : num_nodes_(num_nodes), type_
 gsp::VertexGraph::VertexGraph(const gsp::VertexGraph *other) noexcept : num_nodes_(other->num_nodes_), type_(other->type_),
                                                                         coords_(other->coords_), names_(other->names_),
                                                                         id_(num_graphs_++) {
-//    HTTPP_LOG(*logger, trace) << "Copy constructor of VertexGraph is called!!";
+//    GSP_LOG(logger, trace) << "Copy constructor of VertexGraph is called!!";
 }
 
 gsp::VertexGraph::VertexGraph(gsp::VertexGraph &&other) noexcept : num_nodes_(other.num_nodes_), type_(other.type_),
@@ -255,8 +255,8 @@ gsp::Coord::Coord(const gsp::Coord& other) : x_(other.x_), y_(other.y_), z_(othe
 gsp::VertexGraph& gsp::VertexGraph::iadd(const gsp::VertexGraph& other) {
     if (numNodes() != other.numNodes()) {
         std::string msg = httpp::str_cat("Number of nodes has mismatched! (", numNodes(), " != ", other.numNodes(), ")");
-        auto logger = gsp::logging::getLogger("VertexGraph");
-        HTTPP_LOG(*logger, error) << msg;
+        auto& logger = gsp::logging::getLogger("VertexGraph");
+        GSP_LOG(logger, error) << msg;
         throw std::invalid_argument(msg);
     }
     if (names_.empty()) {

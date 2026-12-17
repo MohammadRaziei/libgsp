@@ -84,16 +84,16 @@ void GspInfo::parsePyproject() {
                 if (auto v = (*urls)["Document"].value<std::string>()) {
                     _site_url = *v;
                 } else {
-                    _logger->error("Missing 'Document' in [project.urls].");
+                    _logger.error("Missing 'Document' in [project.urls].");
                 }
             } else {
-                _logger->error("Missing [project.urls] table in pyproject.toml.");
+                _logger.error("Missing [project.urls] table in pyproject.toml.");
             }
         } else {
-            _logger->error("Missing [project] table in pyproject.toml.");
+            _logger.error("Missing [project] table in pyproject.toml.");
         }
     } catch (const toml::parse_error& e) {
-        HTTPP_LOG(*_logger, error) << "Failed to parse pyproject.toml: " << e.description();
+        GSP_LOG(_logger, error) << "Failed to parse pyproject.toml: " << e.description();
         // keep defaults
     }
 }
@@ -137,7 +137,7 @@ void GspInfo::parseGitmodules() {
             }
         }
     } catch (const toml::parse_error& e) {
-        HTTPP_LOG(*_logger, error) << "Failed to parse rewritten .gitmodules as TOML: " << e.description();
+        GSP_LOG(_logger, error) << "Failed to parse rewritten .gitmodules as TOML: " << e.description();
     }
 }
 

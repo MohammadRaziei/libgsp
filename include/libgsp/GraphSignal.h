@@ -27,7 +27,7 @@ class GraphSignal {
         : graph_(&graph), signal_(signal), logger_(gsp::logging::getLogger("GraphSignal")) {
         if (graph_->numNodes() != signal_.size()) {
             const std::string msg = httpp::str_cat("Signal size ", signal_.size(), " does not match graph size ", graph_->numNodes());
-            HTTPP_LOG(*logger_, error) << msg;
+            GSP_LOG(logger_, error) << msg;
             throw std::length_error(msg);
         }
     }

@@ -143,7 +143,6 @@ public:
 
 protected:
     std::string type_;
-    gsp::logging::Logger logger;
 
 private:
     static uint32_t num_graphs_;

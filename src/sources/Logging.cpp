@@ -80,7 +80,7 @@ Logger getLogger(const std::string& name) {
     if (name.rfind("libgsp.", 0) == 0) full += name.substr(6);           // old "libgsp.simd" -> "gsp.simd"
     else if (name == kRoot || name.rfind("gsp.", 0) == 0) full = name;
     else if (!name.empty() && name != "root") full += "." + name;
-    return &httpp::logging::get_logger(full);
+    return httpp::logging::get_logger(full);
 }
 
 Logger getLoggerByPath(const std::string& path) {

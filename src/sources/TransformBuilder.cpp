@@ -193,7 +193,7 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
             << tinyCount << " vertices) solved exactly, engine on " << inf.engineSize << " of " << n << " vertices";
     inf.reason = why.str();
     try {
-        HTTPP_LOG(*gsp::logging::getLogger("SparseGraphFourier"), debug) << inf.reason;
+        GSP_LOG(gsp::logging::getLogger("SparseGraphFourier"), debug) << inf.reason;
     } catch (...) {
     }
 

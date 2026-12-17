@@ -121,9 +121,9 @@ Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> generate_grid_data(int n_s
 int main(int argc, char** argv) {
     // Configure logging
     gsp::logging::basicConfig(argc, argv, gsp::logging::level::trace);
-    auto logger = gsp::logging::getLogger();
+    auto& logger = gsp::logging::getLogger();
 
-    logger->info("Sample 08 - Large Scale Graph Learning");
+    logger.info("Sample 08 - Large Scale Graph Learning");
 
     // Define dataset size
     int n_samples = 10'000'000;
@@ -134,16 +134,16 @@ int main(int argc, char** argv) {
     using Scalar = float;
 
     // Generate synthetic data
-    HTTPP_LOG(*logger, info) << "Generating synthetic data: " << n_samples << " samples, " << n_features << " features";
+    GSP_LOG(logger, info) << "Generating synthetic data: " << n_samples << " samples, " << n_features << " features";
     tic;
 //    Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> X(n_samples, n_features); X.setRandom();
     auto X = generate_grid_data<Scalar>(n_samples, n_features, snr);
     toc;
-    HTTPP_LOG(*logger, info) << "Generating synthetic data: \n" << (X);
+    GSP_LOG(logger, info) << "Generating synthetic data: \n" << (X);
 
 
     // Compute pairwise distances using ANN
-    logger->info("Computing sparse distance matrix using ANN (k=10)...");
+    logger.info("Computing sparse distance matrix using ANN (k=10)...");
     tic;
     gsp::NanoflannAnnDistance<Scalar> ann;
 
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
     toc;
 
     // Prepare input for learning (Squared distances)
-    logger->info("Preparing squared distance matrix Z...");
+    logger.info("Preparing squared distance matrix Z...");
     tic;
     gsp::sparsematrix_t<Scalar> Z = sparse_distance.cwisePow(2);
     toc;
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
 
     // Run optimization
     auto max_iter = 30;
-    HTTPP_LOG(*logger, info) << "Starting graph learning optimization (Max Iter: " << max_iter << ")...";
+    GSP_LOG(logger, info) << "Starting graph learning optimization (Max Iter: " << max_iter << ")...";
     tic;
     auto W = learner.setMaxIterations(max_iter)
             .setVerbosity(2)
@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
 //    toc;
 
     // Final log
-    HTTPP_LOG(*logger, info) << "Optimization finished. Result W shape: " << W.rows() << "x" << W.cols();
+    GSP_LOG(logger, info) << "Optimization finished. Result W shape: " << W.rows() << "x" << W.cols();
 
 
 
@@ -231,9 +231,9 @@ int main(int argc, char** argv) {
         matlabFile << "G = gsp_graph(W, coords);\n";
         matlabFile << "gsp_plot_graph(G);\n";
         matlabFile.close();
-        logger->info("MATLAB script saved to plot_graph.m");
+        logger.info("MATLAB script saved to plot_graph.m");
     } else {
-        logger->error("Failed to open file for writing MATLAB script.");
+        logger.error("Failed to open file for writing MATLAB script.");
     }
     return 0;
 }

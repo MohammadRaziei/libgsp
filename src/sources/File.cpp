@@ -17,7 +17,7 @@ std::string gsp::io::readFile(const std::string& filename) {
     std::ifstream file(filename, std::ios::binary);
 
     if (!file) {
-        HTTPP_LOG(*_logger, error) << "Unable to open file: " << filename;
+        GSP_LOG(_logger, error) << "Unable to open file: " << filename;
         return "";
     }
 
@@ -41,7 +41,7 @@ void gsp::io::writeFile(const std::string& filename, const std::string& data) {
     std::ofstream file(filename, std::ios::binary);
 
     if (!file) {
-        HTTPP_LOG(*_logger, error) << "Unable to open file for writing: " << filename;
+        GSP_LOG(_logger, error) << "Unable to open file for writing: " << filename;
         return;
     }
 

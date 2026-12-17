@@ -8,22 +8,20 @@
 using namespace gsp;
 
 
-SignalMask::SignalMask(uint32_t size) : logger_(gsp::logging::getLogger("SignalMask")) {
+SignalMask::SignalMask(uint32_t size) {
     resize(size);
 }
 
-SignalMask::SignalMask(const std::initializer_list<uint8_t>& vec)
-    : logger_(gsp::logging::getLogger("SignalMask")) {
+SignalMask::SignalMask(const std::initializer_list<uint8_t>& vec) {
     setMask(Eigen::Map<const DenseMask>(vec.begin(), static_cast<uint32_t>(vec.size())));
 }
 
-SignalMask::SignalMask(uint32_t size, const std::initializer_list<std::pair<uint32_t, bool>>& mask)
-    : logger_(gsp::logging::getLogger("SignalMask")){
+SignalMask::SignalMask(uint32_t size, const std::initializer_list<std::pair<uint32_t, bool>>& mask) {
     resize(size);
     for (const auto& [idx, value] : mask) {
         if (idx >= size) {
             std::string msg = httpp::str_cat("Invalid index ", idx, " in initializer list");
-            HTTPP_LOG(*logger_, error) << msg;
+            GSP_LOG(logger_, error) << msg;
             throw std::out_of_range(msg);
         }
         if (!value) sparse_complement_.coeffRef(idx) = static_cast<uint8_t>(1);
@@ -41,7 +39,7 @@ void SignalMask::resize(uint32_t size) {
 void SignalMask::set(uint32_t idx, bool value) {
     if (idx >= size_) {
         std::string msg = httpp::str_cat("Invalid index ", idx);
-        HTTPP_LOG(*logger_, error) << msg;
+        GSP_LOG(logger_, error) << msg;
         throw std::out_of_range(msg);
     }
 
@@ -59,7 +57,7 @@ void SignalMask::set(uint32_t idx, bool value) {
 bool SignalMask::at(uint32_t idx) const {
     if (idx >= size_) {
         std::string msg = httpp::str_cat("Invalid index ", idx);
-        HTTPP_LOG(*logger_, error) << msg;
+        GSP_LOG(logger_, error) << msg;
         throw std::out_of_range(msg);
     }
     // true iff not present (or zero) in complement
@@ -101,7 +99,7 @@ SignalMask SignalMask::operator+(const SignalMask& other) const {
 SignalMask& SignalMask::operator+=(const SignalMask& other) {
     if (other.size() != size()) {
         const std::string msg = httpp::str_cat("size mismatched");
-        HTTPP_LOG(*logger_, error) << msg;
+        GSP_LOG(logger_, error) << msg;
         throw std::invalid_argument(msg);
     }
 

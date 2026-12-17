@@ -87,7 +87,7 @@ public:
     gsp::Graph<Target> to(double thresh = 0.0) const {
         if constexpr (std::is_same_v<Matrix, Target>) {
             if (thresh == 0.0) {
-                HTTPP_LOG(*logger_, warning) << "Warning: Graph is already " << type_ << "!";
+                GSP_LOG(logger_, warning) << "Warning: Graph is already " << type_ << "!";
                 return clone();
             }
         }
@@ -618,7 +618,7 @@ template <class Matrix>
 gsp::Graph<Matrix>& gsp::Graph<Matrix>::iadd(const gsp::Graph<Matrix>& other) {
     if (numNodes() != other.numNodes()) {
         std::string msg = httpp::str_cat("Number of nodes has mismatched! (", numNodes(), " != ", other.numNodes(), ")");
-        HTTPP_LOG(*logger_, error) << msg;
+        GSP_LOG(logger_, error) << msg;
         throw std::invalid_argument(msg);
     }
     gsp::VertexGraph::iadd(dynamic_cast<const gsp::VertexGraph&>(other));

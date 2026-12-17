@@ -93,7 +93,7 @@ public:
             error = (y-x).norm();
             x = y;
         }
-        HTTPP_LOG(*this->logger_, debug) << "stop after " << iter_count << " iteration with error: " << error;
+        GSP_LOG(this->logger_, debug) << "stop after " << iter_count << " iteration with error: " << error;
 
         return x;
     }

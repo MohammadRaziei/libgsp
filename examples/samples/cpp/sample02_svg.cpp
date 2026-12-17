@@ -16,9 +16,9 @@ namespace fs = std::filesystem;
 int main() {
 
     gsp::logging::basicConfig(gsp::logging::level::debug);
-    auto logger = gsp::logging::getLogger();
+    auto& logger = gsp::logging::getLogger();
 
-    logger->info("Sample 02: Graph SVG");
+    logger.info("Sample 02: Graph SVG");
 
     std::vector<gsp::Edge>  edges      = {{0, 0},{0,1, 3},{0,2},{1,2},{2,3}};
     std::vector<gsp::Coord> coords_vec = {{0,0}, {2,0}, {1,-1}, {3,-1}};

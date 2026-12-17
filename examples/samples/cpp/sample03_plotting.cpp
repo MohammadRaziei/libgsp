@@ -15,9 +15,9 @@ namespace fs = std::filesystem;
 int main() {
 
     gsp::logging::basicConfig(gsp::logging::level::trace);
-    auto logger = gsp::logging::getLogger();
+    auto& logger = gsp::logging::getLogger();
 
-    logger->info("Sample 03 - Plotting graph with signals");
+    logger.info("Sample 03 - Plotting graph with signals");
 
 
     gsp::Figure fig1, fig2("test");

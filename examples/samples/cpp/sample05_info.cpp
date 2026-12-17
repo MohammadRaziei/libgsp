@@ -8,16 +8,16 @@
 
 int main() {
     gsp::logging::basicConfig(gsp::logging::level::trace);
-    auto logger = gsp::logging::getLogger();
+    auto& logger = gsp::logging::getLogger();
 
     auto& info = gsp::info::GspInfo::instance();
 
-    HTTPP_LOG(*logger, info) << "version  : " << info.version();
-    HTTPP_LOG(*logger, info) << "language : " << info.language();
-    HTTPP_LOG(*logger, info) << "os       : " << info.os();
-    HTTPP_LOG(*logger, info) << "author   : " << info.authorName();
-    HTTPP_LOG(*logger, info) << "email    : " << info.authorEmail();
-    HTTPP_LOG(*logger, info) << "site     : " << info.siteUrl();
+    GSP_LOG(logger, info) << "version  : " << info.version();
+    GSP_LOG(logger, info) << "language : " << info.language();
+    GSP_LOG(logger, info) << "os       : " << info.os();
+    GSP_LOG(logger, info) << "author   : " << info.authorName();
+    GSP_LOG(logger, info) << "email    : " << info.authorEmail();
+    GSP_LOG(logger, info) << "site     : " << info.siteUrl();
 
     // ---- list dependencies (git submodules) ----
     const auto& deps = info.dependencies();
@@ -30,20 +30,20 @@ int main() {
     };
 
     if (deps.empty()) {
-        logger->warning("dependencies: none found");
+        logger.warning("dependencies: none found");
     } else {
-        HTTPP_LOG(*logger, info) << "dependencies (" << deps.size() << "):";
+        GSP_LOG(logger, info) << "dependencies (" << deps.size() << "):";
         for (const auto& [key, sm] : deps) {
             // key is usually the last component of path; sm.name duplicates that
-            logger->info("  %-16s type=%-7s path=%s url=%s",
+            logger.info("  %-16s type=%-7s path=%s url=%s",
                          sm.name.c_str(), typeToStr(sm.type), sm.path.c_str(), sm.url.c_str());
         }
     }
 
-    logger->info("summary (verbose is `false` by default):");
+    logger.info("summary (verbose is `false` by default):");
     gsp::info::GspInfo::summary();
 
-    logger->info("summary (verbose is `true`):");
+    logger.info("summary (verbose is `true`):");
     gsp::info::GspInfo::summary(true);
     return 0;
 }
