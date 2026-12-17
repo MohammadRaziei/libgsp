@@ -10,6 +10,7 @@
 #include <vector>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <type_traits>
 #include <optional>
 #include <stdexcept>
@@ -67,14 +68,18 @@ public:
     virtual void validateWeights(const Matrix&);
 
     const Matrix& weights() const;
-    const Matrix& laplacian();
+
+    // Derived matrices are computed on first use and cached (the cache is mutable, so a const graph can be asked): the
+    // reference stays valid until the graph changes (setEdges, setWeights, iadd, move). Asking from several threads is
+    // safe (the cache is guarded); changing the graph while another thread reads it is not.
+    const Matrix& laplacian() const;
 
     // ONLY these are float_of-based (matrix_float_t)
-    const normalized_matrix& normalizedLaplacian();
-    const normalized_matrix& normalizedWeight();
-    const normalized_matrix& asymmetricNormalizedWeight();
+    const normalized_matrix& normalizedLaplacian() const;
+    const normalized_matrix& normalizedWeight() const;
+    const normalized_matrix& asymmetricNormalizedWeight() const;
 
-    const densevector& degrees();
+    const densevector& degrees() const;
 
     // Edge iteration
     gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
@@ -117,10 +122,11 @@ protected:
     gsp::logging::Logger logger_;
 
 private:
-    gsp::detail::CacheBox<Matrix>* cache();
+    gsp::detail::CacheBox<Matrix>* cache() const;
     std::string detType() const;
 
-    std::unique_ptr<gsp::detail::CacheBox<Matrix>> cache_;
+    mutable std::unique_ptr<gsp::detail::CacheBox<Matrix>> cache_;
+    mutable std::mutex cache_mutex_;
 };
 
 
@@ -197,7 +203,7 @@ private:
 template <class Matrix>
 class CacheBox {
 public:
-    explicit CacheBox(gsp::Graph<Matrix>* graph);
+    explicit CacheBox(const gsp::Graph<Matrix>* graph);
 
     gsp::detail::MatrixBox<Matrix> matrix_;
 };
@@ -226,8 +232,10 @@ template <class Matrix>
 gsp::Graph<Matrix>::Graph(gsp::Graph<Matrix>&& other) noexcept
     : BaseGraph(std::move(other)),
       weights_(std::move(other.weights_)),
-      logger_(gsp::logging::getLogger(detType())),
-      cache_(std::move(other.cache_)) {
+      logger_(gsp::logging::getLogger(detType())) {
+    // The cache is not moved: it points to the weights of the graph it was made for (this move empties them), so each
+    // graph builds its own when it is asked.
+    other.cache_.reset();
     type_ = detType();
 }
 
@@ -262,7 +270,9 @@ gsp::Graph<Matrix>& gsp::Graph<Matrix>::operator=(gsp::Graph<Matrix>&& other) no
     BaseGraph::operator=(std::move(other));
     weights_ = std::move(other.weights_);
     is_directed_ = other.is_directed_;
-    cache_ = std::move(other.cache_);
+    // not moved, see the move constructor: both caches point to weights that just changed hands
+    cache_.reset();
+    other.cache_.reset();
 
     return *this;
 }
@@ -351,7 +361,7 @@ const Matrix& gsp::Graph<Matrix>::weights() const {
 }
 
 template <class Matrix>
-gsp::detail::CacheBox<Matrix>* gsp::Graph<Matrix>::cache() {
+gsp::detail::CacheBox<Matrix>* gsp::Graph<Matrix>::cache() const {
     if (!cache_) {
         cache_ = std::make_unique<gsp::detail::CacheBox<Matrix>>(this);
     }
@@ -389,27 +399,32 @@ gsp::Graph<gsp::densematrix_t<gsp::types::elem_t<Matrix>>> gsp::Graph<Matrix>::t
 // ---- cache-backed getters ----
 
 template <class Matrix>
-const typename gsp::Graph<Matrix>::densevector& gsp::Graph<Matrix>::degrees() {
+const typename gsp::Graph<Matrix>::densevector& gsp::Graph<Matrix>::degrees() const {
+    std::lock_guard<std::mutex> lock(cache_mutex_);
     return cache()->matrix_.degrees();
 }
 
 template <class Matrix>
-const Matrix& gsp::Graph<Matrix>::laplacian() {
+const Matrix& gsp::Graph<Matrix>::laplacian() const {
+    std::lock_guard<std::mutex> lock(cache_mutex_);
     return cache()->matrix_.laplacian();
 }
 
 template <class Matrix>
-const typename gsp::Graph<Matrix>::normalized_matrix& gsp::Graph<Matrix>::normalizedWeight() {
+const typename gsp::Graph<Matrix>::normalized_matrix& gsp::Graph<Matrix>::normalizedWeight() const {
+    std::lock_guard<std::mutex> lock(cache_mutex_);
     return cache()->matrix_.normalizedWeight();
 }
 
 template <class Matrix>
-const typename gsp::Graph<Matrix>::normalized_matrix& gsp::Graph<Matrix>::normalizedLaplacian() {
+const typename gsp::Graph<Matrix>::normalized_matrix& gsp::Graph<Matrix>::normalizedLaplacian() const {
+    std::lock_guard<std::mutex> lock(cache_mutex_);
     return cache()->matrix_.normalizedLaplacian();
 }
 
 template <class Matrix>
-const typename gsp::Graph<Matrix>::normalized_matrix& gsp::Graph<Matrix>::asymmetricNormalizedWeight() {
+const typename gsp::Graph<Matrix>::normalized_matrix& gsp::Graph<Matrix>::asymmetricNormalizedWeight() const {
+    std::lock_guard<std::mutex> lock(cache_mutex_);
     return cache()->matrix_.asymmetricNormalizedWeight();
 }
 
@@ -448,7 +463,7 @@ const Matrix& gsp::detail::MatrixBox<Matrix>::weights() const {
 }
 
 template <class Matrix>
-gsp::detail::CacheBox<Matrix>::CacheBox(gsp::Graph<Matrix>* graph)
+gsp::detail::CacheBox<Matrix>::CacheBox(const gsp::Graph<Matrix>* graph)
     : matrix_(&graph->weights()) {}
 
 

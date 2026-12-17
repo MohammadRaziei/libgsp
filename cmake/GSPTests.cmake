@@ -32,11 +32,13 @@ if (TEST_SOURCES)
 endif()
 
 # Python tests (if any)
-if(EXISTS ${GSP_TESTS_DIR}/python AND BUILD_PYTHON)
+if(EXISTS ${GSP_TESTS_DIR}/python AND BUILD_PYTHON_BINDINGS)
+    # The package as built (build/libgsp: __init__.py and the extension modules) is what the tests import.
     add_test(NAME python_tests
-        COMMAND ${Python3_EXECUTABLE} -m pytest ${GSP_TESTS_DIR}/python
+        COMMAND ${Python_EXECUTABLE} -m pytest -q ${GSP_TESTS_DIR}/python
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     )
+    set_tests_properties(python_tests PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_BINARY_DIR}")
 endif()
 
 # MATLAB tests (if any)
