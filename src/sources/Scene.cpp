@@ -5,6 +5,7 @@
 #include <sstream>
 
 #include "libgsp/plotting/Plot.h"
+#include "libgsp/utils/Color.h"
 
 namespace gsp::scene {
 namespace {
@@ -221,13 +222,9 @@ std::string svgBody(const AxisModel& model) {
                         "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);fill:" + escapeHtml(fill) + "\"><title>" +
                         escapeHtml(n.tip) + "</title></circle>\n";
         if (!n.text.empty()) {
-            // dark text on light fills, white on dark ones
-            double lum = 1;
-            if (fill.size() == 7 && fill[0] == '#') {
-                const long v = std::strtol(fill.c_str() + 1, nullptr, 16);
-                lum = (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
-            }
-            g += text(q.x, q.y, n.text, lum < 0.55 ? "#ffffff" : "#111827", 14);
+            // dark text on light fills, white on dark ones (an unreadable colour counts as light)
+            const auto c = Color::tryParse(fill);
+            g += text(q.x, q.y, n.text, c && c->isDark() ? "#ffffff" : "#111827", 14);
         }
         items.push_back({q.depth, std::move(g)});
     }

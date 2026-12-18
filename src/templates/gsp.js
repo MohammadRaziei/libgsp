@@ -20,7 +20,12 @@
     }
     return cache[c];
   }
-  function ink(fill, el) { var c = rgba(fill, el); return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 0.55 ? '#ffffff' : '#111827'; }
+  // White text when it has more contrast than black text on this fill (same rule as gsp::Color::isDark).
+  function ink(fill, el) {
+    var c = rgba(fill, el).slice(0, 3).map(function (v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    var l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    return 1.05 / (l + 0.05) > (l + 0.05) / 0.05 ? '#ffffff' : '#111827';
+  }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
   function rotate(p, az, el) {
