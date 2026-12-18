@@ -56,16 +56,7 @@ void configure(Learner& l) {
     l.setVerbosity(0).setMaxIterations(kMaxIter).setTolerance(kSolverTol);
 }
 
-// (row, col, value) triplets, 1-based, as written by the generator
-Sparse readTriplets(const std::string& name, Eigen::Index n) {
-    const Dense t = readCsv(name);
-    std::vector<Eigen::Triplet<double>> trips;
-    for (Eigen::Index r = 0; r < t.rows(); ++r)
-        trips.emplace_back(static_cast<int>(t(r, 0)) - 1, static_cast<int>(t(r, 1)) - 1, t(r, 2));
-    Sparse W(n, n);
-    W.setFromTriplets(trips.begin(), trips.end());
-    return W;
-}
+using gsp_test::readTriplets;
 
 // Compares two sparse matrices: same pattern and values within tol.
 void expectSameSparse(const Sparse& got, const Sparse& ref, double tol, const std::string& what) {

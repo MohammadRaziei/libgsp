@@ -4,6 +4,7 @@
 #define LIBGSP_TESTS_LEARNING_TEST_DATA_H
 
 #include <Eigen/Dense>
+#include <Eigen/Sparse>
 
 #include <filesystem>
 #include <fstream>
@@ -41,6 +42,17 @@ inline Eigen::MatrixXd readCsv(const std::string& name) {
         for (Eigen::Index j = 0; j < m.cols(); ++j)
             m(i, j) = rows[static_cast<size_t>(i)][static_cast<size_t>(j)];
     return m;
+}
+
+// (row, col, value) triplets with 1-based indices, as written by the reference generators.
+inline Eigen::SparseMatrix<double> readTriplets(const std::string& name, Eigen::Index n) {
+    const Eigen::MatrixXd t = readCsv(name);
+    std::vector<Eigen::Triplet<double>> trips;
+    for (Eigen::Index r = 0; r < t.rows(); ++r)
+        trips.emplace_back(static_cast<int>(t(r, 0)) - 1, static_cast<int>(t(r, 1)) - 1, t(r, 2));
+    Eigen::SparseMatrix<double> W(n, n);
+    W.setFromTriplets(trips.begin(), trips.end());
+    return W;
 }
 
 } // namespace gsp_test
