@@ -34,9 +34,13 @@ TEST(ColorTest, FunctionsAndFromString) {
     EXPECT_EQ(Color::fromString("rgb(34, 184, 214)"), Color(34, 184, 214));
     EXPECT_EQ(Color::fromString("rgb(50% 0% 100% / 50%)"), Color(128, 0, 255, 128));
     EXPECT_EQ(Color::fromString("hsl(120, 100%, 50%)"), Color(0, 255, 0));
-    EXPECT_EQ(Color::fromString("  rgb(0 128 128)  "), Color(0, 128, 128));  // white space is allowed around functions only
-    EXPECT_THROW(Color::fromString("  teal "), InvalidColorError);
-    EXPECT_EQ(Color::fromString("22b8d6"), Color(0x22, 0xb8, 0xd6));
+    EXPECT_EQ(Color::fromString("  rgb(0 128 128)  "), Color(0, 128, 128));
+    EXPECT_EQ(Color::fromString(" \t Teal\n"), Color(0, 128, 128));  // white space around anything is ignored
+    EXPECT_EQ(Color::fromString(" #22b8d6 "), Color(0x22, 0xb8, 0xd6));
+    EXPECT_THROW(Color::fromString("22b8d6"), InvalidColorError);  // not CSS: no '#'
+    EXPECT_THROW(Color::fromString("bad"), InvalidColorError);
+    EXPECT_THROW(Color::fromString("   "), InvalidColorError);
+    EXPECT_THROW(Color::fromString("red blue"), InvalidColorError);
     EXPECT_THROW(Color::fromString(""), InvalidColorError);
     EXPECT_THROW(Color::fromString("rgb(1, 2)"), InvalidColorError);
     EXPECT_THROW(Color::fromString("var(--gsp-fg)"), InvalidColorError);

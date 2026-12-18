@@ -23,8 +23,9 @@ class GSP_API Color {
     constexpr Color() = default;
     constexpr Color(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) : _r(r), _g(g), _b(b), _a(a) {}
 
-    // Any CSS colour text: #rgb #rgba #rrggbb #rrggbbaa, the 148 keywords and "transparent"
-    // (case-insensitive), rgb()/rgba() and hsl()/hsla(). Throws InvalidColorError.
+    // CSS colour text, white space around it ignored: #rgb #rgba #rrggbb #rrggbbaa, the 148 keywords
+    // and "transparent" (case-insensitive), rgb()/rgba() and hsl()/hsla(). Nothing that CSS would
+    // reject is accepted (so no hex digits without the '#'). Throws InvalidColorError.
     static Color fromString(const std::string& text);
     static Color fromHex(const std::string& text);    // "#..." only
     static Color fromName(const std::string& name);   // CSS keyword only
