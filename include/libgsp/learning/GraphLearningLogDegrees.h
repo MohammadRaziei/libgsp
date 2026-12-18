@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <chrono>
 #include <type_traits>
+#include <limits>
+#include <stdexcept>
 
 
 namespace gsp {
@@ -31,7 +33,16 @@ namespace gsp {
         using Scalar = typename std::decay_t<MatrixType>::Scalar;
         using Index = typename std::decay_t<MatrixType>::Index;
 
-        // Structure to hold optimization statistics
+        // Optimization statistics.
+        // `iterations` and `time` are always filled. The per-iteration vectors below are only
+        // filled when setRecordStats(true) was called (they cost one extra pass over W per
+        // iteration). Definitions follow GSPBox (gsp_learn_graph_log_degrees), evaluated on the
+        // iterate at the start of each iteration:
+        //   f_eval        = sum_ij Z_ij W_ij              (= 2 w'z over the upper triangle)
+        //   g_eval        = -alpha * sum_i log(d_i),      d = W * 1
+        //   h_eval        = beta*||w||^2 [+ c*||w - w0||^2]   (||w||^2 = ||W||_F^2 / 2)
+        //   total_eval    = f + g + h
+        //   pos_violation = -sum(min(0, w))
         struct Stats {
             std::vector<double> f_eval;
             std::vector<double> g_eval;
@@ -40,6 +51,14 @@ namespace gsp {
             std::vector<double> pos_violation;
             double time = 0.0;
             int iterations = 0;
+        };
+
+        // Result of theta_bounds(): theta is the value used to scale Z, [theta_min, theta_max]
+        // are the bounds it is derived from (see gsp_compute_graph_learning_theta).
+        struct ThetaBounds {
+            double theta = 0.0;
+            double theta_min = 0.0;
+            double theta_max = 0.0;
         };
 
         // Constructor
@@ -60,6 +79,9 @@ namespace gsp {
 
         GraphLearningLogDegrees<MatrixType>& setMaxWeight(Scalar max_w);
 
+        // Record per-iteration f/g/h/total/pos_violation in Stats (default: off).
+        GraphLearningLogDegrees<MatrixType>& setRecordStats(bool enable);
+
         // Set Initial W (Must be same type as Z)
         GraphLearningLogDegrees<MatrixType>& setInitialW(const MatrixType &W_init);
 
@@ -75,9 +97,21 @@ namespace gsp {
         Stats getStats() const;
 
     public:
-        // Proximal operator for the log-sum barrier (Element-wise on Matrix)
-        static MatrixType prox_sum_log(const MatrixType &X, Scalar gamma);
-        double calc_theta(const MatrixType& Z_input, int k, bool geom_mean = false, bool is_sorted = false);
+        // Proximal operator of -sum(log(.)): element-wise (x + sqrt(x^2 + 4*gamma)) / 2.
+        // Works on any dense matrix/vector expression.
+        template<typename Derived>
+        static typename Derived::PlainObject prox_sum_log(const Eigen::MatrixBase<Derived> &X, Scalar gamma);
+
+        // Scale factor theta for Z such that each node ends up with about k neighbours
+        // (gsp_compute_graph_learning_theta). Throws std::invalid_argument if k < 1 or if k is
+        // larger than the number of neighbours available in every row.
+        //
+        // Z is the matrix of squared distances. Dense Z: every off-diagonal entry is a neighbour.
+        // Sparse Z: only the stored entries of a row are neighbours (rows may differ in length; a
+        // position is averaged over the rows that have it). With is_sorted = true Z is a plain
+        // n x m matrix of neighbour distances (e.g. from a KNN search) without a diagonal.
+        double calc_theta(const MatrixType& Z_input, int k, bool geom_mean = false, bool is_sorted = false) const;
+        ThetaBounds theta_bounds(const MatrixType& Z_input, int k, bool geom_mean = false, bool is_sorted = false) const;
 
     private:
         gsp::logging::Logger logger_ = gsp::logging::getLogger("GraphLearningLogDegrees");
@@ -89,6 +123,7 @@ namespace gsp {
         Scalar step_size_;
         int verbosity_;
         Scalar max_w_;
+        bool record_stats_;
 
         // Prior parameters
         bool has_prior_;
@@ -102,6 +137,9 @@ namespace gsp {
 
         // Helper functions
         Scalar lin_map(Scalar x, Scalar out_min, Scalar out_max, Scalar in_min, Scalar in_max);
+
+        // Appends the objective terms of the current iterate W to stats_ (only if recording).
+        void recordStats(const MatrixType& W, const MatrixType& Z, const MatrixType* W0);
     };
 
 
@@ -204,7 +242,7 @@ namespace gsp {
     GraphLearningLogDegrees<MatrixType>::GraphLearningLogDegrees()
             : alpha_(1.0), beta_(1.0), maxit_(1000), tol_(1e-5),
               step_size_(0.5), verbosity_(1), max_w_(std::numeric_limits<Scalar>::infinity()),
-              has_prior_(false), prior_c_(0.0), has_init_(false) {}
+              record_stats_(false), has_prior_(false), prior_c_(0.0), has_init_(false) {}
 
 // Setters
     template<typename MatrixType>
@@ -237,6 +275,9 @@ namespace gsp {
     GraphLearningLogDegrees<MatrixType>& GraphLearningLogDegrees<MatrixType>::setMaxWeight(Scalar max_w) { max_w_ = max_w; return *this; }
 
     template<typename MatrixType>
+    GraphLearningLogDegrees<MatrixType>& GraphLearningLogDegrees<MatrixType>::setRecordStats(bool enable) { record_stats_ = enable; return *this; }
+
+    template<typename MatrixType>
     GraphLearningLogDegrees<MatrixType>& GraphLearningLogDegrees<MatrixType>::setInitialW(const MatrixType &W_init) {
         W_init_ = W_init;
         has_init_ = true;
@@ -263,110 +304,92 @@ namespace gsp {
         return (x - in_min) * ((out_max - out_min) / (in_max - in_min)) + out_min;
     }
 
-    // Proximal operator for log-sum barrier applied element-wise to the matrix
+    // Proximal operator of -sum(log(.)), applied element-wise: (x + sqrt(x^2 + 4*gamma)) / 2
     template<typename MatrixType>
-    MatrixType GraphLearningLogDegrees<MatrixType>::prox_sum_log(const MatrixType &X, Scalar gamma) {
-        // sol = (x + sqrt(x.^2 + 4*gamma)) / 2;
-        // We use Eigen array operations for genericity (works for both Dense and Sparse)
-        return (X.array().square() + 4.0 * gamma).sqrt().cwiseQuotient(2.0).cwiseQuotient(2.0) + X.array() / 2.0;
-        // Note: X/2 + sqrt(X^2 + 4g)/2
+    template<typename Derived>
+    typename Derived::PlainObject
+    GraphLearningLogDegrees<MatrixType>::prox_sum_log(const Eigen::MatrixBase<Derived> &X, Scalar gamma) {
+        return ((X.array().square() + 4.0 * gamma).sqrt() + X.array()).matrix() / 2.0;
     }
 
 
     template <typename MatrixType>
-    double GraphLearningLogDegrees<MatrixType>::calc_theta(const MatrixType& Z_input, int k, bool geom_mean, bool is_sorted) {
-        using Scalar = typename MatrixType::Scalar;
+    double GraphLearningLogDegrees<MatrixType>::calc_theta(const MatrixType& Z_input, int k, bool geom_mean, bool is_sorted) const {
+        return theta_bounds(Z_input, k, geom_mean, is_sorted).theta;
+    }
+
+    // Port of gsp_compute_graph_learning_theta / gsp_compute_theta_bounds (GSPBox). For every row
+    // the neighbour distances are sorted ascending, z_1 <= z_2 <= ..., B_K = z_1 + ... + z_K and
+    //     theta_u(K) = mean_rows( 1 / sqrt(K z_K^2 - B_K z_K) )          (or the geometric mean)
+    // The bounds for k neighbours are theta_max = theta_u(k) and theta_min = theta_u(k+1)
+    // (0 if there is no (k+1)-th neighbour). theta = sqrt(theta_min*theta_max) for k > 1 and
+    // 1.1*theta_min for k = 1, where theta_max is infinite.
+    template <typename MatrixType>
+    typename GraphLearningLogDegrees<MatrixType>::ThetaBounds
+    GraphLearningLogDegrees<MatrixType>::theta_bounds(const MatrixType& Z_input, int k, bool geom_mean, bool is_sorted) const {
         using Index = typename MatrixType::Index;
 
-        Index n = Z_input.rows();
+        if (k < 1) {
+            throw std::invalid_argument("GraphLearningLogDegrees::theta_bounds: k must be >= 1");
+        }
+        ThetaBounds result;
+        const Index n = Z_input.rows();
+        if (n == 0) return result;
 
-        // Accumulator for the mean calculation
-        double sum_theta_inv = 0.0;
-        int valid_rows = 0;
+        const size_t K_hi = static_cast<size_t>(k);       // position k
+        const size_t need = K_hi + 1;                     // we need the (k+1) smallest neighbours
 
+        double acc_k = 0.0, acc_k1 = 0.0;                 // sum of terms (or of their logs)
+        Index cnt_k = 0, cnt_k1 = 0;                      // number of rows contributing
+
+        std::vector<double> row;
         for (Index i = 0; i < n; ++i) {
-            std::vector<Scalar> neighbors;
-
-            // --- Extract neighbors (excluding diagonal) ---
+            row.clear();
             if constexpr (gsp::types::is_eigen_sparse<MatrixType>::value) {
-                // Sparse case
-                neighbors.reserve(Z_input.nonZeros());
                 for (typename MatrixType::InnerIterator it(Z_input, i); it; ++it) {
-                    if (it.col() != i) {
-                        neighbors.push_back(it.value());
-                    }
+                    if (is_sorted || it.col() != i) row.push_back(static_cast<double>(it.value()));
                 }
             } else {
-                // Dense case
-                neighbors.reserve(n - 1);
-                for (Index j = 0; j < n; ++j) {
-                    if (i != j) {
-                        neighbors.push_back(Z_input(i, j));
-                    }
+                for (Index j = 0; j < Z_input.cols(); ++j) {
+                    if (is_sorted || j != i) row.push_back(static_cast<double>(Z_input(i, j)));
                 }
             }
 
-            // --- Find k smallest neighbors ---
-            // We need exactly k elements for the calculation (or fewer if not enough neighbors)
-            size_t count = std::min(neighbors.size(), static_cast<size_t>(k));
+            const size_t m = std::min(row.size(), need);
+            if (m == 0) continue;
+            std::partial_sort(row.begin(), row.begin() + static_cast<std::ptrdiff_t>(m), row.end());
 
-            if (count > 0) {
-                // Partial sort to bring the k smallest elements to the front
-                std::nth_element(neighbors.begin(), neighbors.begin() + count, neighbors.end());
-                // Sort the first 'count' elements to ensure correct order for cumulative sum
-                std::sort(neighbors.begin(), neighbors.begin() + count);
+            double B = 0.0;                               // inclusive cumulative sum, B_K
+            for (size_t idx = 0; idx < m; ++idx) {
+                const double z = row[idx];
+                B += z;
+                const size_t K = idx + 1;
+                if (K != K_hi && K != need) continue;
 
-                // --- Calculate Theta contribution for this row ---
-                double B_k = 0.0; // Cumulative sum of distances
-                for (size_t idx = 0; idx < count; ++idx) {
-                    Scalar z = neighbors[idx];
-                    int K_val = static_cast<int>(idx + 1); // 1-based index for the formula
-
-                    // Formula term: 1 / sqrt(K * z^2 - B * z)
-                    double term = K_val * z * z - B_k * z;
-
-                    if (term > 1e-12) { // Numerical stability
-                        double val = 1.0 / std::sqrt(term);
-                        if (geom_mean) {
-                            sum_theta_inv += std::log(val);
-                        } else {
-                            sum_theta_inv += val;
-                        }
-                    }
-                    B_k += z;
-                }
-                valid_rows++;
+                // K z^2 - B z >= 0 for sorted z; it is 0 for K = 1 (and for ties), where
+                // GSPBox yields Inf.
+                const double term = static_cast<double>(K) * z * z - B * z;
+                const double val = term > 0.0 ? 1.0 / std::sqrt(term) : std::numeric_limits<double>::infinity();
+                const double x = geom_mean ? std::log(val) : val;
+                if (K == K_hi) { acc_k += x;  ++cnt_k; }
+                else           { acc_k1 += x; ++cnt_k1; }
             }
         }
 
-        if (valid_rows == 0) return 0.0;
-
-        // Calculate theta_u (upper bound for the requested k)
-        double theta_u;
-        if (geom_mean) {
-            theta_u = std::exp(sum_theta_inv / valid_rows);
-        } else {
-            theta_u = sum_theta_inv / valid_rows;
+        if (cnt_k == 0) {
+            throw std::invalid_argument("GraphLearningLogDegrees::theta_bounds: k exceeds the number of available neighbours");
         }
 
-        // Calculate theta_min and theta_max based on the logic in gsp_compute_graph_learning_theta
-        // theta_min = theta_u(k)
-        // theta_max = theta_u(k) (Note: In the simplified logic provided earlier, bounds were tight)
-        // However, strictly following the MATLAB code structure:
-        // theta_min = theta_u(k)
-        // theta_max = theta_u(k) (since we computed specifically for k)
+        auto mean = [geom_mean](double acc, Index cnt) {
+            const double m = acc / static_cast<double>(cnt);
+            return geom_mean ? std::exp(m) : m;
+        };
 
-        double theta_min = theta_u;
-        double theta_max = theta_u;
-
-        double theta;
-        if (k > 1) {
-            theta = std::sqrt(theta_min * theta_max);
-        } else {
-            theta = theta_min * 1.1;
-        }
-
-        return theta;
+        result.theta_max = mean(acc_k, cnt_k);
+        result.theta_min = cnt_k1 > 0 ? mean(acc_k1, cnt_k1) : 0.0;
+        result.theta = (k > 1) ? std::sqrt(result.theta_min * result.theta_max)
+                               : result.theta_min * 1.1;
+        return result;
     }
 
     template<typename MatrixType>
@@ -411,6 +434,11 @@ namespace gsp {
         stats_.h_eval.clear();
         stats_.total_eval.clear();
         stats_.pos_violation.clear();
+        if (record_stats_) {
+            for (auto* vec : {&stats_.f_eval, &stats_.g_eval, &stats_.h_eval, &stats_.total_eval, &stats_.pos_violation}) {
+                vec->reserve(std::min<size_t>(maxit_, 4096));
+            }
+        }
 
         if (verbosity_ > 1) {
             GSP_LOG(logger_, info) << "Starting optimization... Nodes: " << n;
@@ -422,7 +450,7 @@ namespace gsp {
         Eigen::Matrix<Scalar, Eigen::Dynamic, 1> y, p, q;
 
         // 3. Main Loop (FBF Algorithm adapted for Matrices)
-        for (int iter = 0; iter < maxit_; ++iter) {
+        for (int iter = 0; iter < static_cast<int>(maxit_); ++iter) {
             // Gradient of h(W) = beta*||W||^2 + c/2*||W-W0||^2
             // grad_h = 2*(beta+c)*W - c*W0
             if (has_prior_) {
@@ -469,8 +497,7 @@ namespace gsp {
                 Scalar inner_gamma = 1.0 / (gamma * alpha_);
                 Eigen::Matrix<Scalar, Eigen::Dynamic, 1> prox_arg = y / (gamma * alpha_);
 
-                Eigen::Matrix<Scalar, Eigen::Dynamic, 1> g_prox_val =
-                        (prox_arg.array().square() + 4.0 * inner_gamma).sqrt() / 2.0 + prox_arg.array() / 2.0;
+                Eigen::Matrix<Scalar, Eigen::Dynamic, 1> g_prox_val = prox_sum_log(prox_arg, inner_gamma);
 
                 p = y - gamma * alpha_ * g_prox_val;
 
@@ -519,8 +546,7 @@ namespace gsp {
                 Scalar inner_gamma = 1.0 / (gamma * alpha_);
                 Eigen::Matrix<Scalar, Eigen::Dynamic, 1> prox_arg = y / (gamma * alpha_);
 
-                Eigen::Matrix<Scalar, Eigen::Dynamic, 1> g_prox_val =
-                        (prox_arg.array().square() + 4.0 * inner_gamma).sqrt() / 2.0 + prox_arg.array() / 2.0;
+                Eigen::Matrix<Scalar, Eigen::Dynamic, 1> g_prox_val = prox_sum_log(prox_arg, inner_gamma);
 
                 p = y - gamma * alpha_ * g_prox_val;
 
@@ -544,6 +570,9 @@ namespace gsp {
             // Compute relative changes
             Scalar rel_norm_primal = (-Y + Q).norm() / (W.norm() + 1e-10);
             Scalar rel_norm_dual = (-y + q).norm() / (v.norm() + 1e-10);
+
+            // Statistics of the iterate at the start of this iteration (as GSPBox does)
+            recordStats(W, Z_input, has_prior_ ? &W0_mat : nullptr);
 
             // Update variables
             W = W - Y + Q;
@@ -577,10 +606,48 @@ namespace gsp {
 
 
     template<typename MatrixType>
+    void GraphLearningLogDegrees<MatrixType>::recordStats(const MatrixType& W, const MatrixType& Z, const MatrixType* W0) {
+        if (!record_stats_) return;
+
+        // f = <Z, W> (= 2 w'z), g = -alpha * sum(log(W*1)), h = beta*||w||^2 [+ c*||w-w0||^2]
+        const double f = static_cast<double>(Z.cwiseProduct(W).sum());
+
+        const Eigen::Matrix<Scalar, Eigen::Dynamic, 1> degrees =
+                W * Eigen::Matrix<Scalar, Eigen::Dynamic, 1>::Ones(W.cols());
+        double g = 0.0;
+        for (Index i = 0; i < degrees.size(); ++i) {
+            g -= static_cast<double>(alpha_) * std::log(static_cast<double>(degrees(i)));
+        }
+
+        // ||w||^2 over the upper triangle is ||W||_F^2 / 2 (W is symmetric, zero diagonal)
+        double h = static_cast<double>(beta_) * static_cast<double>(W.squaredNorm()) / 2.0;
+        if (W0 != nullptr) {
+            const MatrixType diff = W - *W0;
+            h += static_cast<double>(prior_c_) * static_cast<double>(diff.squaredNorm()) / 2.0;
+        }
+
+        double negative_sum = 0.0;
+        if constexpr (gsp::types::is_eigen_sparse<MatrixType>::value) {
+            for (int c = 0; c < W.outerSize(); ++c) {
+                for (typename MatrixType::InnerIterator it(W, c); it; ++it) {
+                    if (it.value() < 0) negative_sum += static_cast<double>(it.value());
+                }
+            }
+        } else {
+            negative_sum = static_cast<double>(W.cwiseMin(Scalar(0)).sum());
+        }
+
+        stats_.f_eval.push_back(f);
+        stats_.g_eval.push_back(g);
+        stats_.h_eval.push_back(h);
+        stats_.total_eval.push_back(f + g + h);
+        stats_.pos_violation.push_back(-negative_sum / 2.0);
+    }
+
+    // Chooses theta from k and solves with it. alpha/beta/... are the ones set by the caller.
+    template<typename MatrixType>
     MatrixType GraphLearningLogDegrees<MatrixType>::autoCompute(const MatrixType &Z_input, int k) {
-        setAlpha(1);
-        setBeta(1);
-        double theta = calc_theta(Z_input, k);
+        const double theta = calc_theta(Z_input, k);
         return compute(Z_input * theta);
     }
 
