@@ -2,7 +2,7 @@
 <!--
 {{{initial_comments}}}
 -->
-<html lang="en">
+<html lang="en" data-theme="{{theme}}">
 <head>
     <meta charset="utf-8" />
     <title>Figure Manager — {{figuremanager_name}}</title>
@@ -42,6 +42,19 @@
             --card-shadow-hover: 0 6px 20px rgba(0, 102, 255, 0.15);
             --transition: all 0.25s ease;
             --neon-glow: 0 0 8px rgba(0, 102, 255, 0.4);
+        }
+
+        html[data-theme=dark] {
+            --background: #121212; --surface: #1a1a1a; --surface-light: #161616;
+            --text-primary: #e6e6e6; --text-secondary: #a3a3a3; --border: #2e2e2e; --border-light: #222222;
+            --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); color-scheme: dark;
+        }
+        @media (prefers-color-scheme: dark) {
+            html[data-theme=auto] {
+                --background: #121212; --surface: #1a1a1a; --surface-light: #161616;
+                --text-primary: #e6e6e6; --text-secondary: #a3a3a3; --border: #2e2e2e; --border-light: #222222;
+                --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); color-scheme: dark;
+            }
         }
 
         * {

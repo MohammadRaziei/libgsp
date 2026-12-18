@@ -54,11 +54,11 @@ struct Mapper {
 };
 
 const char* kLight =
-    "--gsp-bg:#ffffff;--gsp-fg:#1f2937;--gsp-grid:#e5e7eb;"
+    "--gsp-bg:#ffffff;--gsp-fg:#1f2937;--gsp-grid:#e5e7eb;--gsp-edge:#94a3b8;--gsp-stroke:#334155;--gsp-btn-bg:#ffffff;--gsp-btn-line:#cbd5e1;"
     "--gsp-c0:#2563eb;--gsp-c1:#dc2626;--gsp-c2:#059669;--gsp-c3:#d97706;"
     "--gsp-c4:#7c3aed;--gsp-c5:#0891b2;--gsp-c6:#db2777;--gsp-c7:#4b5563;";
 const char* kDark =
-    "--gsp-bg:#0f172a;--gsp-fg:#e5e7eb;--gsp-grid:#334155;"
+    "--gsp-bg:#121212;--gsp-fg:#e6e6e6;--gsp-grid:#2e2e2e;--gsp-edge:#6b6b6b;--gsp-stroke:#d4d4d4;--gsp-btn-bg:#1e1e1e;--gsp-btn-line:#3a3a3a;"
     "--gsp-c0:#60a5fa;--gsp-c1:#f87171;--gsp-c2:#34d399;--gsp-c3:#fbbf24;"
     "--gsp-c4:#a78bfa;--gsp-c5:#22d3ee;--gsp-c6:#f472b6;--gsp-c7:#9ca3af;";
 
@@ -99,7 +99,10 @@ namespace {
 Fragment viewer(const AxisModel& model, const RenderContext& ctx, const char* mode, const std::string& initial) {
     Fragment f;
     const std::string id = cssIdent(ctx.axis_id) + "-scene";
-    f.html = "<div id=\"" + id + "\" class=\"gsp-scene\" style=\"min-width:0;contain:inline-size\" data-mode=\"" + mode + "\">"
+    const std::string cls = id + "-t";
+    const Theme theme = model.spec.theme != Theme::Auto ? model.spec.theme : ctx.theme;
+    f.html = "<style>" + scopedCss(cls) + "</style><div id=\"" + id + "\" class=\"gsp-scene " + cls + "\" data-theme=\"" +
+             toString(theme) + "\" style=\"min-width:0;contain:inline-size;color:var(--gsp-fg);background:var(--gsp-bg)\" data-mode=\"" + mode + "\">"
              "<div class=\"gsp-stage\" style=\"height:400px\">" + initial + "</div>"
              "<script type=\"application/json\">" + scene::json(model) + "</script></div>";
     Asset js;

@@ -209,7 +209,7 @@ std::string svgBody(const AxisModel& model) {
         }
         o << "\"/>\n";
     }
-    for (const auto& e : s.edges) o << line(map(e.a), map(e.b), "#94a3b8", 2);
+    for (const auto& e : s.edges) o << line(map(e.a), map(e.b), "var(--gsp-edge)", 2);
 
     // nodes and stems, far to near
     struct Item { double depth; std::string svg; };
@@ -218,7 +218,7 @@ std::string svgBody(const AxisModel& model) {
         const P2 q = map(n.p);
         const std::string fill = top && !s.stems.empty() ? n.tint : n.color;
         std::string g = "<circle cx=\"" + num(q.x) + "\" cy=\"" + num(q.y) + "\" r=\"" + num(n.r) +
-                        "\" stroke=\"#334155\" stroke-width=\"1.2\" style=\"fill:" + escapeHtml(fill) + "\"><title>" +
+                        "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);fill:" + escapeHtml(fill) + "\"><title>" +
                         escapeHtml(n.tip) + "</title></circle>\n";
         if (!n.text.empty()) {
             // dark text on light fills, white on dark ones

@@ -41,6 +41,10 @@ class GSP_API Figure {
 
     // --- Title ---
     Figure& setTitle(const std::string& t);
+    // Theme of the page and of every axis in it (an axis may choose its own). Auto: the manager's
+    // theme if there is one, else the browser's.
+    Figure& setTheme(Theme t);
+    Theme theme() const;
     std::string title() const;
 
     // --- Grid setup ---
@@ -80,6 +84,7 @@ class GSP_API Figure {
     mutable std::mutex _mtx;
     uint64_t _uid;
     std::string _title;
+    Theme _theme = Theme::Auto;
     FigureLayout _layout;
 
     // Managed collection of subplots

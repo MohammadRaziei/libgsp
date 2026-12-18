@@ -43,6 +43,7 @@ Figure::Figure(const std::string& title)
 Figure::Figure(const Figure& other) : _uid(other._uid), _logger(other._logger) {
     std::lock_guard<std::mutex> g(other._mtx);
     _title = other._title;
+    _theme = other._theme;
     _layout = other._layout;
     _axes = other._axes;
 }
@@ -51,12 +52,24 @@ Figure& Figure::operator=(const Figure& other) {
     if (this == &other) return *this;
     std::scoped_lock g(_mtx, other._mtx);
     _title = other._title;
+    _theme = other._theme;
     _layout = other._layout;
     _axes = other._axes;
     return *this;
 }
 
 // --- Title ---
+Figure& Figure::setTheme(Theme t) {
+    std::lock_guard<std::mutex> g(_mtx);
+    _theme = t;
+    return *this;
+}
+
+Theme Figure::theme() const {
+    std::lock_guard<std::mutex> g(_mtx);
+    return _theme;
+}
+
 Figure& Figure::setTitle(const std::string& t) {
     std::lock_guard<std::mutex> g(_mtx);
     _title = t;
@@ -163,11 +176,13 @@ std::string Figure::render() const { return render(RenderContext{}); }
 
 std::string Figure::render(const RenderContext& base) const {
     std::string title;
+    Theme theme = Theme::Auto;
     FigureLayout layout;
     std::vector<std::shared_ptr<Axis>> axes;
     {
         std::lock_guard<std::mutex> g(_mtx);
         title = _title;
+        theme = _theme != Theme::Auto ? _theme : base.theme;
         layout = _layout;
         axes = _axes;
     }
@@ -195,6 +210,7 @@ std::string Figure::render(const RenderContext& base) const {
 
     for (size_t k = 0; k < cells.size(); ++k) {
         RenderContext ctx = base;
+        ctx.theme = theme;
         ctx.axis_id = "f" + std::to_string(_uid) + "a" + std::to_string(k);
         Fragment f = cells[k].axis->render(ctx);
         if (base.pipeline) f = base.pipeline->run(std::move(f), ctx);
@@ -226,6 +242,7 @@ std::string Figure::render(const RenderContext& base) const {
 
     mustache::data view;
     view["title"] = title;
+    view["theme"] = std::string(toString(theme));
     view["initial_comments"] = templates::getInitialComments();
     view["rows"] = static_cast<long long>(layout.rows);
     view["cols"] = static_cast<long long>(layout.cols);

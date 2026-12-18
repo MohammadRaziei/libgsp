@@ -43,6 +43,9 @@ class GSP_API FigureManager {
 
     size_t count() const;
     const std::string& name() const;
+    // Theme for the index page and every figure that does not choose its own.
+    FigureManager& setTheme(Theme t);
+    Theme theme() const;
 
     // --- rendering ---
     FigureManager& useRender(RenderMiddleware mw);  // onion middleware applied to every axis fragment
@@ -66,6 +69,7 @@ class GSP_API FigureManager {
     mutable std::mutex _mtx;
     std::vector<std::shared_ptr<Figure>> _figures;
     std::string _name;
+    Theme _theme = Theme::Auto;
     RenderPipeline _pipeline;
     AssetRegistry _assets;
     gsp::logging::Logger _logger;

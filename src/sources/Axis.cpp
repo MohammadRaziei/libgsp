@@ -115,7 +115,7 @@ Built buildModel(const Snapshot& s, const std::string& requested_view, const Ren
 // --- legacy HTML frame (header + body) -------------------------------------------------------
 const std::string& headTemplate() {
     static const std::string tpl = R"(
-<div class="axis-header" style="font-weight:700;padding:10px 12px;border-bottom:1px solid #f0f0f0;background:#fafafa;color:#333;">
+<div class="axis-header" style="font-weight:700;padding:10px 12px;border-bottom:1px solid var(--head-line,#f0f0f0);background:var(--head-bg,#fafafa);color:var(--fg,#333);">
   {{title}}
 </div>
 )";

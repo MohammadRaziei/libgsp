@@ -8,9 +8,11 @@
   var probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   var cache = {};
 
+  function cssVar(el, name) { return getComputedStyle(el).getPropertyValue(name).trim(); }
+
   function rgba(c, el) {
     var v = /^var\((--[\w-]+)\)$/.exec(c);
-    if (v) c = getComputedStyle(el).getPropertyValue(v[1]).trim() || '#4b5563';
+    if (v) c = cssVar(el, v[1]) || '#4b5563';
     if (!cache[c]) {
       probe.clearRect(0, 0, 1, 1); probe.fillStyle = '#000'; probe.fillStyle = c; probe.fillRect(0, 0, 1, 1);
       var d = probe.getImageData(0, 0, 1, 1).data;
@@ -56,7 +58,7 @@
       return [cam.w + (q[0] - cam.x) * cam.k, H / 2 - (q[1] - cam.y) * cam.k, q[2]];
     }
     if (d.planar && !top) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: 0.05 });
-    d.edges.forEach(function (e) { out.push({ k: 'line', a: map(e[0]), b: map(e[1]), c: '#94a3b8', w: 2 }); });
+    d.edges.forEach(function (e) { out.push({ k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 }); });
     var items = [];
     d.nodes.forEach(function (n) {
       var q = map(n.p), fill = top && d.stems.length ? n.t : n.c;
@@ -88,7 +90,7 @@
     return list.map(function (s) {
       if (s.k === 'line') return '<line x1="' + s.a[0] + '" y1="' + s.a[1] + '" x2="' + s.b[0] + '" y2="' + s.b[1] + '" stroke-linecap="round" stroke-width="' + s.w + '" style="stroke:' + esc(s.c) + '"/>';
       if (s.k === 'poly') return '<polygon points="' + s.p.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '" style="fill:' + esc(s.c) + ';fill-opacity:' + s.a + '"/>';
-      if (s.k === 'dot') return '<circle cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + (s.edge ? ' stroke="#334155" stroke-width="1.2"' : '') + ' style="fill:' + esc(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>';
+      if (s.k === 'dot') return '<circle cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + (s.edge ? ' stroke-width="1.2"' : '') + ' style="' + (s.edge ? 'stroke:var(--gsp-stroke);' : '') + 'fill:' + esc(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>';
       return '<text x="' + s.p[0] + '" y="' + s.p[1] + '" dy="0.35em" text-anchor="middle" style="fill:' + (s.f ? ink(s.f, el) : esc(s.c)) + ';font-size:' + s.size + 'px;pointer-events:none">' + esc(s.s) + '</text>';
     }).join('');
   }
@@ -119,7 +121,7 @@
           var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * s.w / 2, ny = dx / l * s.w / 2;
           quad([[s.a[0] + nx, s.a[1] + ny], [s.b[0] + nx, s.b[1] + ny], [s.b[0] - nx, s.b[1] - ny], [s.a[0] - nx, s.a[1] - ny]], flat, rgba(s.c, el));
         } else if (s.k === 'dot') {
-          if (s.edge) dot(s.p, s.r + 1.2, rgba('#334155', el));
+          if (s.edge) dot(s.p, s.r + 1.2, rgba('var(--gsp-stroke)', el));
           dot(s.p, s.r, rgba(s.c, el));
         }
       });
@@ -143,7 +145,7 @@
     if (!svg) {
       svg = document.createElementNS(NS, 'svg');
       svg.setAttribute('viewBox', '0 0 800 500');
-      svg.setAttribute('style', 'width:100%;height:100%;display:none;--gsp-fg:#1f2937;font-family:system-ui,sans-serif');
+      svg.setAttribute('style', 'width:100%;height:100%;display:none;font-family:system-ui,sans-serif');
       stage.appendChild(svg);
     }
     var layer = svg.querySelector('g.gsp-scene-g') || svg.appendChild(document.createElementNS(NS, 'g'));
@@ -174,7 +176,7 @@
       list.forEach(function (s) {
         if (s.k !== 'text') return;
         var c = s.f ? ink(s.f, root) : s.c;
-        if (c.indexOf('var(') === 0) c = '#64748b';
+        if (c.indexOf('var(') === 0) c = cssVar(root, c.slice(4, -1));
         draw2d.font = s.size + 'px system-ui, sans-serif'; draw2d.fillStyle = c; draw2d.fillText(s.s, s.p[0], s.p[1]);
       });
     }
@@ -194,7 +196,7 @@
     function button(label, fn) {
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = label;
-      b.style.cssText = 'border:1px solid #cbd5e1;background:#fff;color:#1f2937;border-radius:6px;padding:3px 9px;cursor:pointer';
+      b.style.cssText = 'border:1px solid var(--gsp-btn-line);background:var(--gsp-btn-bg);color:var(--gsp-fg);border-radius:6px;padding:3px 9px;cursor:pointer';
       b.onclick = fn; bar.appendChild(b); return b;
     }
     var note = bar.appendChild(document.createElement('span'));
@@ -208,13 +210,15 @@
       if (current === 'svg') {
         var copy = svg.cloneNode(true);
         copy.setAttribute('xmlns', NS);
+        var vars = ['--gsp-fg', '--gsp-edge', '--gsp-stroke'].map(function (n) { return n + ':' + cssVar(root, n); }).join(';');
+        copy.insertAdjacentHTML('afterbegin', '<style>svg{' + vars + '}</style><rect width="800" height="500" fill="' + (cssVar(root, '--gsp-bg') || '#fff') + '"/>');
         download('graph.svg', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy)));
         return;
       }
       var out = document.createElement('canvas');
       out.width = over.width; out.height = over.height;
       var c = out.getContext('2d');
-      c.fillStyle = '#ffffff'; c.fillRect(0, 0, out.width, out.height);
+      c.fillStyle = cssVar(root, '--gsp-bg') || '#ffffff'; c.fillRect(0, 0, out.width, out.height);
       c.drawImage(box.firstChild, 0, 0); c.drawImage(over, 0, 0);
       download('graph.png', out.toDataURL('image/png'));
     });

@@ -48,6 +48,7 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr, const IndexLinks& lin
 
     const size_t n = mgr.count();
     ctx.set("count", std::to_string(n));
+    ctx.set("theme", std::string(gsp::toString(mgr.theme())));
     ctx.set("has_figures", n > 0 ? "true" : "");
     ctx.set("is_server", mustache::data(links.is_server));
     ctx.set("href_prefix", links.prefix);
@@ -240,8 +241,20 @@ FigureManager& FigureManager::useRender(RenderMiddleware mw) {
     return *this;
 }
 
+FigureManager& FigureManager::setTheme(Theme t) {
+    std::lock_guard<std::mutex> g(_mtx);
+    _theme = t;
+    return *this;
+}
+
+Theme FigureManager::theme() const {
+    std::lock_guard<std::mutex> g(_mtx);
+    return _theme;
+}
+
 std::string FigureManager::renderFigure(size_t i, RenderContext ctx) const {
     const auto fig = getFigure(i);
+    if (ctx.theme == Theme::Auto) ctx.theme = theme();
     ctx.pipeline = &_pipeline;
     ctx.assets = &_assets;
     return fig->render(ctx);

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{theme}}">
 <!--
 {{{initial_comments}}}
 -->
@@ -22,11 +22,14 @@
     {{/gsp_site_url}}
 
     <style>
-        html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#fff}
+        :root{--bg:#fff;--fg:#1f2937;--line:#e5e7eb;--head-bg:#fafafa;--head-line:#f0f0f0;color-scheme:light}
+        html[data-theme=dark]{--bg:#121212;--fg:#e6e6e6;--line:#2e2e2e;--head-bg:#1a1a1a;--head-line:#2e2e2e;color-scheme:dark}
+        @media (prefers-color-scheme:dark){html[data-theme=auto]{--bg:#121212;--fg:#e6e6e6;--line:#2e2e2e;--head-bg:#1a1a1a;--head-line:#2e2e2e;color-scheme:dark}}
+        html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg)}
         h1{margin:20px 24px 8px 24px;font-weight:800;font-size:20px}
         .figure{display:grid;gap:{{gap_px}}px;grid-template-columns:repeat({{cols}},1fr);padding:0 24px 24px 24px}
-        .axis{border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;min-width:0}
-        .axis-header{font-weight:700;padding:10px 12px;border-bottom:1px solid #f0f0f0;background:#fafafa}
+        .axis{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);min-width:0}
+        .axis-header{font-weight:700;padding:10px 12px;border-bottom:1px solid var(--head-line);background:var(--head-bg)}
         .axis-body{padding:8px}
     </style>
     {{{assets_html}}}
