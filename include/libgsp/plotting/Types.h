@@ -19,11 +19,13 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "libgsp/utils/Color.h"
 #include "libgsp/utils/Export.h"
 
 namespace gsp {
@@ -64,11 +66,12 @@ struct Bounds {
 };
 
 // ---------------------------------------------------------------------------
-// Style: any CSS color string works ("#2563eb", "var(--gsp-fg)", "rgb(...)").
-// Empty color = take the next color of the axis palette.
+// Style: `color` is a gsp::Color (parse CSS text with Color::fromString). Unset = take the next
+// color of the axis palette. Theme colors (CSS variables such as var(--gsp-fg)) are not Colors:
+// the renderers apply them themselves, so a Plot that wants the theme look leaves the color unset.
 // ---------------------------------------------------------------------------
 struct Style {
-    std::string color;
+    std::optional<Color> color;
     double width = 1.5;    // stroke width in px
     double size = 4.0;     // marker radius in px
     double opacity = 1.0;
@@ -77,24 +80,24 @@ struct Style {
 
 // ---------------------------------------------------------------------------
 // Primitives: what every renderer understands (backend independent).
-// A primitive with an empty `color` / zero `size` / zero `width` inherits the Style of its Plot.
+// A primitive with an unset `color` / zero `size` / zero `width` inherits the Style of its Plot.
 // ---------------------------------------------------------------------------
 namespace prim {
 
 struct Point {
     double x = 0, y = 0, z = 0;
     double size = 0;
-    std::string color;
+    std::optional<Color> color;
     std::string label;  // tooltip text
     std::string text;   // drawn inside the marker
-    std::string tint;   // colour of the value, used by views that hide the stems
+    std::optional<Color> tint;  // colour of the value, used by views that hide the stems
 };
 
 struct Segment {
     double x0 = 0, y0 = 0, z0 = 0;
     double x1 = 0, y1 = 0, z1 = 0;
     double width = 0;
-    std::string color;
+    std::optional<Color> color;
 };
 
 // A stem runs along the "value axis" from `base` to the tip:
@@ -106,7 +109,7 @@ struct Stem {
     double base = 0;
     bool on_z = false;
     double width = 0;
-    std::string color;
+    std::optional<Color> color;
     double offset = 0;  // px between the anchor and the start of an on_z stem (2D views)
     std::string label;  // text at the tip of an on_z stem (2D views)
     double dx = 0, dy = 0, dz = 1;  // direction of an on_z stem in scene views; length is z - base
@@ -116,7 +119,7 @@ struct Text {
     double x = 0, y = 0, z = 0;
     std::string text;
     double size = 0;
-    std::string color;
+    std::optional<Color> color;
 };
 
 // Escape hatch for extensions: only renderers that list `kind` in RendererCaps::custom_kinds get it.
@@ -157,7 +160,7 @@ struct Asset {
 
 struct Colorbar {
     double max = 0;                  // the bar spans [-max, max]
-    std::vector<std::string> stops;  // CSS colours, low to high
+    std::vector<Color> stops;        // low to high
 };
 
 struct Fragment {

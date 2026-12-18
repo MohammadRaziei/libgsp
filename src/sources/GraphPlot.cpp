@@ -20,22 +20,20 @@ namespace {
 
 struct Rgb { double r, g, b; };
 
-std::string hex(Rgb c) {
-    auto q = [](double v) { return static_cast<int>(std::lround(std::max(0.0, std::min(1.0, v)) * 255.0)); };
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "#%02x%02x%02x", q(c.r), q(c.g), q(c.b));
-    return buf;
+Color toColor(Rgb c) {
+    auto q = [](double v) { return static_cast<uint8_t>(std::lround(std::max(0.0, std::min(1.0, v)) * 255.0)); };
+    return Color(q(c.r), q(c.g), q(c.b));
 }
 
 template <size_t N>
-std::string interpolate(const Rgb (&stops)[N], double t) {
+Color interpolate(const Rgb (&stops)[N], double t) {
     if (!std::isfinite(t)) t = 0.0;
     t = std::max(0.0, std::min(1.0, t));
     const double pos = t * (N - 1);
     const size_t i = std::min<size_t>(static_cast<size_t>(pos), N - 2);
     const double f = pos - static_cast<double>(i);
     const Rgb &a = stops[i], &b = stops[i + 1];
-    return hex({a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f});
+    return toColor({a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f});
 }
 
 std::string fmtValue(double v) {
@@ -46,13 +44,13 @@ std::string fmtValue(double v) {
 
 }  // namespace
 
-std::string viridis(double t) {
+Color viridis(double t) {
     static const Rgb stops[] = {{0.267, 0.005, 0.329}, {0.230, 0.322, 0.546}, {0.128, 0.567, 0.551},
                                 {0.369, 0.789, 0.383}, {0.993, 0.906, 0.144}};
     return interpolate(stops, t);
 }
 
-std::string coolwarm(double t) {
+Color coolwarm(double t) {
     static const Rgb stops[] = {{0.230, 0.299, 0.754}, {0.865, 0.865, 0.865}, {0.706, 0.016, 0.150}};
     return interpolate(stops, t);
 }
@@ -168,7 +166,7 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
         prim::Segment seg;
         seg.x0 = _coords[s][0]; seg.y0 = _coords[s][1]; seg.z0 = _coords[s][2];
         seg.x1 = _coords[t][0]; seg.y1 = _coords[t][1]; seg.z1 = _coords[t][2];
-        seg.color = "var(--gsp-fg)";
+        // color left unset: the layer's color decides (renderers draw graph edges in the theme's edge color)
         seg.width = 2.0;
         out.emplace_back(std::move(seg));
     }
@@ -210,7 +208,7 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
             const double t = max > 0 ? 0.5 + 0.5 * v / max : 0.5;
             p.tint = _colormap ? _colormap(t) : coolwarm(t);
         }
-        p.color = colored && !p.tint.empty() ? p.tint : "#22b8d6";
+        p.color = colored && p.tint ? *p.tint : Color(0x22, 0xb8, 0xd6);
         p.size = radius;
         if (_tooltip) {
             p.label = _tooltip(i, v, name);
@@ -227,7 +225,7 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
             st.z = _coords[i][2] + v * scale;
             st.dx = dir[0]; st.dy = dir[1]; st.dz = dir[2];
             st.on_z = true;
-            st.color = "#ef4444";
+            st.color = Color(0xef, 0x44, 0x44);
             st.width = 3.0;
             st.offset = radius;
             if (labelled) st.label = fmtValue(v);

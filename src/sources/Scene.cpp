@@ -22,15 +22,15 @@ Vec3 unit(const Vec3& a) {
     return l > 0 ? Vec3{a[0] / l, a[1] / l, a[2] / l} : Vec3{0, 0, 1};
 }
 
-struct Node { Vec3 p; std::string color, tint, tip, text; double r; };
+struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; };
 struct Edge { Vec3 a, b; };
-struct Stem { Vec3 p, q; std::string color, label; double r; };
+struct Stem { Vec3 p, q; Color color; std::string label; double r; };
 
 struct Scene {
     std::vector<Node> nodes;
     std::vector<Edge> edges;
     std::vector<Stem> stems;
-    std::vector<std::string> bar;  // colormap samples, low to high
+    std::vector<Color> bar;  // colormap samples, low to high
     double barMax = 0, az = 0, el = 90;
     bool planar = false;
 };
@@ -42,8 +42,8 @@ Scene build(const AxisModel& m) {
         if (l.colorbar) { s.bar = l.colorbar->stops; s.barMax = l.colorbar->max; }
         for (const Primitive& p : *l.prims) {
             if (const auto* n = std::get_if<prim::Point>(&p)) {
-                const std::string c = n->color.empty() ? "#22b8d6" : n->color;
-                s.nodes.push_back({{n->x, n->y, n->z}, c, n->tint.empty() ? c : n->tint, n->label, n->text,
+                const Color c = n->color.value_or(Color(0x22, 0xb8, 0xd6));
+                s.nodes.push_back({{n->x, n->y, n->z}, c, n->tint.value_or(c), n->label, n->text,
                                    n->size > 0 ? n->size : l.style.size});
             } else if (const auto* e = std::get_if<prim::Segment>(&p)) {
                 s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}});
@@ -52,7 +52,7 @@ Scene build(const AxisModel& m) {
                 const Vec3 d = unit({t->dx, t->dy, t->dz});
                 const double len = t->z - t->base;
                 s.stems.push_back({base, {base[0] + d[0] * len, base[1] + d[1] * len, base[2] + d[2] * len},
-                                   t->color.empty() ? "#ef4444" : t->color, t->label, t->offset});
+                                   t->color.value_or(Color(0xef, 0x44, 0x44)), t->label, t->offset});
             }
         }
     }
@@ -155,7 +155,7 @@ std::string json(const AxisModel& model) {
     o << "{\"az\":" << num(s.az) << ",\"el\":" << num(s.el) << ",\"planar\":" << (s.planar ? "true" : "false") << ",\"nodes\":[";
     for (size_t i = 0; i < s.nodes.size(); ++i) {
         const auto& n = s.nodes[i];
-        o << (i ? "," : "") << "{\"p\":" << vec(n.p) << ",\"c\":" << quote(n.color) << ",\"t\":" << quote(n.tint)
+        o << (i ? "," : "") << "{\"p\":" << vec(n.p) << ",\"c\":" << quote(n.color.toHex()) << ",\"t\":" << quote(n.tint.toHex())
           << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << '}';
     }
     o << "],\"edges\":[";
@@ -163,11 +163,11 @@ std::string json(const AxisModel& model) {
     o << "],\"stems\":[";
     for (size_t i = 0; i < s.stems.size(); ++i) {
         const auto& t = s.stems[i];
-        o << (i ? "," : "") << "{\"p\":" << vec(t.p) << ",\"q\":" << vec(t.q) << ",\"c\":" << quote(t.color)
+        o << (i ? "," : "") << "{\"p\":" << vec(t.p) << ",\"q\":" << vec(t.q) << ",\"c\":" << quote(t.color.toHex())
           << ",\"s\":" << quote(t.label) << ",\"r\":" << num(t.r) << '}';
     }
     o << "],\"barMax\":" << num(s.barMax) << ",\"bar\":[";
-    for (size_t i = 0; i < s.bar.size(); ++i) o << (i ? "," : "") << quote(s.bar[i]);
+    for (size_t i = 0; i < s.bar.size(); ++i) o << (i ? "," : "") << quote(s.bar[i].toHex());
     o << "]}";
     return o.str();
 }
@@ -217,14 +217,13 @@ std::string svgBody(const AxisModel& model) {
     std::vector<Item> items;
     for (const auto& n : s.nodes) {
         const P2 q = map(n.p);
-        const std::string fill = top && !s.stems.empty() ? n.tint : n.color;
+        const Color& fill = top && !s.stems.empty() ? n.tint : n.color;
         std::string g = "<circle cx=\"" + num(q.x) + "\" cy=\"" + num(q.y) + "\" r=\"" + num(n.r) +
-                        "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);fill:" + escapeHtml(fill) + "\"><title>" +
+                        "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);fill:" + fill.toHex() + "\"><title>" +
                         escapeHtml(n.tip) + "</title></circle>\n";
         if (!n.text.empty()) {
-            // dark text on light fills, white on dark ones (an unreadable colour counts as light)
-            const auto c = Color::tryParse(fill);
-            g += text(q.x, q.y, n.text, c && c->isDark() ? "#ffffff" : "#111827", 14);
+            // dark text on light fills, white on dark ones
+            g += text(q.x, q.y, n.text, fill.isDark() ? "#ffffff" : "#111827", 14);
         }
         items.push_back({q.depth, std::move(g)});
     }
@@ -234,9 +233,9 @@ std::string svgBody(const AxisModel& model) {
         if (len < 2) continue;  // pointing at the viewer
         const double ux = dx / len, uy = dy / len;
         const P2 from{a.x + ux * t.r, a.y + uy * t.r, 0}, to{b.x + ux * t.r, b.y + uy * t.r, 0};
-        std::string g = line(from, to, t.color, 3) + "<circle cx=\"" + num(to.x) + "\" cy=\"" + num(to.y) +
-                        "\" r=\"4\" style=\"fill:" + escapeHtml(t.color) + "\"/>\n";
-        if (!t.label.empty()) g += text(to.x + ux * 14, to.y + uy * 14, t.label, t.color, 12);
+        std::string g = line(from, to, t.color.toHex(), 3) + "<circle cx=\"" + num(to.x) + "\" cy=\"" + num(to.y) +
+                        "\" r=\"4\" style=\"fill:" + t.color.toHex() + "\"/>\n";
+        if (!t.label.empty()) g += text(to.x + ux * 14, to.y + uy * 14, t.label, t.color.toHex(), 12);
         items.push_back({b.depth >= a.depth ? a.depth + 1e-6 : a.depth - 1e-6, std::move(g)});
     }
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.depth < b.depth; });
@@ -246,7 +245,7 @@ std::string svgBody(const AxisModel& model) {
         const double x = kW - 56, y = 130, h = 240, step = h / s.bar.size();
         for (size_t i = 0; i < s.bar.size(); ++i)
             o << "<rect x=\"" << num(x) << "\" y=\"" << num(y + h - (i + 1) * step) << "\" width=\"12\" height=\"" << num(step + 0.5)
-              << "\" style=\"fill:" << escapeHtml(s.bar[i]) << "\"/>\n";
+              << "\" style=\"fill:" << s.bar[i].toHex() << "\"/>\n";
         const char* fg = "var(--gsp-fg)";
         o << text(x + 6, y - 12, "+" + num(std::round(s.barMax * 1000) / 1000), fg, 11)
           << text(x + 6, y + h + 12, "-" + num(std::round(s.barMax * 1000) / 1000), fg, 11);

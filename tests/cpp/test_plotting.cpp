@@ -780,11 +780,12 @@ TEST(GraphPlotTest, RendersInSvg2DWithoutWarningsAndWithTooltips) {
 
 TEST(GraphPlotTest, ColormapsStayInRange) {
     for (double t : {-1.0, 0.0, 0.5, 1.0, 7.0, std::nan("")}) {
-        for (const std::string& c : {viridis(t), coolwarm(t)}) {
-            ASSERT_EQ(c.size(), 7u) << t;
-            EXPECT_EQ(c[0], '#');
-        }
+        for (const Color& c : {viridis(t), coolwarm(t)}) EXPECT_EQ(c.a(), 255) << t;
     }
+    // out of range and NaN clamp to the ends of the map
+    EXPECT_EQ(viridis(-1.0), viridis(0.0));
+    EXPECT_EQ(viridis(7.0), viridis(1.0));
+    EXPECT_EQ(coolwarm(std::nan("")), coolwarm(0.0));
 }
 
 TEST(SceneViewsTest, GraphAxisRendersInEveryView) {

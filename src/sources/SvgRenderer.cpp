@@ -79,7 +79,12 @@ std::string scopedCss(const std::string& cls) {
 }
 
 std::string layerColor(const Layer& l, size_t index) {
-    return l.style.color.empty() ? "var(--gsp-c" + std::to_string(index % 8) + ")" : l.style.color;
+    return l.style.color ? l.style.color->toHex() : "var(--gsp-c" + std::to_string(index % 8) + ")";
+}
+
+// CSS text of `c`, or `fallback` (a layer color, which may be a theme variable) when unset.
+std::string colorOr(const std::optional<Color>& c, const std::string& fallback) {
+    return c ? c->toHex() : fallback;
 }
 
 }  // namespace
@@ -231,7 +236,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
                     const auto& s = std::get<prim::Segment>(p);
                     const double ax = m.px(s.x0), ay = m.py(s.y0), bx = m.px(s.x1), by = m.py(s.y1);
                     if (!std::isfinite(ax) || !std::isfinite(ay) || !std::isfinite(bx) || !std::isfinite(by)) break;
-                    auto& d = paths[{s.color.empty() ? lcolor : s.color, num(s.width > 0 ? s.width : layer.style.width)}];
+                    auto& d = paths[{colorOr(s.color, lcolor), num(s.width > 0 ? s.width : layer.style.width)}];
                     d += "M" + num(ax) + " " + num(ay) + "L" + num(bx) + " " + num(by);
                     break;
                 }
@@ -244,7 +249,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
                         ay = node + dir * s.offset;
                         by = ay + (tip - node);
                         if (std::isfinite(ax) && std::isfinite(by)) {
-                            const std::string c = escapeHtml(s.color.empty() ? lcolor : s.color);
+                            const std::string c = escapeHtml(colorOr(s.color, lcolor));
                             pts << "<circle class=\"gsp-pt\" cx=\"" << num(ax) << "\" cy=\"" << num(by)
                                 << "\" r=\"4\" style=\"fill:" << c << "\"/>\n";
                             if (!s.label.empty()) {
@@ -254,7 +259,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
                         }
                     }
                     if (!std::isfinite(ax) || !std::isfinite(ay) || !std::isfinite(by)) break;
-                    auto& d = paths[{s.color.empty() ? lcolor : s.color, num(s.width > 0 ? s.width : layer.style.width)}];
+                    auto& d = paths[{colorOr(s.color, lcolor), num(s.width > 0 ? s.width : layer.style.width)}];
                     d += "M" + num(ax) + " " + num(ay) + "L" + num(ax) + " " + num(by);
                     break;
                 }
@@ -264,7 +269,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
                     if (!std::isfinite(cx) || !std::isfinite(cy)) break;
                     pts << "<circle class=\"gsp-pt\" cx=\"" << num(cx) << "\" cy=\"" << num(cy) << "\" r=\""
                         << num(s.size > 0 ? s.size : layer.style.size) << "\" style=\"fill:"
-                        << escapeHtml(s.color.empty() ? lcolor : s.color) << '"';
+                        << escapeHtml(colorOr(s.color, lcolor)) << '"';
                     if (s.label.empty()) {
                         pts << "/>\n";
                     } else {
@@ -281,7 +286,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
                     const double tx = m.px(s.x), ty = m.py(s.y);
                     if (!std::isfinite(tx) || !std::isfinite(ty)) break;
                     texts << "<text x=\"" << num(tx) << "\" y=\"" << num(ty) << "\" style=\"fill:"
-                          << escapeHtml(s.color.empty() ? lcolor : s.color);
+                          << escapeHtml(colorOr(s.color, lcolor));
                     if (s.size > 0) texts << ";font-size:" << num(s.size) << "px";
                     texts << "\">" << escapeHtml(s.text) << "</text>\n";
                     break;

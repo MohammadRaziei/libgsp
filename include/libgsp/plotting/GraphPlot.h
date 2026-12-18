@@ -25,14 +25,14 @@ class BaseGraph;
 template <typename T>
 class Signal;
 
-// t in [0, 1] (signal normalised over its range) -> CSS color.
-using ColorStrategy = std::function<std::string(double t)>;
+// t in [0, 1] (signal normalised over its range) -> color.
+using ColorStrategy = std::function<Color(double t)>;
 // (node index, signal value or 0 when there is no signal, node name or "") -> tooltip text.
 using TooltipStrategy = std::function<std::string(uint32_t node, double value, const std::string& name)>;
 
 // Built-in colormaps for ColorStrategy.
-GSP_API std::string viridis(double t);
-GSP_API std::string coolwarm(double t);
+GSP_API Color viridis(double t);
+GSP_API Color coolwarm(double t);
 
 class GSP_API GraphPlot : public Plot {
    public:
