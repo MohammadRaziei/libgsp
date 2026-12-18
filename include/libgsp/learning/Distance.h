@@ -7,6 +7,7 @@
 #pragma once
 
 #include "libgsp/utils/Types.h"
+#include "libgsp/learning/GraphLearningUtils.h"
 
 #include <Eigen/Dense>
 #include <Eigen/Dense>
@@ -286,6 +287,13 @@ namespace gsp {
 
         // Compute sparse distances between X (n x d) and built Y (m x d)
         // Output values are distances (not weights).
+        //  - compute_self = false: row i holds the k nearest points of Y for x_i (directed;
+        //    exclude_self / triangular_only do not apply).
+        //  - compute_self = true (X and Y are the same points, e.g. compute(X)): the symmetric
+        //    graph of all pairs where either point is among the k nearest of the other. Note
+        //    that k counts the point itself, so with exclude_self = true each node has at most
+        //    k - 1 own neighbours. exclude_self = false keeps the diagonal as explicit zeros;
+        //    triangular_only keeps only the upper triangle.
         virtual Sparse query(DenseCRef x, bool compute_self = false) const = 0;
 
         virtual Sparse query() const {
@@ -344,6 +352,24 @@ namespace gsp {
         inline int effectiveK(int k_fixed, double k_per_dim, int d) {
             const int kk = (k_fixed > 0) ? k_fixed : static_cast<int>(std::ceil(k_per_dim * double(d)));
             return std::max(1, kk);
+        }
+
+        // Turns the directed kNN relation of a self query (row i = the k nearest points of point
+        // i, the point itself included as an explicit 0 when it was found) into the graph that
+        // compute(X) returns: the UNION of the directed relations, i.e. i~j iff j is among the
+        // nearest of i or i is among the nearest of j. The result does not depend on how the
+        // points are numbered.
+        //   exclude_self    : drop the diagonal
+        //   triangular_only : keep only the upper triangle (diagonal included, if present)
+        template <class Sparse>
+        inline Sparse finalizeSelfQuery(const Sparse& directed, bool exclude_self, bool triangular_only) {
+            using S = typename Sparse::Scalar;
+            Sparse D = directed;
+            if (exclude_self) D.prune([](int i, int j, const S&) { return i != j; });
+            D = gsp::symmetrize(D, gsp::SymmetrizeMode::Full);
+            if (triangular_only) D.prune([](int i, int j, const S&) { return i <= j; });
+            D.makeCompressed();
+            return D;
         }
 
     } // namespace detail
@@ -459,25 +485,14 @@ namespace gsp {
 
                 for (int t = 0; t < k; ++t) {
                     const int j = indices[t];
-
-                    if (compute_self && exclude_self_ && i == j)
-                        continue;
-
-                    if (compute_self && i >= j)
-                        continue;
-
-                    const ScalarF value = dist[j];
-                    triplets.emplace_back(i, j, value);
-
-                    if (compute_self && !triangular_only_) {
-                        triplets.emplace_back(j, i, value);
-                    }
+                    triplets.emplace_back(i, j, dist[j]);
                 }
             }
 
             Sparse D(n, m);
             D.setFromTriplets(triplets.begin(), triplets.end());
             D.makeCompressed();
+            if (compute_self) return detail::finalizeSelfQuery(D, exclude_self_, triangular_only_);
             return D;
         }
 
@@ -652,14 +667,6 @@ namespace gsp {
                 for (size_t t = 0; t < found; ++t) {
                     const int j = static_cast<int>(nn_index[t]);
 
-                    if (compute_self && exclude_self_ && i == j)
-                        continue;
-
-                    // Skip if i > j (process only upper triangle)
-                    // This matches KnnDistance implementation
-                    if (compute_self && i > j)
-                        continue;
-
                     ScalarF value = std::max<Scalar>(Scalar(0), nn_dist2[t]);
                     if (metric_ == DistanceMetric::L2Distance) {
                         value = std::sqrt(value);
@@ -672,16 +679,13 @@ namespace gsp {
                     }
 
                     triplets.emplace_back(i, j, value);
-
-                    if (compute_self && !triangular_only_) {
-                        triplets.emplace_back(j, i, value);
-                    }
                 }
             }
 
             Sparse D(n, m);
             D.setFromTriplets(triplets.begin(), triplets.end());
             D.makeCompressed();
+            if (compute_self) return detail::finalizeSelfQuery(D, exclude_self_, triangular_only_);
             return D;
         }
 

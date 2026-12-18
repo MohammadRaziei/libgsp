@@ -15,15 +15,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include "libgsp/learning/GraphLearningLogDegrees.h"
-
-namespace fs = std::filesystem;
+#include "learning_test_data.h"
 
 namespace {
 
@@ -34,33 +30,7 @@ constexpr int    kMaxIter = 200000;
 constexpr double kSolverTol = 1e-12;   // same as the reference generator
 constexpr double kWeightTol = 1e-6;    // max |W - W_ref| accepted
 
-fs::path dataDir() {
-    return fs::path(__FILE__).parent_path().parent_path() / "data" / "learning";
-}
-
-Dense readCsv(const std::string& name) {
-    const fs::path path = dataDir() / name;
-    std::ifstream in(path);
-    if (!in) throw std::runtime_error("cannot open reference file: " + path.string());
-
-    std::vector<std::vector<double>> rows;
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty()) continue;
-        std::vector<double> row;
-        std::stringstream ss(line);
-        std::string cell;
-        while (std::getline(ss, cell, ',')) row.push_back(std::stod(cell));
-        rows.push_back(std::move(row));
-    }
-    if (rows.empty()) throw std::runtime_error("empty reference file: " + name);
-
-    Dense m(static_cast<Eigen::Index>(rows.size()), static_cast<Eigen::Index>(rows[0].size()));
-    for (Eigen::Index i = 0; i < m.rows(); ++i)
-        for (Eigen::Index j = 0; j < m.cols(); ++j)
-            m(i, j) = rows[static_cast<size_t>(i)][static_cast<size_t>(j)];
-    return m;
-}
+using gsp_test::readCsv;
 
 double maxAbsDiff(const Dense& a, const Dense& b) {
     if (a.rows() != b.rows() || a.cols() != b.cols()) return std::numeric_limits<double>::infinity();
@@ -241,6 +211,30 @@ TEST(LearningLogDegreesSparse, Case5_MaskedKnnPattern) {
             }
         }
     }
+}
+
+TEST(LearningLogDegreesSparse, ExplicitZeroDiagonalInThePatternIsIgnored) {
+    // kNN output with exclude_self = false carries the diagonal as explicit zeros (sample08 feeds it
+    // straight to the learner). They must not turn into self-loops.
+    const Dense Zm   = readCsv("Zs_case5.csv");
+    const Dense mask = readCsv("mask_case5.csv");
+    const Dense ref  = readCsv("W_case5.csv");
+
+    std::vector<Eigen::Triplet<double>> trips;
+    for (Eigen::Index i = 0; i < Zm.rows(); ++i) {
+        for (Eigen::Index j = 0; j < Zm.cols(); ++j)
+            if (mask(i, j) != 0.0) trips.emplace_back(static_cast<int>(i), static_cast<int>(j), Zm(i, j));
+        trips.emplace_back(static_cast<int>(i), static_cast<int>(i), 0.0);
+    }
+    Sparse Z(Zm.rows(), Zm.cols());
+    Z.setFromTriplets(trips.begin(), trips.end());
+
+    gsp::GraphLearningLogDegrees<Sparse> learner;
+    configure(learner);
+    const Dense Wd = Dense(learner.compute(Z));
+
+    EXPECT_EQ(Wd.diagonal().cwiseAbs().maxCoeff(), 0.0);
+    EXPECT_LT(maxAbsDiff(Wd, ref), kWeightTol);
 }
 
 // ---------------------------------------------------------------------------

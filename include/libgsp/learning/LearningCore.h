@@ -9,6 +9,7 @@
 #include "libgsp/learning/Distance.h"
 #include "libgsp/learning/Kernels.h"
 #include "libgsp/learning/GraphLearningLogDegrees.h"
+#include "libgsp/learning/GraphLearningUtils.h"
 
 
 #endif //LIBGSP_LEARNINGCORE_H
