@@ -1,10 +1,14 @@
 #!/bin/python3
-"""The graphs from Python, with the standard library only: no test here imports numpy or scipy, and the last one checks that the
-binding did not import them either."""
+"""The graphs from Python, with the standard library only: no test here imports numpy or scipy, and one checks (in a fresh
+interpreter) that the binding does not import them either, and that `.numpy()` says what to do when numpy is not installed.
+(test_graph_numpy.py: the same arrays with numpy and DLPack)."""
 from __future__ import annotations
 
 import array
+import os
+import subprocess
 import sys
+import textwrap
 
 import pytest
 
@@ -23,7 +27,7 @@ def path(kind):
 
 
 def as_rows(matrix, n=3):
-    """A matrix of a graph as nested lists: a dense one is a memoryview, a sparse one is the COO triple (rows, cols, values)."""
+    """A matrix of a graph as nested lists: a dense one is an Array, a sparse one is the COO triple (rows, cols, values)."""
     if isinstance(matrix, tuple):
         rows, cols, values = (m.tolist() for m in matrix)
         out = [[0.0] * n for _ in range(n)]
@@ -52,16 +56,19 @@ def test_both_kinds_are_a_graph(kind):
 def test_degrees_and_laplacian_are_copies_in_the_form_of_the_kind(kind):
     g = path(kind)
     degrees = g.degrees()
-    assert isinstance(degrees, memoryview)
-    assert (degrees.format, list(degrees.shape), degrees.tolist()) == ("d", [3], DEGREES)
+    assert type(degrees).__name__ == "Array"
+    assert (degrees.format, list(degrees.shape), degrees.dtype, degrees.tolist()) == ("d", [3], "float64", DEGREES)
     assert as_rows(g.laplacian()) == LAPLACIAN
     assert as_rows(g.weights()) == [[0.0, 1.5, 0.0], [1.5, 0.0, 2.5], [0.0, 2.5, 0.0]]
     if kind is graph.DenseGraph:
-        assert isinstance(g.laplacian(), memoryview)
-        assert list(g.laplacian().shape) == [3, 3]
+        laplacian = g.laplacian()
+        assert type(laplacian).__name__ == "Array"
+        assert list(laplacian.shape) == [3, 3]
+        # stored by columns, as Eigen has it, and said so by the strides (bytes): not copied into rows, not transposed
+        assert list(laplacian.strides) == [8, 24]
     else:
         rows, cols, values = g.laplacian()
-        assert [m.format for m in (rows, cols, values)] == ["q", "q", "d"]
+        assert [m.dtype for m in (rows, cols, values)] == ["int64", "int64", "float64"]
         assert rows.tolist() == sorted(rows.tolist())  # by row
 
 
@@ -174,7 +181,66 @@ def test_edges_and_vertices():
     assert [e.weight for e in g.iter_edges()] != []
 
 
-def test_nothing_imported_numpy_or_scipy():
-    # every test above ran: the binding and the graphs gave and took buffers without a framework
-    assert "numpy" not in sys.modules
-    assert "scipy" not in sys.modules
+def _run(script, **extra_env):
+    env = {**os.environ, **extra_env}
+    done = subprocess.run([sys.executable, "-c", textwrap.dedent(script)], capture_output=True, text=True, env=env, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def test_nothing_imports_numpy_or_scipy_even_when_they_are_installed():
+    out = _run("""
+        import sys
+        from libgsp import graph
+        for kind in (graph.SparseGraph, graph.DenseGraph):
+            g = kind(3)
+            g.set_edges([(0, 1, 1.5), (1, 2, 2.5)], directed=False)
+            g.laplacian(); g.degrees(); g.weights(); g.normalized_laplacian(); g.to_dense().kron(g.to_dense())
+            memoryview(g.degrees()); g.degrees().__dlpack__(); g.degrees().tolist()
+        print([m for m in ("numpy", "scipy", "torch") if m in sys.modules])
+    """)
+    assert out == "[]"
+
+
+def test_the_numpy_method_without_numpy_says_what_to_do():
+    out = _run("""
+        import sys
+        sys.modules["numpy"] = None  # numpy "is not installed": `import numpy` fails
+        from libgsp import graph
+        g = graph.DenseGraph(3)
+        g.set_edges([(0, 1, 1.5)], directed=False)
+        try:
+            g.degrees().numpy()
+        except ImportError as exc:
+            print("NumPy is not installed" in str(exc), "memoryview(x)" in str(exc))
+    """)
+    assert out == "True True"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_array_lives_as_long_as_anything_that_uses_it(kind):
+    g = path(kind)
+    degrees = g.degrees()
+    view = memoryview(degrees)
+    capsule = degrees.__dlpack__()
+    del g, degrees  # the graph and the Array go: the buffer and the capsule keep the memory
+    assert view.tolist() == DEGREES
+    assert type(capsule).__name__ == "PyCapsule"
+    del view, capsule
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_dlpack_says_it_is_on_the_cpu_and_gives_a_capsule_per_call(kind):
+    degrees = path(kind).degrees()
+    assert tuple(degrees.__dlpack_device__()) == (1, 0)
+    assert type(degrees.__dlpack__()).__name__ == type(degrees.__dlpack__()).__name__ == "PyCapsule"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_empty_graph_gives_empty_arrays(kind):
+    g = kind(0)
+    assert list(g.degrees().shape) == [0]
+    if kind is graph.DenseGraph:
+        assert list(g.laplacian().shape) == [0, 0]
+    else:
+        assert [m.size for m in g.laplacian()] == [0, 0, 0]

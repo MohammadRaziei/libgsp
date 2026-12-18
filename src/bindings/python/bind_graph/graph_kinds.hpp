@@ -2,11 +2,17 @@
 
 // The kinds of data the graph functions of Python work on (polybind): the two graphs, and the matrices they give back.
 //
-// Nothing here needs numpy (or scipy): a matrix is given to Python as a `memoryview` of the standard library, which numpy.asarray
-// (and anything that reads the buffer protocol) reads without a copy when the user has it:
-//   - a dense matrix is a 2-D memoryview (n x m, row-major, format 'd'), a vector a 1-D one;
-//   - a sparse matrix is its COO triple `(rows, cols, values)`: three 1-D memoryviews (int64, int64, float64), sorted by row.
-// Both are a copy of the matrix: a graph that changes later does not change what was given.
+// Nothing here needs numpy (or scipy, or torch): a matrix is given to Python as a polybind `Array`, a view of the memory of the
+// result (no copy) with
+//   - the buffer protocol: memoryview(x), and numpy.asarray(x) without a copy when the user has numpy;
+//   - DLPack: x.__dlpack__(): torch.from_dlpack(x), numpy.from_dlpack(x), ...;
+//   - x.numpy(): numpy.asarray(x) on request (an ImportError that says so without numpy), as a PyTorch tensor has;
+//   - shape, strides, dtype, tolist(), x[i, j].
+// What is given:
+//   - a dense matrix is a 2-D Array (float64) and a vector a 1-D one; they are stored the way Eigen stores them (by columns),
+//     with the strides that say so: nothing is copied or transposed, and numpy sees a Fortran-ordered array;
+//   - a sparse matrix is its COO triple `(rows, cols, values)`: three 1-D Arrays (int64, int64, float64), sorted by row.
+// Both are the result of the call, not a view of the graph: a graph that changes later does not change what was given.
 
 #include <nanobind/nanobind.h>
 
@@ -30,24 +36,25 @@ namespace gsp_py {
 inline constexpr polybind::kinds<gsp::SparseGraph, gsp::DenseGraph> graph_kinds{};
 }
 
-// a dense matrix or vector, as a memoryview (row-major: Eigen's column-major storage is copied into the order Python reads)
+// a dense matrix or vector, as an Array over the matrix itself (moved to the heap, kept alive by the Array)
 template <class S, int R, int C, int O, int MR, int MC>
 struct polybind::nanobind_backend::kind<Eigen::Matrix<S, R, C, O, MR, MC>> {
     using matrix = Eigen::Matrix<S, R, C, O, MR, MC>;
     using new_ret = nanobind::object;
     static constexpr auto new_policy = nanobind::rv_policy::automatic;
     static new_ret wrap(matrix&& m) {
-        const std::size_t rows = static_cast<std::size_t>(m.rows());
-        const std::size_t cols = static_cast<std::size_t>(m.cols());
-        std::vector<S> rowmajor(rows * cols);
-        for (std::size_t i = 0; i < rows; ++i)
-            for (std::size_t j = 0; j < cols; ++j) rowmajor[i * cols + j] = m(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(j));
+        auto* owned = new matrix(std::move(m));
+        nanobind::capsule owner(owned, [](void* p) noexcept { delete static_cast<matrix*>(p); });
+        const std::size_t rows = static_cast<std::size_t>(owned->rows());
+        const std::size_t cols = static_cast<std::size_t>(owned->cols());
         if constexpr (C == 1) {
             const std::size_t shape[1] = {rows};
-            return polybind::make_buffer<S>(rowmajor.data(), shape, 1);
+            return polybind::make_array<S>(owned->data(), 1, shape, owner);
         } else {
             const std::size_t shape[2] = {rows, cols};
-            return polybind::make_buffer<S>(rowmajor.data(), shape, 2);
+            // strides in elements, as Eigen stores it
+            const std::int64_t strides[2] = {(O & Eigen::RowMajor) ? std::int64_t(cols) : 1, (O & Eigen::RowMajor) ? 1 : std::int64_t(rows)};
+            return polybind::make_array<S>(owned->data(), 2, shape, owner, strides);
         }
     }
 };
@@ -58,6 +65,15 @@ struct polybind::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> {
     using matrix = Eigen::SparseMatrix<S, O, I>;
     using new_ret = nanobind::tuple;
     static constexpr auto new_policy = nanobind::rv_policy::automatic;
+
+    template <class T>
+    static nanobind::object array_of(std::vector<T>&& v) {
+        auto* owned = new std::vector<T>(std::move(v));
+        nanobind::capsule owner(owned, [](void* p) noexcept { delete static_cast<std::vector<T>*>(p); });
+        const std::size_t shape[1] = {owned->size()};
+        return polybind::make_array<T>(owned->data(), 1, shape, owner);
+    }
+
     static new_ret wrap(matrix&& m) {
         std::vector<std::int64_t> rows, cols;
         std::vector<S> values;
@@ -70,9 +86,6 @@ struct polybind::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> {
                 cols.push_back(it.col());
                 values.push_back(it.value());
             }
-        const std::size_t shape[1] = {rows.size()};
-        return nanobind::make_tuple(polybind::make_buffer<std::int64_t>(rows.data(), shape, 1),
-                                    polybind::make_buffer<std::int64_t>(cols.data(), shape, 1),
-                                    polybind::make_buffer<S>(values.data(), shape, 1));
+        return nanobind::make_tuple(array_of(std::move(rows)), array_of(std::move(cols)), array_of(std::move(values)));
     }
 };

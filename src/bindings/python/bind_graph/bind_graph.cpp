@@ -5,8 +5,8 @@
 //   - one name for both: the functions that work on a graph are registered once for the two kinds (polybind::def_dispatch),
 //     as a method of each class and as a function of the module (`laplacian(g)` is `g.laplacian()`); the ones that make a
 //     new graph give back a graph of the same kind, the ones that end with `_inplace` change the graph and give it back
-//   - matrices come out as a memoryview (dense) or as the COO triple (rows, cols, values) of memoryviews (sparse): see
-//     graph_kinds.hpp; they go in as any buffer of float64 (a memoryview, array.array seen as 2-D, a numpy array when the
+//   - matrices come out as an Array (dense) or as the COO triple (rows, cols, values) of Arrays (sparse): a view of the result with
+//     the buffer protocol, DLPack and .numpy(), no numpy needed (graph_kinds.hpp); they go in as any buffer of float64 (a memoryview, array.array seen as 2-D, a numpy array when the
 //     user has it) or as nested lists, without a silent conversion of another type
 
 #include <nanobind/nanobind.h>
@@ -61,13 +61,26 @@ Eigen::MatrixXd dense_of(const weights_view& a) {
     return dense;
 }
 
-Eigen::MatrixXd dense_of(const std::vector<std::vector<double>>& rows) {
-    const Eigen::Index n = static_cast<Eigen::Index>(rows.size());
+// nested lists (or tuples) of numbers: only those. Any other sequence (a numpy float32 array, say) is not converted behind the user's
+// back: the buffers of float64 are the other overload
+Eigen::MatrixXd dense_of(nb::handle rows) {
+    const char* wrong = "the weights are a buffer of float64 (a memoryview, numpy...) or lists of lists of numbers: other types are not converted";
+    auto is_list = [](nb::handle h) { return PyList_Check(h.ptr()) != 0; };
+    auto is_tuple = [](nb::handle h) { return PyTuple_Check(h.ptr()) != 0; };
+    auto size = [&](nb::handle h) { return static_cast<Eigen::Index>(is_list(h) ? PyList_Size(h.ptr()) : PyTuple_Size(h.ptr())); };
+    auto item = [&](nb::handle h, Eigen::Index i) { return nb::handle(is_list(h) ? PyList_GetItem(h.ptr(), i) : PyTuple_GetItem(h.ptr(), i)); };
+    if (!is_list(rows) && !is_tuple(rows)) throw nb::type_error(wrong);
+    const Eigen::Index n = size(rows);
     Eigen::MatrixXd dense(n, n);
     for (Eigen::Index i = 0; i < n; ++i) {
-        if (static_cast<Eigen::Index>(rows[static_cast<std::size_t>(i)].size()) != n)
-            throw std::invalid_argument("the weights of a graph are a square matrix: every row needs as many numbers as there are rows");
-        for (Eigen::Index j = 0; j < n; ++j) dense(i, j) = rows[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)];
+        nb::handle row = item(rows, i);
+        if (!is_list(row) && !is_tuple(row)) throw nb::type_error(wrong);
+        if (size(row) != n) throw std::invalid_argument("the weights of a graph are a square matrix: every row needs as many numbers as there are rows");
+        for (Eigen::Index j = 0; j < n; ++j) {
+            double value = 0.0;
+            if (!nb::try_cast(item(row, j), value)) throw nb::type_error("the weights are numbers");
+            dense(i, j) = value;
+        }
     }
     return dense;
 }
@@ -87,8 +100,7 @@ nb::class_<gsp::Graph<Matrix>, gsp::BaseGraph> bind_graph_class(nb::module_& m, 
              "directed"_a = GSP_IS_DIRECTED_DEFAULT)
         .def("set_weights", [](G& g, const weights_view& w, bool directed) { g.setWeights(weights_of<Matrix>(dense_of(w)), directed); },
              nb::arg("matrix").noconvert(), "directed"_a = GSP_IS_DIRECTED_DEFAULT)
-        .def("set_weights",
-             [](G& g, const std::vector<std::vector<double>>& rows, bool directed) { g.setWeights(weights_of<Matrix>(dense_of(rows)), directed); },
+        .def("set_weights", [](G& g, nb::object rows, bool directed) { g.setWeights(weights_of<Matrix>(dense_of(rows)), directed); },
              "matrix"_a, "directed"_a = GSP_IS_DIRECTED_DEFAULT)
         .def("iter_edges", nb::overload_cast<double>(&G::iterEdges, nb::const_), "thresh"_a = 0.0)
         .def("iter_edges", nb::overload_cast<double>(&G::iterEdges), "thresh"_a = 0.0)
