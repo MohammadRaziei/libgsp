@@ -63,3 +63,37 @@ def test_an_array_goes_back_in_as_an_argument():
     g = graph.DenseGraph(3)
     g.set_weights(path(graph.DenseGraph).weights(), directed=False)
     assert g.laplacian().tolist() == LAPLACIAN
+
+
+# ---- signals ----------------------------------------------------------------------------------------------------------------
+
+
+def test_a_numpy_array_is_a_signal_of_the_same_type_and_only_of_that_type():
+    values = np.array([1.0, 2.0, 3.0])
+    assert graph.SignalDouble(values).to_list() == [1.0, 2.0, 3.0]
+    assert graph.SignalFloat(values.astype(np.float32)).to_list() == [1.0, 2.0, 3.0]
+    assert graph.SignalDouble(np.asfortranarray(values)[::1]).size() == 3
+    for wrong in (values.astype(np.float32), values.astype(np.int64)):
+        with pytest.raises(TypeError):
+            graph.SignalDouble(wrong)
+    with pytest.raises(TypeError):
+        graph.SignalFloat(values)
+    assert graph.SignalDouble(values[::2]).to_list() == [1.0, 3.0]  # strides are read, not assumed
+
+
+def test_the_values_of_a_signal_turn_into_numpy_with_numpy_asarray_dlpack_or_the_method():
+    values = graph.Signal([1.0, None, 3.0]).values()
+    assert np.asarray(values).tolist() == values.numpy().tolist() == np.from_dlpack(values).tolist() == [1.0, 0.0, 3.0]
+    assert values.numpy().dtype == np.float64
+    assert graph.SignalFloat([1.0]).values().numpy().dtype == np.float32
+
+
+def test_a_numpy_matrix_times_a_signal_with_any_order_of_memory():
+    s = graph.Signal([1.0, 2.0, 3.0])
+    expected = [-1.5, -1.0, 2.5]
+    laplacian = np.array(LAPLACIAN)
+    for matrix in (laplacian, np.asfortranarray(laplacian), laplacian.T.copy().T):
+        assert s.mul(matrix).to_list() == expected
+    assert s.mul(path(graph.DenseGraph).laplacian().numpy()).to_list() == expected  # what a graph gives, as numpy
+    with pytest.raises(TypeError):
+        s.mul(laplacian.astype(np.float32))

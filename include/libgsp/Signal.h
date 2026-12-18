@@ -216,8 +216,8 @@ public:
 
 
 
-    T signal(uint32_t idx) const { return signal_(idx); }
-    T& signal(uint32_t idx) { return signal_(idx); }
+    T signal(uint32_t idx) const { checkIndex(idx); return signal_(idx); }
+    T& signal(uint32_t idx) { checkIndex(idx); return signal_(idx); }
 
 
     // Dereference operator
@@ -246,6 +246,7 @@ public:
 
     // element API
     Signal& set(int idx, const std::optional<T>& value) {
+        checkIndex(idx);
         if (value) {
             signal_(idx) = *value;
             mask_.set(idx, true);
@@ -257,20 +258,24 @@ public:
     }
 
     std::optional<T> get(int idx) const {
+        checkIndex(idx);
         return mask_.at(idx) ? std::optional<T>(signal_(idx)) : std::nullopt;
     }
 
     Signal<T> mul(const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& M) const {
+        checkCols(M.cols());
         return Signal<T>(M * signal_, mask_.mul(M));
     }
 
     // Out-of-place multiply (sparse)
     Signal<T> mul(const Eigen::SparseMatrix<T>& M) const {
+        checkCols(M.cols());
         return Signal<T>(M * signal_, mask_.mul(M));
     }
 
     // In-place multiply (dense)
     Signal<T>& imul(const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& M) {
+        checkCols(M.cols());
         signal_ = M * signal_;
         mask_.imul(M);
         return applyMask();
@@ -278,6 +283,7 @@ public:
 
     // In-place multiply (sparse)
     Signal<T>& imul(const Eigen::SparseMatrix<T>& M) {
+        checkCols(M.cols());
         signal_ = M * signal_;
         mask_.imul(M);
         return applyMask();
@@ -285,42 +291,51 @@ public:
 
 
     Signal<T> operator*(const Signal<T>& other) const {
+        checkSameSize(other);
         VectorT out(signal_.array() * other.signal_.array());
         return Signal<T>(out, mask_ + other.mask_);
     }
 
     Signal<T> operator+(const Signal<T>& other) const {
+        checkSameSize(other);
         return Signal<T>(signal_ + other.signal_, mask_ + other.mask_);
     }
 
     Signal<T> operator-(const Signal<T>& other) const {
+        checkSameSize(other);
         return Signal<T>(signal_ - other.signal_, mask_ + other.mask_);
     }
 
     Signal<T> operator/(const Signal<T>& other) const {
-        return Signal<T>(signal_ / other.signal_, mask_ + other.mask_);
+        checkSameSize(other);
+        VectorT out(signal_.array() / other.signal_.array());  // (a vector / a vector is not defined by Eigen: it is element-wise on arrays)
+        return Signal<T>(out, mask_ + other.mask_);
     }
 
     Signal<T>& operator*=(const Signal<T>& other) {
-        signal_ *= other.signal_;
+        checkSameSize(other);
+        signal_.array() *= other.signal_.array();  // (`*=` of two vectors would be a matrix product, which is not defined for them)
         mask_ += other.mask_;
         return applyMask();
     }
 
     Signal<T>& operator+=(const Signal<T>& other) {
+        checkSameSize(other);
         signal_ += other.signal_;
         mask_ += other.mask_;
         return applyMask();
     }
 
     Signal<T>& operator-=(const Signal<T>& other) {
+        checkSameSize(other);
         signal_ -= other.signal_;
         mask_ += other.mask_;
         return applyMask();
     }
 
     Signal<T>& operator/=(const Signal<T>& other) {
-        signal_ /= other.signal_;
+        checkSameSize(other);
+        signal_.array() /= other.signal_.array();
         mask_ += other.mask_;
         return applyMask();
     }
@@ -387,6 +402,30 @@ public:
     }
 
 private:
+    // An index or a size that is wrong is an error that says so, not an out-of-bounds read or write of the Eigen vector (which
+    // is unchecked once NDEBUG is defined).
+    void checkIndex(int64_t idx) const {
+        if (idx < 0 || idx >= static_cast<int64_t>(size())) {
+            const std::string msg = httpp::str_cat("Signal index ", idx, " is out of range for size ", size());
+            GSP_LOG(logger_, error) << msg;
+            throw std::out_of_range(msg);
+        }
+    }
+    void checkSameSize(const Signal<T>& other) const {
+        if (other.size() != size()) {
+            const std::string msg = httpp::str_cat("Signal size mismatch: ", size(), " != ", other.size());
+            GSP_LOG(logger_, error) << msg;
+            throw std::invalid_argument(msg);
+        }
+    }
+    void checkCols(int64_t cols) const {
+        if (cols != static_cast<int64_t>(size())) {
+            const std::string msg = httpp::str_cat("Signal of size ", size(), " cannot be multiplied by a matrix with ", cols, " columns");
+            GSP_LOG(logger_, error) << msg;
+            throw std::invalid_argument(msg);
+        }
+    }
+
     VectorT signal_;
     SignalMask mask_;
     inline static gsp::logging::Logger logger_ = gsp::logging::getLogger("Signal");

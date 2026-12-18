@@ -205,3 +205,69 @@ TYPED_TEST(SignalFixture, Compressed_ContainsOnlyValidInOrder) {
   EXPECT_TRUE (comp.mask(1));
   EXPECT_TRUE (comp.mask(2));
 }
+
+// A wrong index or size is an exception, not an out-of-bounds access (Eigen does not check once NDEBUG is defined).
+TYPED_TEST(SignalFixture, WrongIndexIsAnError) {
+    using T = TypeParam;
+    gsp::Signal<T> s({T(1), T(2), T(3)});
+    EXPECT_THROW(s.get(3), std::out_of_range);
+    EXPECT_THROW(s.get(-1), std::out_of_range);
+    EXPECT_THROW(s.set(3, T(1)), std::out_of_range);
+    EXPECT_THROW(s.signal(3u), std::out_of_range);
+    const gsp::Signal<T>& c = s;
+    EXPECT_THROW(c.signal(7u), std::out_of_range);
+    EXPECT_EQ(*s.get(2), T(3));  // the last index is fine
+}
+
+TYPED_TEST(SignalFixture, WrongSizeIsAnError) {
+    using T = TypeParam;
+    gsp::Signal<T> a({T(1), T(2), T(3)});
+    gsp::Signal<T> b({T(1), T(2)});
+    EXPECT_THROW(a + b, std::invalid_argument);
+    EXPECT_THROW(a - b, std::invalid_argument);
+    EXPECT_THROW(a * b, std::invalid_argument);
+    EXPECT_THROW(a / b, std::invalid_argument);
+    EXPECT_THROW(a += b, std::invalid_argument);
+    EXPECT_THROW(a -= b, std::invalid_argument);
+    EXPECT_THROW(a *= b, std::invalid_argument);
+    EXPECT_THROW(a /= b, std::invalid_argument);
+    EXPECT_EQ(a.size(), 3u);  // and a is as it was
+
+    Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic> m = Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>::Identity(2, 2);
+    EXPECT_THROW(a.mul(m), std::invalid_argument);
+    EXPECT_THROW(a.imul(m), std::invalid_argument);
+    Eigen::SparseMatrix<T> sm(2, 2);
+    sm.setIdentity();
+    EXPECT_THROW(a.mul(sm), std::invalid_argument);
+    EXPECT_THROW(a.imul(sm), std::invalid_argument);
+    EXPECT_EQ(a.size(), 3u);
+}
+
+// operator/ and operator/= did not compile (Eigen has no vector / vector): element-wise, masks combined, masked outputs zero
+TYPED_TEST(SignalFixture, DivisionIsElementWise) {
+    using T = TypeParam;
+    gsp::Signal<T> a({T(8), T(9), T(10)}, {{1, false}});  // a[1] is masked out
+    gsp::Signal<T> b({T(2), T(3), T(5)});
+    gsp::Signal<T> q = a / b;
+    EXPECT_EQ(q.size(), 3u);
+    EXPECT_EQ(*q.get(0), T(4));
+    EXPECT_FALSE(q.get(1).has_value());
+    EXPECT_EQ(*q.get(2), T(2));
+    a /= b;
+    EXPECT_EQ(*a.get(0), T(4));
+    EXPECT_FALSE(a.get(1).has_value());
+    EXPECT_EQ(*a.get(2), T(2));
+}
+
+// operator*= was a matrix product of two vectors, not the element-wise product that operator* is
+TYPED_TEST(SignalFixture, MultiplyAssignIsElementWiseLikeMultiply) {
+    using T = TypeParam;
+    gsp::Signal<T> a({T(2), T(3), T(4)}, {{1, false}});
+    gsp::Signal<T> b({T(5), T(6), T(7)});
+    gsp::Signal<T> product = a * b;
+    a *= b;
+    for (uint32_t i = 0; i < 3; ++i) EXPECT_EQ(a.get(i).has_value(), product.get(i).has_value());
+    EXPECT_EQ(*a.get(0), T(10));
+    EXPECT_FALSE(a.get(1).has_value());
+    EXPECT_EQ(*a.get(2), T(28));
+}
