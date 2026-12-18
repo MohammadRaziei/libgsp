@@ -257,16 +257,47 @@ TEST(LearningLogDegreesAuto, AutoComputeMatchesReference) {
     EXPECT_LT(maxAbsDiff(learner.autoCompute(Z, 3), ref), kWeightTol);
 }
 
-TEST(LearningLogDegreesAuto, AutoComputeKeepsUserAlphaBeta) {
-    // autoCompute must only choose theta; alpha/beta set by the caller must be honoured.
+TEST(LearningLogDegreesAuto, AutoComputeUsesUnitAlphaBeta) {
+    // theta is derived for alpha = beta = 1, so autoCompute must solve with 1/1 whatever was set.
     const Dense Z   = readCsv("Z.csv");
-    const Dense ref = readCsv("W_case2.csv");   // theta(k=3) * Z, alpha = 2, beta = 0.5
+    const Dense ref = readCsv("W_case1.csv");
 
     gsp::GraphLearningLogDegrees<Dense> learner;
     configure(learner);
-    learner.setAlpha(2.0).setBeta(0.5);
+    learner.setAlpha(3.0).setBeta(1.0);
 
     EXPECT_LT(maxAbsDiff(learner.autoCompute(Z, 3), ref), kWeightTol);
+}
+
+TEST(LearningLogDegreesAuto, AutoComputeRestoresConfiguredAlphaBeta) {
+    const Dense Z    = readCsv("Z.csv");
+    const Dense Zs   = readCsv("Zs_case1.csv");    // theta(k=3) * Z
+    const Dense ref6 = readCsv("W_case6.csv");     // compute(Zs) with alpha = 3, beta = 1
+
+    gsp::GraphLearningLogDegrees<Dense> learner;
+    configure(learner);
+    learner.setAlpha(3.0).setBeta(1.0);
+    (void)learner.autoCompute(Z, 3);
+
+    EXPECT_LT(maxAbsDiff(learner.compute(Zs), ref6), kWeightTol) << "alpha/beta were changed by autoCompute";
+}
+
+TEST(LearningLogDegreesScaling, ThetaOverSqrtAlphaBetaInvariance) {
+    // (theta, alpha, beta) is equivalent to (theta/sqrt(alpha*beta), 1, 1) with weights scaled
+    // by sqrt(alpha/beta). This is why theta is only meaningful for alpha = beta = 1.
+    const Dense Zs  = readCsv("Zs_case1.csv");
+    const double a = 3.0, b = 1.0;
+
+    gsp::GraphLearningLogDegrees<Dense> unit;
+    configure(unit);
+    const Dense W11 = unit.compute(Zs);
+
+    gsp::GraphLearningLogDegrees<Dense> general;
+    configure(general);
+    general.setAlpha(a).setBeta(b);
+    const Dense W = general.compute(Zs * std::sqrt(a * b));
+
+    EXPECT_LT(maxAbsDiff(W, std::sqrt(a / b) * W11), 1e-6);
 }
 
 // ---------------------------------------------------------------------------

@@ -91,6 +91,12 @@ namespace gsp {
         // Main computation function
         // Input type and Output type are strictly the same (MatrixType)
         MatrixType compute(const MatrixType &Z);
+
+        // GSPBox recipe: theta = calc_theta(Z, k); W = compute(theta * Z) with alpha = beta = 1.
+        // The theta bounds are derived for alpha = beta = 1 (the neighbour count depends only on
+        // theta / sqrt(alpha*beta)), so for this call alpha and beta are forced to 1 and the values
+        // configured on this object are restored afterwards. Other settings (prior, max weight,
+        // tolerance, ...) are honoured. For other alpha/beta call compute() with a scaled Z.
         MatrixType autoCompute(const MatrixType &Z_input, int k);
 
             // Get statistics
@@ -644,10 +650,18 @@ namespace gsp {
         stats_.pos_violation.push_back(-negative_sum / 2.0);
     }
 
-    // Chooses theta from k and solves with it. alpha/beta/... are the ones set by the caller.
     template<typename MatrixType>
     MatrixType GraphLearningLogDegrees<MatrixType>::autoCompute(const MatrixType &Z_input, int k) {
         const double theta = calc_theta(Z_input, k);
+
+        // alpha = beta = 1 for this call only; the caller's values are restored on every exit path.
+        struct Restore {
+            Scalar& a; Scalar& b; Scalar saved_a; Scalar saved_b;
+            ~Restore() { a = saved_a; b = saved_b; }
+        } restore{alpha_, beta_, alpha_, beta_};
+        alpha_ = Scalar(1);
+        beta_  = Scalar(1);
+
         return compute(Z_input * theta);
     }
 

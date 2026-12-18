@@ -73,6 +73,10 @@ save_csv(fullfile(outdir, 'obj_case1.csv'), ...
 [W2, info] = gsp_learn_graph_log_degrees(Zs, 2, 0.5, p); report('case2', info, p);
 save_csv(fullfile(outdir, 'W_case2.csv'), W2);
 
+% case 6: alpha=3, beta=1 (alpha*beta != 1), same input as case 1
+[W6, info] = gsp_learn_graph_log_degrees(Zs, 3, 1, p); report('case6', info, p);
+save_csv(fullfile(outdir, 'W_case6.csv'), W6);
+
 % case 3: max_w = 0.3, theta from k=5
 Zs5 = theta5 * Z;
 save_csv(fullfile(outdir, 'Zs_case3.csv'), Zs5);
