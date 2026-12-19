@@ -192,26 +192,20 @@
       svg.style.display = name === 'svg' ? 'block' : 'none';
       if (box) box.style.display = name === 'webgl' ? 'block' : 'none';
       Object.keys(tabs).forEach(function (k) { tabs[k].style.fontWeight = k === name ? '700' : '400'; });
-      save.textContent = name === 'svg' ? 'Save SVG' : 'Save PNG';
+      if (save) save.textContent = name === 'svg' ? 'Save SVG' : 'Save PNG';
       render();
     }
 
-    var bar = document.createElement('div');
-    bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
-    function button(label, fn) {
+    var ui = d.ui || {};
+    var BTN = 'border:1px solid var(--gsp-btn-line);background:var(--gsp-btn-bg);color:var(--gsp-fg);border-radius:6px;padding:3px 9px;cursor:pointer';
+    function button(parent, label, fn) {
       var b = document.createElement('button');
-      b.type = 'button'; b.textContent = label;
-      b.style.cssText = 'border:1px solid var(--gsp-btn-line);background:var(--gsp-btn-bg);color:var(--gsp-fg);border-radius:6px;padding:3px 9px;cursor:pointer';
-      b.onclick = fn; bar.appendChild(b); return b;
+      b.type = 'button'; b.textContent = label; b.style.cssText = BTN; b.onclick = fn;
+      parent.appendChild(b); return b;
     }
-    var note = bar.appendChild(document.createElement('span'));
-    var tabs = {};
-    if (mode === 'hybrid') { tabs.svg = button('SVG', function () { use('svg'); }); tabs.webgl = button('WebGL', function () { use('webgl'); }); }
     function view(az, el) { cam.az = az; cam.el = el; fit(d, cam); render(); }
-    button('Top', function () { view(0, 90); });
-    button('Tilt', function () { view(-20, 35); });
-    button('Reset', function () { view(d.az, d.el); });
-    var save = button('Save SVG', function () {
+    function zoom(f) { cam.k *= f; render(); }
+    function saveFile() {
       if (current === 'svg') {
         var copy = svg.cloneNode(true);
         copy.setAttribute('xmlns', NS);
@@ -226,12 +220,52 @@
       c.fillStyle = cssVar(root, '--gsp-bg') || '#ffffff'; c.fillRect(0, 0, out.width, out.height);
       c.drawImage(box.firstChild, 0, 0); c.drawImage(over, 0, 0);
       download('graph.png', out.toDataURL('image/png'));
-    });
-    root.insertBefore(bar, stage);
+    }
+
+    // What this viewer can do. The toolbar lists only the tools whose capability is present, so a mode
+    // that lacks one (say, no camera) simply gets no such buttons. ui.toolbar === 'off' removes the bar.
+    var caps = { camera: true, zoom: true, save: true };
+    var tools = [
+      { cap: 'camera', label: 'Top', title: 'Top view', run: function () { view(0, 90); } },
+      { cap: 'camera', label: 'Tilt', title: 'Tilted view', run: function () { view(-20, 35); } },
+      { cap: 'zoom', label: '+', title: 'Zoom in', run: function () { zoom(1.25); } },
+      { cap: 'zoom', label: '\u2212', title: 'Zoom out', run: function () { zoom(0.8); } },
+      { cap: 'camera', label: 'Reset', title: 'Reset camera and zoom', run: function () { view(d.az, d.el); } },
+      { cap: 'save', label: 'Save SVG', id: 'save', run: saveFile }
+    ];
+    var save = null;
+    if (ui.toolbar !== 'off') {
+      var bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
+      tools.forEach(function (t) {
+        if (!caps[t.cap]) return;
+        var b = button(bar, t.label, t.run);
+        if (t.title) b.title = t.title;
+        if (t.id === 'save') save = b;
+      });
+      root.insertBefore(bar, stage);
+    }
+
+    // Messages and the hybrid SVG/WebGL switch sit on the stage, outside the toolbar.
+    stage.style.position = 'relative';
+    var note = document.createElement('span');
+    note.style.cssText = 'position:absolute;left:8px;bottom:6px;z-index:2;font:12px system-ui,sans-serif;opacity:.7';
+    stage.appendChild(note);
+    var tabs = {};
+    if (mode === 'hybrid') {
+      var sw = document.createElement('div');
+      sw.style.cssText = 'position:absolute;left:8px;top:8px;z-index:2;display:flex;gap:4px;font:12px system-ui,sans-serif';
+      tabs.svg = button(sw, 'SVG', function () { use('svg'); });
+      tabs.webgl = button(sw, 'WebGL', function () { use('webgl'); });
+      stage.appendChild(sw);
+    }
 
     var drag = null;
     stage.style.cursor = 'grab'; stage.style.touchAction = 'none';
-    stage.addEventListener('pointerdown', function (e) { drag = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId); });
+    stage.addEventListener('pointerdown', function (e) {
+      if (e.target.closest && e.target.closest('button')) return;
+      drag = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId);
+    });
     stage.addEventListener('pointerup', function () { drag = null; });
     stage.addEventListener('pointercancel', function () { drag = null; });
     stage.addEventListener('pointermove', function (e) {
