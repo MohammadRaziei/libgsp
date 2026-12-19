@@ -1,10 +1,15 @@
-// DenseGraphFourier - the exact graph Fourier transform by a dense eigendecomposition (Eigen::SelfAdjointEigenSolver).
+// DenseGraphFourier - the exact graph Fourier transform, by a dense eigendecomposition (Eigen::SelfAdjointEigenSolver).
 //
-// L = U diag(theta) U^T is computed once, in the constructor (O(n^3) time, O(n^2) memory); then x_hat = U^T x and x = U x_hat are
-// matrix products, and the transform is exactly orthonormal (Parseval holds, backward(forward(x)) == x to machine precision).
-// theta() is ascending, so spectralOrder() is the identity. It is the engine for graphs that fit in a dense matrix (and the one to
-// compare the approximate sparse engines with); for a large sparse graph use SparseGraphFourier. L must be square and symmetric
-// (up to 1e-10 relative, like SparseGraphFourier): std::invalid_argument otherwise.
+// The same three steps as SparseGraphFourier, in the same order:
+//     gsp::DenseGraphFourier f(L);        // or DenseGraphFourier::fromGraph(graph): L is checked (square, symmetric) and kept
+//     f.init();                      // L = U diag(theta) U^T, O(n^3) time and O(n^2) memory; idempotent
+//     auto xhat = f.forward(x);      // U^T x
+//     auto x2   = f.backward(xhat);  // U xhat
+// forward(), backward() and the accessors call init() themselves when it has not been called, so init() is for deciding WHEN the
+// time is spent. The transform is exactly orthonormal (Parseval holds, backward(forward(x)) == x to machine precision), theta() is
+// ascending (spectralOrder() is the identity). For a graph that fits in n^2 numbers; for a large sparse one use SparseGraphFourier.
+// L must be square and symmetric (up to 1e-10 relative, like SparseGraphFourier): std::invalid_argument otherwise.
+// Not thread-safe (init() is lazy and the accessors may run it).
 #ifndef LIBGSP_DENSEGRAPHFOURIER_H
 #define LIBGSP_DENSEGRAPHFOURIER_H
 #pragma once
@@ -19,6 +24,7 @@ namespace gsp {
 
 class DenseGraphFourier final : public GraphFourierTransform {
 public:
+    /// L is copied; nothing is computed until init().
     explicit DenseGraphFourier(const densematrix& L);
 
     /// From a graph of either kind (the matrix is copied: the transform belongs to it, not to the graph).
@@ -33,32 +39,39 @@ public:
         return DenseGraphFourier(toDense(graph.laplacian()));
     }
 
+    /// The eigendecomposition. Does nothing the second time.
+    DenseGraphFourier& init() override;
+
     FourierMethod method() const override { return FourierMethod::Dense; }
-    Eigen::Index size() const override { return static_cast<Eigen::Index>(theta_.size()); }
-    Eigen::Index coefficientCount() const override { return size(); }
-    FourierInfo info() const override { return info_; }
-    const densevector& theta() const override { return theta_; }
+    Eigen::Index size() const override { return n_; }
+    Eigen::Index coefficientCount() const override { return n_; }
+    FourierInfo info() const override;  ///< before init(): the size only (kept = 0, complete = false)
+    const densevector& theta() const override;
     std::vector<Eigen::Index> spectralOrder() const override;
 
     densevector forward(const densevector& x) override;
     densematrix forward(const densematrix& X) override;
     densevector backward(const densevector& xhat) override;
     densematrix backward(const densematrix& Xhat) override;
-    using GraphFourierTransform::backward;  // the Signal versions
+    using GraphFourierTransform::backward;  // the Signal versions and the Eigen expressions
     using GraphFourierTransform::forward;
 
     /// The eigenvectors U (columns, ascending eigenvalue).
-    const densematrix& basis() const { return U_; }
+    const densematrix& basis() const;
 
 private:
     template <class T>
     static densematrix toDense(const T& m) {
         return densematrix(m.template cast<double>());
     }
+    void ensureInit() const;
 
-    densematrix U_;
-    densevector theta_;
-    FourierInfo info_;
+    Eigen::Index n_ = 0;
+    mutable bool inited_ = false;
+    mutable densematrix M_;  // L, until init() has diagonalized it
+    mutable densematrix U_;
+    mutable densevector theta_;
+    mutable FourierInfo info_;
 };
 
 }  // namespace gsp

@@ -39,115 +39,106 @@ def close(a, b, tol=1e-9):
     assert max((abs(x - y) for x, y in zip(a, b)), default=0.0) <= tol * max(1.0, norm(b))
 
 
-# ---- FourierOptions: the Parameter Object ---------------------------------------------------------------------------------------
+# ---- the two classes, the builder, init ----------------------------------------------------------------------------------------------
 
 
-def test_the_defaults_are_the_ones_of_the_engine():
-    o = spectral.FourierOptions()
-    assert o.method == spectral.FourierMethod.auto
-    assert (o.tolerance, o.memory_factor, o.time_budget_hours, o.exact_piece_size, o.band_count) == (1e-3, 12.0, 2.0, 48, 16)
-    assert (o.positive_semidefinite, o.twin_reduction, o.band_degree, o.window_size, o.seed) == (False, True, 0, 0, 0)
+def test_the_class_is_the_choice_and_either_kind_of_graph_goes_into_either_class():
+    sparse, dense = ring(graph.SparseGraph), ring(graph.DenseGraph)
+    for g in (sparse, dense):
+        assert type(spectral.DenseGraphFourier(g)) is spectral.DenseGraphFourier
+        assert type(spectral.SparseGraphFourier(g)) is spectral.SparseGraphFourier
+        assert isinstance(spectral.DenseGraphFourier(g), spectral.GraphFourierTransform)
+        assert isinstance(spectral.SparseGraphFourier(g), spectral.GraphFourierTransform)
+    assert spectral.DenseGraphFourier(sparse).theta().tolist() == spectral.DenseGraphFourier(dense).theta().tolist()
+    assert spectral.DenseGraphFourier(dense).size() == 12
+    assert "size=12" in repr(spectral.DenseGraphFourier(dense))
 
 
-def test_options_are_keyword_only_and_immutable():
-    with pytest.raises(TypeError):
-        spectral.FourierOptions("band")
-    o = spectral.FourierOptions(tolerance=1e-4)
-    with pytest.raises(AttributeError):
-        o.tolerance = 0.5
-    assert o.tolerance == 1e-4
+@pytest.mark.parametrize("kind", KINDS)
+def test_init_does_the_work_once_and_forward_does_it_if_you_did_not(kind):
+    g = ring(kind, 9)
+    f = spectral.DenseGraphFourier(g)
+    assert f.size() == 9
+    assert (f.info().kept, f.info().complete) == (0, False)  # nothing computed yet
+    assert f.init() is f  # the transform comes back, so calls chain
+    basis = f.basis.tolist()
+    assert f.init().basis.tolist() == basis  # idempotent
+    assert (f.info().kept, f.info().complete) == (9, True)
+    lazy = spectral.DenseGraphFourier(g)
+    close(lazy.forward(sample(9)).tolist(), f.forward(sample(9)).tolist(), 1e-12)  # no init() call
+    assert lazy.info().complete
+    s = spectral.SparseGraphFourier(g)
+    assert s.init() is s
+    assert s.reason  # the sparse engine has decided, and says why
+
+
+def test_the_builder_of_the_sparse_engine_chains_and_comes_before_init():
+    g = ring(graph.SparseGraph, 60)
+    f = spectral.SparseGraphFourier(g)
+    assert f.set_method("band").set_band_count(8).set_tolerance(1e-2).set_seed(5) is f
+    assert f.set_memory_factor(10.0).set_time_budget_hours(1.0).set_positive_semidefinite(True) is f
+    assert f.set_twin_reduction(False).set_exact_piece_size(24).set_band_degree(0).set_window_size(0) is f
+    assert f.init().info().method == spectral.FourierMethod.band
+    with pytest.raises(RuntimeError):  # the settings come before init()
+        f.set_tolerance(1e-3)
 
 
 @pytest.mark.parametrize(
-    ("bad", "word"),
+    ("setter", "value", "word"),
     [
-        ({"tolerance": 0.0}, "tolerance"),
-        ({"tolerance": 1.0}, "tolerance"),
-        ({"memory_factor": -1.0}, "memory"),
-        ({"time_budget_hours": 0.0}, "time"),
-        ({"exact_piece_size": -1}, "piece"),
-        ({"band_count": 1}, "band"),
-        ({"band_degree": -1}, "degree"),
-        ({"window_size": -1}, "window"),
-        ({"method": "magic"}, "unknown method"),
+        ("set_tolerance", 0.0, "tolerance"),
+        ("set_tolerance", 1.0, "tolerance"),
+        ("set_memory_factor", -1.0, "memory"),
+        ("set_time_budget_hours", 0.0, "time"),
+        ("set_exact_piece_size", -1, "piece"),
+        ("set_band_count", 1, "band"),
+        ("set_band_degree", -1, "degree"),
+        ("set_window_size", -1, "window"),
     ],
 )
-def test_a_setting_that_cannot_be_used_is_refused_when_the_options_are_made_and_the_message_names_it(bad, word):
-    with pytest.raises(ValueError, match=word):
-        spectral.FourierOptions(**bad)
+def test_a_setting_that_cannot_be_used_is_refused_by_name(setter, value, word):
+    f = spectral.SparseGraphFourier(ring(graph.SparseGraph, 20))
+    with pytest.raises(ValueError, match="(?i)" + word):  # the message names the setting (as the C++ setter does)
+        getattr(f, setter)(value)
 
 
-def test_a_method_is_a_name_in_any_case_or_the_enum():
-    for given in ("band", "BAND", "Band"):
-        assert spectral.FourierOptions(method=given).method == spectral.FourierMethod.band
-    assert spectral.FourierOptions(method="shift-invert").method == spectral.FourierMethod.shift_invert
-    assert spectral.FourierOptions(method=spectral.FourierMethod.dense).method == spectral.FourierMethod.dense
+def test_a_method_is_a_name_in_any_case_or_the_enum_and_dense_is_not_one_of_them():
+    f = spectral.SparseGraphFourier(ring(graph.SparseGraph, 60))
+    for given in ("band", "BAND", "Band", "shift-invert", "auto", spectral.FourierMethod.band):
+        assert f.set_method(given) is f
     with pytest.raises(ValueError, match="auto, dense, shift_invert or band"):
-        spectral.FourierOptions(method="nope")
+        f.set_method("nope")
     with pytest.raises(TypeError):
-        spectral.FourierOptions(method=3)
-
-
-def test_options_are_values_compared_hashed_printed_and_copied_with_replace():
-    a = spectral.FourierOptions(method="band", seed=3)
-    assert a == spectral.FourierOptions(method="band", seed=3)
-    assert a != spectral.FourierOptions(method="band", seed=4)
-    assert hash(a) == hash(spectral.FourierOptions(method="band", seed=3))
-    assert {a: 1}[spectral.FourierOptions(method="band", seed=3)] == 1
-    assert "method='band'" in repr(a)
-    assert spectral.FourierOptions(**a.to_dict()) == a
-    b = a.replace(tolerance=1e-5, seed=9)
-    assert (b.tolerance, b.seed, b.method) == (1e-5, 9, spectral.FourierMethod.band)
-    assert (a.tolerance, a.seed) == (1e-3, 3)  # a copy: the original is as it was
-    with pytest.raises(TypeError, match="no setting"):
-        a.replace(speed=3)
-    with pytest.raises(ValueError, match="tolerance"):
-        a.replace(tolerance=2.0)
-
-
-# ---- the Factory and the Strategy ----------------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(("kind", "engine"), [(graph.DenseGraph, spectral.DenseGraphFourier), (graph.SparseGraph, spectral.SparseGraphFourier)])
-def test_the_engine_is_the_natural_one_for_the_kind_of_graph(kind, engine):
-    g = ring(kind)
-    f = g.fourier()
-    assert type(f) is engine
-    assert isinstance(f, spectral.GraphFourier)
-    assert type(spectral.fourier(g)) is engine
-    assert spectral.graph_fourier is spectral.fourier
-    assert f.size() == 12
-    assert "size=12" in repr(f)
-
-
-def test_the_options_choose_the_engine_for_either_kind_of_graph():
-    as_dense = spectral.FourierOptions(method="dense")
-    as_band = spectral.FourierOptions(method="band")
-    assert type(ring(graph.SparseGraph).fourier("laplacian", as_dense)) is spectral.DenseGraphFourier
-    assert type(ring(graph.DenseGraph).fourier("laplacian", as_band)) is spectral.SparseGraphFourier
-    assert ring(graph.SparseGraph).fourier("laplacian", as_dense).method == spectral.FourierMethod.dense
+        f.set_method(3)
+    with pytest.raises(ValueError, match="class DenseGraphFourier"):  # the class is the choice, not a setting
+        f.set_method("dense")
 
 
 def test_the_shift_is_a_name_or_the_enum_and_an_unknown_one_lists_the_right_ones():
     g = ring(graph.DenseGraph)
-    reference = g.fourier("normalized_laplacian").theta().tolist()
-    assert g.fourier(spectral.ShiftType.normalized_laplacian).theta().tolist() == reference
-    assert g.fourier("Normalized-Laplacian").theta().tolist() == reference
+    reference = spectral.DenseGraphFourier(g, "normalized_laplacian").theta().tolist()
+    assert spectral.DenseGraphFourier(g, spectral.ShiftType.normalized_laplacian).theta().tolist() == reference
+    assert spectral.DenseGraphFourier(g, "Normalized-Laplacian").theta().tolist() == reference
     assert max(reference) <= 2.0 + 1e-12  # the spectrum of the normalized Laplacian is in [0, 2]
     with pytest.raises(ValueError, match="weights, laplacian, normalized_weights or normalized_laplacian"):
-        g.fourier("combinatorial")
+        spectral.DenseGraphFourier(g, "combinatorial")
+    with pytest.raises(ValueError, match="weights, laplacian, normalized_weights or normalized_laplacian"):
+        spectral.SparseGraphFourier(g, "combinatorial")
 
 
-def test_a_graph_that_has_no_real_fourier_basis_is_refused():
+@pytest.mark.parametrize("engine", [spectral.DenseGraphFourier, spectral.SparseGraphFourier])
+def test_a_graph_that_has_no_real_fourier_basis_is_refused(engine):
     g = graph.DenseGraph(3, directed=True)
     g.set_edges([(0, 1, 1.0)], directed=True)
     with pytest.raises(ValueError, match="symmetric"):
-        g.fourier("weights")
+        engine(g, "weights")
 
 
-def test_the_two_kinds_of_graph_are_not_mixed_with_other_things():
+def test_a_graph_is_what_goes_in():
     with pytest.raises(TypeError):
-        spectral.fourier([[0.0]])
+        spectral.DenseGraphFourier([[0.0]])
+    with pytest.raises(TypeError):
+        spectral.SparseGraphFourier(3)
 
 
 # ---- the exact engine: the mathematics -------------------------------------------------------------------------------------------
@@ -155,7 +146,7 @@ def test_the_two_kinds_of_graph_are_not_mixed_with_other_things():
 
 def test_the_dense_engine_is_orthonormal_and_diagonalizes_the_laplacian():
     g = ring(graph.DenseGraph, 15)
-    f = g.fourier()
+    f = spectral.DenseGraphFourier(g)
     theta = f.theta()
     assert type(theta).__name__ == "Array"
     assert theta.tolist() == sorted(theta.tolist())  # ascending
@@ -173,7 +164,7 @@ def test_the_dense_engine_is_orthonormal_and_diagonalizes_the_laplacian():
 
 
 def test_several_signals_at_once_are_the_columns_of_a_matrix():
-    f = ring(graph.DenseGraph, 10).fourier()
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 10))
     x, y = sample(10), [2 * v for v in sample(10)]
     columns = [[x[i], y[i]] for i in range(10)]  # rows i, columns (signals)
     spectrum = f.forward(columns)
@@ -186,9 +177,8 @@ def test_several_signals_at_once_are_the_columns_of_a_matrix():
 
 def test_the_sparse_and_the_dense_engine_agree_on_a_spectral_filter():
     g = ring(graph.SparseGraph, 90)
-    exact = spectral.FourierOptions(method="shift_invert", tolerance=1e-9)
-    sp = g.fourier("laplacian", exact)
-    de = g.fourier("laplacian", spectral.FourierOptions(method="dense"))
+    sp = spectral.SparseGraphFourier(g).set_method("shift_invert").set_tolerance(1e-9).init()
+    de = spectral.DenseGraphFourier(g).init()
     x = sample(90)
 
     def heat(f):
@@ -201,7 +191,7 @@ def test_the_sparse_and_the_dense_engine_agree_on_a_spectral_filter():
 
 def test_the_band_frame_has_no_eigenvalues_and_more_coefficients_than_vertices():
     g = ring(graph.SparseGraph, 60)
-    f = g.fourier("laplacian", spectral.FourierOptions(method="band", band_count=8, tolerance=1e-2))
+    f = spectral.SparseGraphFourier(g).set_method("band").set_band_count(8).set_tolerance(1e-2)
     f.forward(sample(60))
     assert f.info().method == spectral.FourierMethod.band
     assert f.theta().tolist() == []
@@ -209,20 +199,20 @@ def test_the_band_frame_has_no_eigenvalues_and_more_coefficients_than_vertices()
 
 
 def test_the_info_says_what_the_engine_decided():
-    f = ring(graph.DenseGraph, 8).fourier()
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 8)).init()
     info = f.info()
     assert (info.method, info.n, info.kept, info.complete, info.psd) == (spectral.FourierMethod.dense, 8, 8, True, True)
     assert "dense" in info.reason
     assert info.to_dict()["kept"] == 8
     assert "FourierInfo(method='dense'" in repr(info)
-    assert ring(graph.SparseGraph, 8).fourier().reason  # the sparse engine explains itself too
+    assert spectral.SparseGraphFourier(ring(graph.SparseGraph, 8)).init().reason  # the sparse engine explains itself too
 
 
 # ---- what goes in and what comes out -----------------------------------------------------------------------------------------------
 
 
 def test_a_signal_goes_in_and_a_signal_comes_out_and_a_masked_value_enters_as_zero():
-    f = ring(graph.DenseGraph, 10).fourier()
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 10))
     s = graph.SignalDouble(sample(10))
     s[3] = None
     spectrum = f.forward(s)
@@ -235,7 +225,7 @@ def test_a_signal_goes_in_and_a_signal_comes_out_and_a_masked_value_enters_as_ze
 @pytest.mark.parametrize(("kind", "graph_signal"), [(graph.SparseGraph, graph.SparseGraphSignal), (graph.DenseGraph, graph.DenseGraphSignal)])
 def test_a_signal_on_a_graph_goes_in(kind, graph_signal):
     g = ring(kind, 10)
-    f = g.fourier()
+    f = spectral.DenseGraphFourier(g)
     gs = graph_signal(g, graph.SignalDouble(sample(10)))
     assert type(f.forward(gs)) is graph.SignalDouble
     assert f.forward(gs).to_list() == f.forward(sample(10)).tolist()
@@ -245,7 +235,7 @@ def test_a_signal_on_a_graph_goes_in(kind, graph_signal):
 
 
 def test_a_buffer_goes_in_with_its_strides_and_a_buffer_of_another_type_is_not_converted():
-    f = ring(graph.DenseGraph, 6).fourier()
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 6))
     x = sample(6)
     as_buffer = memoryview(array.array("d", x))
     close(f.forward(as_buffer).tolist(), f.forward(x).tolist(), 1e-14)
@@ -260,7 +250,7 @@ def test_a_buffer_goes_in_with_its_strides_and_a_buffer_of_another_type_is_not_c
 
 
 def test_a_size_that_does_not_fit_is_an_error_not_an_out_of_bounds_access():
-    f = ring(graph.DenseGraph, 6).fourier()
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 6))
     with pytest.raises(ValueError, match="rows"):
         f.forward([1.0, 2.0])
     with pytest.raises(ValueError, match="rows"):
@@ -273,11 +263,11 @@ def test_a_size_that_does_not_fit_is_an_error_not_an_out_of_bounds_access():
 
 def test_the_transform_belongs_to_the_matrix_it_was_made_from():
     g = ring(graph.DenseGraph, 8)
-    f = g.fourier()
+    f = spectral.DenseGraphFourier(g)
     before = f.theta().tolist()
     g.set_edges([(0, 1, 5.0)], directed=False)  # the graph changes later
     assert f.theta().tolist() == before
-    assert g.fourier().theta().tolist() != before
+    assert spectral.DenseGraphFourier(g).theta().tolist() != before
 
 
 # ---- no numpy -----------------------------------------------------------------------------------------------------------------------
@@ -296,9 +286,9 @@ def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
         for kind in (graph.SparseGraph, graph.DenseGraph):
             g = kind(8)
             g.set_edges([(i, (i + 1) % 8, 1.0) for i in range(8)], directed=False)
-            for method in ("auto", "dense", "shift_invert", "band"):
-                f = g.fourier("laplacian", spectral.FourierOptions(method=method))
-                x = f.forward([float(i) for i in range(8)])
+            engines = [spectral.DenseGraphFourier(g)] + [spectral.SparseGraphFourier(g).set_method(m) for m in ("auto", "shift_invert", "band")]
+            for f in engines:
+                x = f.init().forward([float(i) for i in range(8)])
                 f.backward(x); f.theta(); f.info(); memoryview(x); x.__dlpack__()
         print([m for m in ("numpy", "scipy", "torch") if m in sys.modules])
     """)
@@ -313,7 +303,7 @@ def test_the_numpy_method_of_a_result_without_numpy_says_what_to_do():
         g = graph.DenseGraph(4)
         g.set_edges([(0, 1, 1.0), (1, 2, 1.0)], directed=False)
         try:
-            g.fourier().theta().numpy()
+            spectral.DenseGraphFourier(g).theta().numpy()
         except ImportError as exc:
             print("NumPy is not installed" in str(exc))
     """)

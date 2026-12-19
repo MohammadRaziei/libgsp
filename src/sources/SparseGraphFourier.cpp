@@ -103,6 +103,8 @@ SparseGraphFourier& SparseGraphFourier::operator=(SparseGraphFourier&&) noexcept
 
 // ---- settings -------------------------------------------------------------------------------------------------
 SparseGraphFourier& SparseGraphFourier::setMethod(Method method) {
+    if (method == Method::Dense)
+        throw std::invalid_argument("SparseGraphFourier::setMethod: Dense is the class DenseGraphFourier, not a method of this one");
     if (method == Method::ShiftInvert && impl_->structured)
         throw std::invalid_argument("SparseGraphFourier::setMethod: a structured operator supports only the Band engine (it has no factorization)");
     impl_->settings().method = method;
@@ -163,24 +165,6 @@ SparseGraphFourier& SparseGraphFourier::setWindowSize(int eigenvalues) {
 
 SparseGraphFourier& SparseGraphFourier::setSeed(std::uint64_t seed) {
     impl_->settings().seed = seed;
-    return *this;
-}
-
-SparseGraphFourier& SparseGraphFourier::configure(const FourierOptions& options) {
-    options.validate();
-    if (options.method == Method::Dense)
-        throw std::invalid_argument("SparseGraphFourier::configure: Dense is the method of DenseGraphFourier (use makeGraphFourier)");
-    setMethod(options.method);
-    setTolerance(options.tolerance);
-    setMemoryFactor(options.memoryFactor);
-    setTimeBudgetHours(options.timeBudgetHours);
-    setPositiveSemidefinite(options.positiveSemidefinite);
-    setTwinReduction(options.twinReduction);
-    setExactPieceSize(options.exactPieceSize);
-    setBandCount(options.bandCount);
-    setBandDegree(options.bandDegree);
-    setWindowSize(options.windowSize);
-    setSeed(options.seed);
     return *this;
 }
 

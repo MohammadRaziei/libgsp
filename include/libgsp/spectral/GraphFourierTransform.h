@@ -3,8 +3,7 @@
 // A transform of a symmetric matrix L = U diag(theta) U^T maps a signal x on the vertices to its spectrum x_hat (forward) and back
 // (backward). How it does that is the engine's business: DenseGraphFourier forms U (exact, O(n^3), for graphs that fit),
 // SparseGraphFourier never does (exact or approximate, O(n log n) memory). Code that only transforms signals (filters, learning,
-// the bindings) takes a GraphFourierTransform and does not care which one it got; makeGraphFourier() (GraphFourier.h) picks the
-// engine from the kind of graph and from the FourierOptions.
+// the bindings) takes a GraphFourierTransform and does not care which one it got; you choose it by the class, and tune the sparse one with its set...() calls.
 //
 // The vector and matrix versions are the engine's; the Signal / GraphSignal versions are written once, here (a Template Method on the
 // vector ones): masked samples are zero in a Signal, so they enter the transform as zeros, and the spectrum comes back as an unmasked
@@ -37,7 +36,10 @@ public:
 
     virtual ~GraphFourierTransform() = default;
 
-    virtual FourierMethod method() const = 0;                ///< the engine in use (never Auto once the object is built)
+    /// Prepare the transform (the eigendecomposition, the factorization: this is where the time goes). Idempotent; forward() and
+    /// backward() call it when it has not been called. The engines return themselves (a covariant type), so calls chain.
+    virtual GraphFourierTransform& init() = 0;
+    virtual FourierMethod method() const = 0;                ///< the engine in use (what init() decided, for a sparse one)
     virtual Eigen::Index size() const = 0;                   ///< number of vertices n
     virtual Eigen::Index coefficientCount() const = 0;       ///< entries of x_hat (n for an exact transform, more for a frame)
     virtual FourierInfo info() const = 0;

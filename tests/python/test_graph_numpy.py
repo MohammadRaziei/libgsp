@@ -114,7 +114,7 @@ def ring(kind, n=14):
 def test_the_exact_engine_agrees_with_numpy_linalg_eigh(kind):
     g = ring(kind)
     laplacian = np.asarray(ring(graph.DenseGraph).laplacian())
-    f = g.fourier("laplacian", spectral.FourierOptions(method="dense"))
+    f = spectral.DenseGraphFourier(g)
     assert np.allclose(f.theta().numpy(), np.linalg.eigvalsh(laplacian), atol=1e-10)
     basis = f.basis.numpy()  # no copy of the Array's memory: a view
     assert np.allclose(basis.T @ basis, np.eye(14), atol=1e-12)
@@ -123,7 +123,7 @@ def test_the_exact_engine_agrees_with_numpy_linalg_eigh(kind):
 
 
 def test_numpy_arrays_go_into_a_transform_with_any_order_of_memory_and_only_float64():
-    f = ring(graph.DenseGraph).fourier()
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph))
     x = np.sin(np.arange(14) * 0.7)
     expected = np.linalg.eigh(np.asarray(ring(graph.DenseGraph).laplacian()))[1].T @ x
     assert np.allclose(np.abs(f.forward(x).numpy()), np.abs(expected), atol=1e-10)  # up to the sign of each eigenvector
@@ -137,7 +137,7 @@ def test_numpy_arrays_go_into_a_transform_with_any_order_of_memory_and_only_floa
 
 
 def test_a_numpy_result_shares_the_memory_of_the_array_it_came_from():
-    f = ring(graph.DenseGraph).fourier()
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph))
     spectrum = f.forward(np.ones(14))
     view = spectrum.numpy()
     view[0] = 123.0

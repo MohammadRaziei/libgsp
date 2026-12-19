@@ -57,7 +57,6 @@
 
 #include "libgsp/Signal.h"
 #include "libgsp/spectral/FourierInfo.h"
-#include "libgsp/spectral/FourierOptions.h"
 #include "libgsp/spectral/GraphFourierTransform.h"
 #include "libgsp/spectral/SpectralTypes.h"
 #include "libgsp/utils/Types.h"
@@ -133,13 +132,9 @@ public:
     /// Seeds every pseudo-random choice (all of them are deterministic); default 0.
     SparseGraphFourier& setSeed(std::uint64_t seed);
 
-    /// All the settings at once (FourierOptions, checked by validate()): the same as the set...() calls above, in one value.
-    /// Like them it comes before init(); `options.method` may be Auto, ShiftInvert or Band (Dense is DenseGraphFourier's).
-    SparseGraphFourier& configure(const FourierOptions& options);
-
     /// Probe the matrix, choose the engine and prepare it.  Cheap (one symbolic analysis + a few Lanczos runs).
     /// Called automatically by the first forward()/backward().  Returns *this so it can be chained.  Ends the settings.
-    SparseGraphFourier& init();
+    SparseGraphFourier& init() override;
 
     Eigen::Index size() const override;
     Method method() const override;      ///< Auto until init() has run
