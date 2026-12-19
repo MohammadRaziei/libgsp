@@ -10,6 +10,7 @@
 #include "libgsp/learning/Kernels.h"
 #include "libgsp/learning/GraphLearningLogDegrees.h"
 #include "libgsp/learning/GraphLearningUtils.h"
+#include "libgsp/learning/ThetaSelection.h"
 #include "libgsp/learning/LearnGraph.h"
 
 

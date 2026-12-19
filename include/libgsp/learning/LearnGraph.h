@@ -122,7 +122,7 @@ Graph<Matrix> learnGraph(const Eigen::MatrixXd& points,
 
         GraphLearningLogDegrees<Eigen::MatrixXd> learner;
         detail::configureLearner(learner, options);
-        theta = learner.calc_theta(Z, options.k);
+        theta = learning::selectTheta(Z, options.k);
         detail::checkTheta(theta);
 
         Eigen::MatrixXd Wd = learner.compute(Eigen::MatrixXd(Z * theta));
@@ -143,15 +143,12 @@ Graph<Matrix> learnGraph(const Eigen::MatrixXd& points,
                     throw std::invalid_argument("learnGraph: duplicate points");
                 }
 
-        const SparseD D2 = D.cwiseProduct(D);                                    // squared distances
-        SparseD Zdir = D2;
+        SparseD Zdir = D.cwiseProduct(D);                                        // squared distances
         Zdir.prune([](int i, int j, double) { return i != j; });
-        const Eigen::MatrixXd Zsorted = sortedNeighborValues(D2);
 
         GraphLearningLogDegrees<SparseD> learner;
         detail::configureLearner(learner, options);
-        // calc_theta does not use the learner's state; Z_sorted is dense whatever the solver's type
-        theta = GraphLearningLogDegrees<Eigen::MatrixXd>().calc_theta(Zsorted, options.k, false, /*is_sorted=*/true);
+        theta = learning::selectTheta(Zdir, options.k);   // rows of the directed kNN matrix
         detail::checkTheta(theta);
 
         const SparseD Zsym = symmetrize(Zdir, SymmetrizeMode::Full);
