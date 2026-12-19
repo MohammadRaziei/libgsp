@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from libgsp import graph
+from libgsp import graph, spectral
 
 np = pytest.importorskip("numpy")
 
@@ -97,3 +97,49 @@ def test_a_numpy_matrix_times_a_signal_with_any_order_of_memory():
     assert s.mul(path(graph.DenseGraph).laplacian().numpy()).to_list() == expected  # what a graph gives, as numpy
     with pytest.raises(TypeError):
         s.mul(laplacian.astype(np.float32))
+
+
+# ---- spectral ---------------------------------------------------------------------------------------------------------------------
+
+
+def ring(kind, n=14):
+    g = kind(n)
+    edges = [(i, (i + 1) % n, 1.0 + 0.1 * (i % 3)) for i in range(n)]
+    edges += [(i, i + 5, 0.5) for i in range(0, n - 5, 7)]
+    g.set_edges(edges, directed=False)
+    return g
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_exact_engine_agrees_with_numpy_linalg_eigh(kind):
+    g = ring(kind)
+    laplacian = np.asarray(ring(graph.DenseGraph).laplacian())
+    f = g.fourier("laplacian", spectral.FourierOptions(method="dense"))
+    assert np.allclose(f.theta().numpy(), np.linalg.eigvalsh(laplacian), atol=1e-10)
+    basis = f.basis.numpy()  # no copy of the Array's memory: a view
+    assert np.allclose(basis.T @ basis, np.eye(14), atol=1e-12)
+    assert np.allclose(basis @ np.diag(f.theta().numpy()) @ basis.T, laplacian, atol=1e-11)
+    assert np.from_dlpack(f.basis).shape == (14, 14)
+
+
+def test_numpy_arrays_go_into_a_transform_with_any_order_of_memory_and_only_float64():
+    f = ring(graph.DenseGraph).fourier()
+    x = np.sin(np.arange(14) * 0.7)
+    expected = np.linalg.eigh(np.asarray(ring(graph.DenseGraph).laplacian()))[1].T @ x
+    assert np.allclose(np.abs(f.forward(x).numpy()), np.abs(expected), atol=1e-10)  # up to the sign of each eigenvector
+    assert np.allclose(f.forward(np.stack([x, x], axis=1)).numpy()[:, 1], f.forward(x).numpy())  # columns
+    assert np.allclose(f.forward(np.asfortranarray(np.stack([x, 2 * x], axis=1))).numpy()[:, 1], 2 * f.forward(x).numpy())
+    assert np.allclose(f.forward(np.repeat(x, 2)[::2]).numpy(), f.forward(x).numpy())  # a strided view
+    assert np.allclose(f.backward(f.forward(x)).numpy(), x, atol=1e-12)
+    for wrong in (x.astype(np.float32), np.arange(14)):
+        with pytest.raises(TypeError):
+            f.forward(wrong)
+
+
+def test_a_numpy_result_shares_the_memory_of_the_array_it_came_from():
+    f = ring(graph.DenseGraph).fourier()
+    spectrum = f.forward(np.ones(14))
+    view = spectrum.numpy()
+    view[0] = 123.0
+    assert spectrum.tolist()[0] == 123.0
+    assert np.from_dlpack(spectrum)[0] == 123.0

@@ -89,3 +89,13 @@ struct polybind::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> {
         return nanobind::make_tuple(array_of(std::move(rows)), array_of(std::move(cols)), array_of(std::move(values)));
     }
 };
+
+namespace gsp_py {
+// An Eigen vector, matrix or sparse matrix as the Python object its kind makes (an Array, or the COO triple), for a binding that
+// builds its results by hand (with the GIL held).
+template <class M>
+nanobind::object to_array(M&& m) {
+    using K = polybind::nanobind_backend::kind<std::decay_t<M>>;
+    return nanobind::object(K::wrap(std::decay_t<M>(std::forward<M>(m))));
+}
+}  // namespace gsp_py

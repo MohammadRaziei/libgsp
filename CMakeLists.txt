@@ -195,7 +195,8 @@ if(DEFINED PYTHON_PROJECT_NAME)
             ${NB_MODULE_SOURCES}
         )
 
-        target_include_directories(${NB_MODULE} PRIVATE include src/sources)
+        # common/: what the modules share (the kinds of polybind, how buffers and lists are read)
+        target_include_directories(${NB_MODULE} PRIVATE include src/sources src/bindings/python/common)
         target_link_libraries(${NB_MODULE} PRIVATE libgsp::libgsp polybind::polybind)
         target_compile_definitions(${NB_MODULE}  PRIVATE NB_MODULE_NAME=${NB_MODULE})
     endforeach()

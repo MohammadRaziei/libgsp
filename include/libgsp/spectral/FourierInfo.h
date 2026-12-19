@@ -13,7 +13,8 @@ namespace gsp {
 enum class FourierMethod {
     Auto,         ///< decide in init() from the factor fill-in and a time model
     ShiftInvert,  ///< force the exact method (init() throws if the factor would not fit the memory rule)
-    Band          ///< force the approximate band frame
+    Band,         ///< force the approximate band frame
+    Dense         ///< the exact dense eigendecomposition (DenseGraphFourier): O(n^3) time, O(n^2) memory, any size you can afford
 };
 
 struct FourierInfo {

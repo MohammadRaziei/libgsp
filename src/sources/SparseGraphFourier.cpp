@@ -166,6 +166,24 @@ SparseGraphFourier& SparseGraphFourier::setSeed(std::uint64_t seed) {
     return *this;
 }
 
+SparseGraphFourier& SparseGraphFourier::configure(const FourierOptions& options) {
+    options.validate();
+    if (options.method == Method::Dense)
+        throw std::invalid_argument("SparseGraphFourier::configure: Dense is the method of DenseGraphFourier (use makeGraphFourier)");
+    setMethod(options.method);
+    setTolerance(options.tolerance);
+    setMemoryFactor(options.memoryFactor);
+    setTimeBudgetHours(options.timeBudgetHours);
+    setPositiveSemidefinite(options.positiveSemidefinite);
+    setTwinReduction(options.twinReduction);
+    setExactPieceSize(options.exactPieceSize);
+    setBandCount(options.bandCount);
+    setBandDegree(options.bandDegree);
+    setWindowSize(options.windowSize);
+    setSeed(options.seed);
+    return *this;
+}
+
 SparseGraphFourier& SparseGraphFourier::init() {
     impl_->init();
     return *this;
@@ -214,18 +232,6 @@ SparseGraphFourier::densevector SparseGraphFourier::backward() {
     if (!impl_->haveLast) throw std::logic_error("SparseGraphFourier::backward() without argument needs a previous forward() call");
     if (impl_->lastXhat.cols() != 1) throw std::logic_error("SparseGraphFourier::backward(): the last forward() had several signals; pass x_hat explicitly");
     return impl_->backwardMat(impl_->lastXhat).col(0);
-}
-
-gsp::Signal<double> SparseGraphFourier::forward(const gsp::Signal<double>& signal) {
-    if (static_cast<Eigen::Index>(signal.size()) != impl_->n)
-        throw std::invalid_argument("SparseGraphFourier::forward: signal has " + std::to_string(signal.size()) + " samples, the graph has " + std::to_string(impl_->n));
-    densevector x = signal.signal();  // masked samples are already zero
-    return gsp::Signal<double>(forward(x));
-}
-
-gsp::Signal<double> SparseGraphFourier::backward(const gsp::Signal<double>& spectrum) {
-    densevector xh = spectrum.signal();
-    return gsp::Signal<double>(backward(xh));
 }
 
 const SparseGraphFourier::densevector& SparseGraphFourier::theta() const { return impl_->theta(); }

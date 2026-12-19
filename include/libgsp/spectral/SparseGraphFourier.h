@@ -57,6 +57,8 @@
 
 #include "libgsp/Signal.h"
 #include "libgsp/spectral/FourierInfo.h"
+#include "libgsp/spectral/FourierOptions.h"
+#include "libgsp/spectral/GraphFourierTransform.h"
 #include "libgsp/spectral/SpectralTypes.h"
 #include "libgsp/utils/Types.h"
 
@@ -65,13 +67,13 @@ namespace gsp {
 template <class Matrix, class T>
 class GraphSignal;  // libgsp/GraphSignal.h
 
-class SparseGraphFourier {
+class SparseGraphFourier final : public GraphFourierTransform {
 public:
     using Method = FourierMethod;
     using Info = FourierInfo;
     using scalar_type = double;
-    using densevector = gsp::densevector_t<scalar_type>;
-    using densematrix = gsp::densematrix_t<scalar_type>;
+    using densevector = GraphFourierTransform::densevector;
+    using densematrix = GraphFourierTransform::densematrix;
     using sparsematrix = gsp::sparsematrix_t<scalar_type>;
 
     /// L must be square and symmetric (up to 1e-10 relative); throws std::invalid_argument.  Any size is accepted
@@ -85,7 +87,7 @@ public:
 
     /// Build from a SPARSE gsp::Graph.  A dense graph does not compile (use the dense graph Fourier transform).
     template <class GraphT>
-    static SparseGraphFourier fromGraph(GraphT& graph, ShiftType shift = ShiftType::Laplacian) {
+    static SparseGraphFourier fromGraph(const GraphT& graph, ShiftType shift = ShiftType::Laplacian) {
         switch (shift) {
             case ShiftType::Weights:             return SparseGraphFourier(toSparse(graph.weights()));
             case ShiftType::Laplacian:           return SparseGraphFourier(toSparse(graph.laplacian()));
@@ -131,68 +133,43 @@ public:
     /// Seeds every pseudo-random choice (all of them are deterministic); default 0.
     SparseGraphFourier& setSeed(std::uint64_t seed);
 
+    /// All the settings at once (FourierOptions, checked by validate()): the same as the set...() calls above, in one value.
+    /// Like them it comes before init(); `options.method` may be Auto, ShiftInvert or Band (Dense is DenseGraphFourier's).
+    SparseGraphFourier& configure(const FourierOptions& options);
+
     /// Probe the matrix, choose the engine and prepare it.  Cheap (one symbolic analysis + a few Lanczos runs).
     /// Called automatically by the first forward()/backward().  Returns *this so it can be chained.  Ends the settings.
     SparseGraphFourier& init();
 
-    Eigen::Index size() const;
-    Method method() const;               ///< Auto until init() has run
+    Eigen::Index size() const override;
+    Method method() const override;      ///< Auto until init() has run
     const std::string& reason() const;
-    Info info() const;
+    Info info() const override;
 
     /// Number of entries of x_hat (see the layout above).
-    Eigen::Index coefficientCount() const;
+    Eigen::Index coefficientCount() const override;
 
     /// x (n) -> x_hat.  The result is remembered, so backward() without an argument inverts it.
-    densevector forward(const densevector& x);
+    densevector forward(const densevector& x) override;
     /// Several signals at once (columns): the basis is regenerated ONCE for all of them.
-    densematrix forward(const densematrix& X);
+    densematrix forward(const densematrix& X) override;
 
     /// Inverse transform of ANY x_hat of the right size (it need not come from forward()).
-    densevector backward(const densevector& xhat);
-    densematrix backward(const densematrix& Xhat);
+    densevector backward(const densevector& xhat) override;
+    densematrix backward(const densematrix& Xhat) override;
+    // the Signal / GraphSignal versions are the ones of GraphFourierTransform
+    using GraphFourierTransform::backward;
+    using GraphFourierTransform::forward;
 
-    /// Any other Eigen expression (X.col(c), VectorXd::Random(n), 2.0 * x, ...) is routed to the vector or the matrix
-    /// version by its shape, so that such calls are not ambiguous.
-    template <class D, class = typename std::enable_if<D::ColsAtCompileTime == 1>::type>
-    densevector forward(const Eigen::MatrixBase<D>& x) {
-        return forward(densevector(x));
-    }
-    template <class D, class = typename std::enable_if<D::ColsAtCompileTime != 1>::type, class = void>
-    densematrix forward(const Eigen::MatrixBase<D>& X) {
-        return forward(densematrix(X));
-    }
-    template <class D, class = typename std::enable_if<D::ColsAtCompileTime == 1>::type>
-    densevector backward(const Eigen::MatrixBase<D>& xhat) {
-        return backward(densevector(xhat));
-    }
-    template <class D, class = typename std::enable_if<D::ColsAtCompileTime != 1>::type, class = void>
-    densematrix backward(const Eigen::MatrixBase<D>& Xhat) {
-        return backward(densematrix(Xhat));
-    }
     /// Inverse of the x_hat produced by the last forward() call.
     densevector backward();
-
-    /// Signals (libgsp/Signal.h).  Masked samples are zero in a Signal, so they enter the transform as zeros.  The
-    /// spectrum comes back as an unmasked Signal<double> of coefficientCount() samples.
-    gsp::Signal<double> forward(const gsp::Signal<double>& signal);
-    gsp::Signal<double> backward(const gsp::Signal<double>& spectrum);
-    /// A signal living on a graph (libgsp/GraphSignal.h); the graph must have size() vertices.  The graph itself is
-    /// NOT used (the transform belongs to the matrix this object was built from): this only checks the size.
-    template <class Matrix, class T>
-    gsp::Signal<double> forward(GraphSignal<Matrix, T>& graphSignal) {
-        if (static_cast<Eigen::Index>(graphSignal.graph().numNodes()) != size())
-            throw std::invalid_argument("SparseGraphFourier::forward: the graph of the signal has a different number of vertices");
-        densevector x = graphSignal.signal().signal().template cast<double>();
-        return gsp::Signal<double>(forward(x));
-    }
 
     /// Eigenvalues aligned with x_hat.  Needs the basis: the first call may run one pass.  Empty when the engine is
     /// a band frame (then x_hat has no eigenvalues).  Eigenvalues inside a (numerically) repeated eigenspace are
     /// replaced by their common mean.
-    const densevector& theta() const;
+    const densevector& theta() const override;
     /// Permutation that sorts theta() ascending: theta()[spectralOrder()[0]] is the smallest.
-    std::vector<Eigen::Index> spectralOrder() const;
+    std::vector<Eigen::Index> spectralOrder() const override;
 
 private:
     struct Impl;
