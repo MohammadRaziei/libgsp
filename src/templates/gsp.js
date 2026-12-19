@@ -42,17 +42,19 @@
     return [[lo[0] - m, lo[1] - m, 0], [hi[0] + m, lo[1] - m, 0], [hi[0] + m, hi[1] + m, 0], [lo[0] - m, hi[1] + m, 0]];
   }
 
+  // The pivot (the middle of the graph, the origin after Scene centres the data) stays at the screen centre,
+  // so rotating turns the graph about its own middle instead of re-centring on the rotated bounding box.
   function fit(d, cam, keep) {
-    var x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    var ex = 1e-9, ey = 1e-9;  // furthest reach from the pivot, per screen axis
     var pts = d.nodes.map(function (n) { return n.p; }).concat(d.stems.map(function (t) { return t.q; }));
     if (d.planar && cam.el <= 80) pts = pts.concat(planeCorners(d));
     pts.forEach(function (p) {
       var q = rotate(p, cam.az, cam.el);
-      x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
+      ex = Math.max(ex, Math.abs(q[0])); ey = Math.max(ey, Math.abs(q[1]));
     });
     var right = d.bar.length ? 70 : 0;
-    if (!keep) cam.k = Math.min((W - 120 - right) / Math.max(x1 - x0, 1e-9), (H - 110) / Math.max(y1 - y0, 1e-9));
-    cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.w = (W - right) / 2;
+    if (!keep) cam.k = Math.min((W - 120 - right) / (2 * ex), (H - 110) / (2 * ey));
+    cam.x = 0; cam.y = 0; cam.w = (W - right) / 2;
   }
 
   /* The scene as a flat, far-to-near list of 2D shapes: both backends draw this list. */
@@ -138,10 +140,201 @@
 
   function download(name, url) { var a = document.createElement('a'); a.download = name; a.href = url; a.click(); }
 
+  var BTN = 'border:1px solid var(--gsp-btn-line);background:var(--gsp-btn-bg);color:var(--gsp-fg);border-radius:6px;padding:3px 9px;cursor:pointer';
+  var ICON_BTN = 'display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;background:transparent;color:var(--gsp-fg);border-radius:6px;cursor:pointer';
+  // 16x16 line icons drawn with currentColor, so they follow the theme
+  var ICONS = {
+    top: '<rect x="3" y="3" width="10" height="10" rx="1"/><circle cx="8" cy="8" r="1.6"/>',
+    tilt: '<path d="M8 2l5 3v6l-5 3-5-3V5z"/><path d="M8 8l5-3M8 8L3 5M8 8v6"/>',
+    zoomin: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 7h4M7 5v4"/>',
+    zoomout: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 7h4"/>',
+    reset: '<path d="M2.5 8L8 3l5.5 5M4 7v6h8V7"/>',
+    save: '<path d="M8 2v8M4.5 7L8 10.5 11.5 7M3 13h10"/>'
+  };
+  function button(parent, label, fn, icon) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.onclick = fn;
+    if (icon && ICONS[icon]) {
+      b.style.cssText = ICON_BTN;
+      b.innerHTML = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[icon] + '</svg>';
+      b.setAttribute('aria-label', label);
+      b.onmouseenter = function () { b.style.background = 'var(--gsp-btn-bg)'; b.style.borderColor = 'var(--gsp-btn-line)'; };
+      b.onmouseleave = function () { b.style.background = 'transparent'; b.style.borderColor = 'transparent'; };
+    } else {
+      b.textContent = label; b.style.cssText = BTN;
+    }
+    parent.appendChild(b); return b;
+  }
+
+
+  // ---- 2D plots: the SVG is drawn by the library; zoom and pan re-map it and redraw grid and ticks.
+  function niceTicks(lo, hi) {
+    var out = [];
+    if (!isFinite(lo) || !isFinite(hi) || !(hi > lo)) return out;
+    var raw = (hi - lo) / 6, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    var step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, eps = step * 1e-9;
+    var first = Math.ceil((lo - eps) / step);
+    for (var i = 0; i <= 200; i++) {
+      var v = (first + i) * step;
+      if (v > hi + eps) break;
+      out.push(Math.abs(v) < eps ? 0 : v);
+    }
+    return out;
+  }
+
+  function logTicks(lo, hi) {
+    var out = [];
+    if (!(lo > 0) || !(hi > lo) || !isFinite(hi)) return out;
+    var k0 = Math.ceil(Math.log10(lo) - 1e-9), k1 = Math.floor(Math.log10(hi) + 1e-9), fine = (k1 - k0) < 2;
+    for (var k = k0 - (fine ? 1 : 0); k <= k1; k++) {
+      [1, 2, 5].forEach(function (m) {
+        if (m !== 1 && !fine) return;
+        var v = m * Math.pow(10, k);
+        if (v >= lo * (1 - 1e-9) && v <= hi * (1 + 1e-9)) out.push(v);
+      });
+    }
+    return out;
+  }
+
+  function tickText(v) {
+    if (!isFinite(v)) return '';
+    return Math.abs(v) < 1e-12 ? '0' : String(parseFloat(v.toPrecision(6)));
+  }
+
+  function svgEl(name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function mount2d(root, d) {
+    var stage = root.querySelector('.gsp-stage'), svg = stage.querySelector('svg');
+    var meta = svg && JSON.parse(svg.getAttribute('data-gsp-plot2d') || 'null');
+    if (!meta) return;
+    var ML = meta.ml, MT = meta.mt, PW = meta.pw, PH = meta.ph, ui = d.ui || {};
+
+    // limits are tracked in axis units: log10 of the value on a log axis
+    function lims(a) { return a.log ? [Math.log10(a.lo), Math.log10(a.hi)] : [a.lo, a.hi]; }
+    var home = { x: lims(meta.x), y: lims(meta.y) };
+    var cur = { x: home.x.slice(), y: home.y.slice() };
+    function span(l) { return l[1] - l[0]; }
+
+    var segs = [].slice.call(svg.querySelectorAll('.gsp-seg'));
+    segs.forEach(function (p) { p.style.vectorEffect = 'non-scaling-stroke'; });
+    var dots = [].slice.call(svg.querySelectorAll('circle.gsp-pt')).map(function (c) { return { el: c, x: +c.getAttribute('cx'), y: +c.getAttribute('cy') }; });
+    var texts = [].slice.call(svg.querySelectorAll('.gsp-layer text')).map(function (t) { return { el: t, x: +t.getAttribute('x'), y: +t.getAttribute('y') }; });
+    var axesG = svg.querySelector('.gsp-axes'), grid = svg.querySelector('.gsp-grid');
+
+    function ticks(a, l) {
+      var lo = a.log ? Math.pow(10, l[0]) : l[0], hi = a.log ? Math.pow(10, l[1]) : l[1];
+      if (a.ticks && a.ticks.length) return a.ticks.filter(function (t) { return isFinite(t) && t >= lo && t <= hi; });
+      return a.log ? logTicks(lo, hi) : niceTicks(lo, hi);
+    }
+    function unit(a, l, v) { return ((a.log ? Math.log10(v) : v) - l[0]) / span(l); }
+
+    function drawAxes() {
+      var xt = ticks(meta.x, cur.x), yt = ticks(meta.y, cur.y), gd = '';
+      if (axesG) while (axesG.firstChild) axesG.removeChild(axesG.firstChild);
+      xt.forEach(function (t) {
+        var p = ML + unit(meta.x, cur.x, t) * PW;
+        if (!isFinite(p)) return;
+        gd += 'M' + p + ' ' + MT + 'V' + (MT + PH);
+        if (meta.frame && axesG) {
+          axesG.appendChild(svgEl('line', { 'class': 'gsp-tick', x1: p, y1: MT + PH, x2: p, y2: MT + PH + 4 }));
+          axesG.appendChild(svgEl('text', { x: p, y: MT + PH + 18, 'text-anchor': 'middle' }, tickText(t)));
+        }
+      });
+      yt.forEach(function (t) {
+        var p = MT + PH - unit(meta.y, cur.y, t) * PH;
+        if (!isFinite(p)) return;
+        gd += 'M' + ML + ' ' + p + 'H' + (ML + PW);
+        if (meta.frame && axesG) {
+          axesG.appendChild(svgEl('line', { 'class': 'gsp-tick', x1: ML - 4, y1: p, x2: ML, y2: p }));
+          axesG.appendChild(svgEl('text', { x: ML - 8, y: p, dy: '0.32em', 'text-anchor': 'end' }, tickText(t)));
+        }
+      });
+      if (meta.grid) {
+        if (!grid) { grid = svgEl('path', { 'class': 'gsp-grid' }); svg.insertBefore(grid, svg.querySelector('clipPath')); }
+        grid.setAttribute('d', gd);
+      }
+    }
+
+    // x' = a*x + b for every drawn coordinate, derived from how the limits moved since the first draw
+    function apply() {
+      var ax = span(home.x) / span(cur.x), bx = ML * (1 - ax) + (home.x[0] - cur.x[0]) / span(cur.x) * PW;
+      var ay = span(home.y) / span(cur.y), by = (MT + PH) * (1 - ay) - PH * (home.y[0] - cur.y[0]) / span(cur.y);
+      var tr = 'matrix(' + ax + ' 0 0 ' + ay + ' ' + bx + ' ' + by + ')';
+      segs.forEach(function (p) { p.setAttribute('transform', tr); });
+      dots.forEach(function (o) { o.el.setAttribute('cx', ax * o.x + bx); o.el.setAttribute('cy', ay * o.y + by); });
+      texts.forEach(function (o) { o.el.setAttribute('x', ax * o.x + bx); o.el.setAttribute('y', ay * o.y + by); });
+      drawAxes();
+    }
+
+    function clamp(v) { return Math.max(0, Math.min(1, v)); }
+    function at(ev) {
+      var pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+      var q = pt.matrixTransform(svg.getScreenCTM().inverse());
+      return { x: q.x, y: q.y, ux: clamp((q.x - ML) / PW), uy: clamp(1 - (q.y - MT) / PH) };
+    }
+    function zoomAt(ux, uy, f) {
+      [['x', ux], ['y', uy]].forEach(function (a) {
+        var l = cur[a[0]], s = span(l), c = l[0] + a[1] * s, ns = s / f;
+        cur[a[0]] = [c - a[1] * ns, c + (1 - a[1]) * ns];
+      });
+      apply();
+    }
+    function reset() { cur = { x: home.x.slice(), y: home.y.slice() }; apply(); }
+    function saveFile() {
+      var copy = svg.cloneNode(true);
+      copy.setAttribute('xmlns', NS);
+      copy.removeAttribute('data-gsp-plot2d');
+      download('graph.svg', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy)));
+    }
+
+    svg.style.touchAction = 'none';
+    svg.style.cursor = 'grab';
+    svg.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var q = at(e);
+      zoomAt(q.ux, q.uy, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    }, { passive: false });
+    var drag = null;
+    svg.addEventListener('pointerdown', function (e) {
+      var q = at(e);
+      drag = { x: q.x, y: q.y, lx: cur.x.slice(), ly: cur.y.slice() };
+      svg.setPointerCapture(e.pointerId); svg.style.cursor = 'grabbing';
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var q = at(e), dx = (q.x - drag.x) / PW, dy = (q.y - drag.y) / PH;
+      cur.x = [drag.lx[0] - dx * span(drag.lx), drag.lx[1] - dx * span(drag.lx)];
+      cur.y = [drag.ly[0] + dy * span(drag.ly), drag.ly[1] + dy * span(drag.ly)];
+      apply();
+    });
+    function end() { drag = null; svg.style.cursor = 'grab'; }
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    svg.addEventListener('dblclick', reset);
+
+    if (ui.toolbar !== 'off') {
+      var bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
+      [
+        { icon: 'zoomin', title: 'Zoom in', run: function () { zoomAt(0.5, 0.5, 1.25); } },
+        { icon: 'zoomout', title: 'Zoom out', run: function () { zoomAt(0.5, 0.5, 0.8); } },
+        { icon: 'reset', title: 'Reset view', run: reset },
+        { icon: 'save', title: 'Save SVG', run: saveFile }
+      ].forEach(function (t) { button(bar, t.title, t.run, t.icon).title = t.title; });
+      root.insertBefore(bar, stage);
+    }
+  }
+
   function mount(root) {
     if (!root || root.gspMounted) return;
     root.gspMounted = true;
     var d = JSON.parse(root.querySelector('script[type="application/json"]').textContent);
+    if (d.kind === 'plot2d') { mount2d(root, d); return; }
     var mode = root.getAttribute('data-mode'), stage = root.querySelector('.gsp-stage');
     var cam = { az: d.az, el: d.el };
     fit(d, cam);
@@ -192,17 +385,11 @@
       svg.style.display = name === 'svg' ? 'block' : 'none';
       if (box) box.style.display = name === 'webgl' ? 'block' : 'none';
       Object.keys(tabs).forEach(function (k) { tabs[k].style.fontWeight = k === name ? '700' : '400'; });
-      if (save) save.textContent = name === 'svg' ? 'Save SVG' : 'Save PNG';
+      if (save) { save.title = name === 'svg' ? 'Save SVG' : 'Save PNG'; save.setAttribute('aria-label', save.title); }
       render();
     }
 
     var ui = d.ui || {};
-    var BTN = 'border:1px solid var(--gsp-btn-line);background:var(--gsp-btn-bg);color:var(--gsp-fg);border-radius:6px;padding:3px 9px;cursor:pointer';
-    function button(parent, label, fn) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.textContent = label; b.style.cssText = BTN; b.onclick = fn;
-      parent.appendChild(b); return b;
-    }
     function view(az, el) { cam.az = az; cam.el = el; fit(d, cam); render(); }
     function zoom(f) { cam.k *= f; render(); }
     function saveFile() {
@@ -226,21 +413,21 @@
     // that lacks one (say, no camera) simply gets no such buttons. ui.toolbar === 'off' removes the bar.
     var caps = { camera: true, zoom: true, save: true };
     var tools = [
-      { cap: 'camera', label: 'Top', title: 'Top view', run: function () { view(0, 90); } },
-      { cap: 'camera', label: 'Tilt', title: 'Tilted view', run: function () { view(-20, 35); } },
-      { cap: 'zoom', label: '+', title: 'Zoom in', run: function () { zoom(1.25); } },
-      { cap: 'zoom', label: '\u2212', title: 'Zoom out', run: function () { zoom(0.8); } },
-      { cap: 'camera', label: 'Reset', title: 'Reset camera and zoom', run: function () { view(d.az, d.el); } },
-      { cap: 'save', label: 'Save SVG', id: 'save', run: saveFile }
+      { cap: 'camera', icon: 'top', title: 'Top view', run: function () { view(0, 90); } },
+      { cap: 'camera', icon: 'tilt', title: 'Tilted view', run: function () { view(-20, 35); } },
+      { cap: 'zoom', icon: 'zoomin', title: 'Zoom in', run: function () { zoom(1.25); } },
+      { cap: 'zoom', icon: 'zoomout', title: 'Zoom out', run: function () { zoom(0.8); } },
+      { cap: 'camera', icon: 'reset', title: 'Reset camera and zoom', run: function () { view(d.az, d.el); } },
+      { cap: 'save', icon: 'save', title: 'Save SVG', id: 'save', run: saveFile }
     ];
     var save = null;
     if (ui.toolbar !== 'off') {
       var bar = document.createElement('div');
-      bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
+      bar.style.cssText = 'display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
       tools.forEach(function (t) {
         if (!caps[t.cap]) return;
-        var b = button(bar, t.label, t.run);
-        if (t.title) b.title = t.title;
+        var b = button(bar, t.title, t.run, t.icon);
+        b.title = t.title;
         if (t.id === 'save') save = b;
       });
       root.insertBefore(bar, stage);

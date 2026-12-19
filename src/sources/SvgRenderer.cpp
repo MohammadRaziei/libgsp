@@ -101,15 +101,16 @@ RendererCaps SvgRenderer::caps() const {
 namespace {
 
 // container + scene data + the shared viewer script
-Fragment viewer(const AxisModel& model, const RenderContext& ctx, const char* mode, const std::string& initial) {
+Fragment viewer(const AxisModel& model, const RenderContext& ctx, const char* mode, const std::string& initial, const std::string& json,
+                const char* stageStyle = "height:400px") {
     Fragment f;
     const std::string id = cssIdent(ctx.axis_id) + "-scene";
     const std::string cls = id + "-t";
     const Theme theme = model.spec.theme != Theme::Auto ? model.spec.theme : ctx.theme;
     f.html = "<style>" + scopedCss(cls) + "</style><div id=\"" + id + "\" class=\"gsp-scene " + cls + "\" data-theme=\"" +
              toString(theme) + "\" style=\"min-width:0;contain:inline-size;color:var(--gsp-fg);background:var(--gsp-bg)\" data-mode=\"" + mode + "\">"
-             "<div class=\"gsp-stage\" style=\"height:400px\">" + initial + "</div>"
-             "<script type=\"application/json\">" + scene::json(model) + "</script></div>";
+             "<div class=\"gsp-stage\" style=\"" + std::string(stageStyle) + "\">" + initial + "</div>"
+             "<script type=\"application/json\">" + json + "</script></div>";
     Asset js;
     js.key = "gsp.js";
     js.kind = AssetKind::Script;
@@ -118,6 +119,19 @@ Fragment viewer(const AxisModel& model, const RenderContext& ctx, const char* mo
     f.assets.push_back(std::move(js));
     f.init_js = "GSP.mount(document.getElementById(\"" + id + "\"));";
     return f;
+}
+
+// Full precision, for limits that the browser re-derives ticks from (num() keeps 2 decimals only).
+std::string prec(double v) {
+    if (!std::isfinite(v)) return "0";
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "%.9g", v);
+    return buf;
+}
+
+std::string uiJson(const AxisSpec& spec) {
+    return std::string("{\"toolbar\":\"") + (spec.toolbar ? (*spec.toolbar ? "on" : "off") : "auto") + "\",\"legend\":" +
+           (spec.legend ? "true" : "false") + ",\"legendPos\":\"" + toString(spec.legendPosition) + "\"}";
 }
 
 RendererCaps sceneCaps() {
@@ -132,17 +146,24 @@ RendererCaps sceneCaps() {
 }  // namespace
 
 Fragment SvgRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
-    if (scene::isScene(model)) return viewer(model, ctx, "svg", svg(model, ctx, false));
+    if (scene::isScene(model)) return viewer(model, ctx, "svg", svg(model, ctx, false), scene::json(model));
+    // A 2D plot gets the toolbar (zoom, pan, save) unless it was switched off; the plot itself is still plain SVG.
+    if (model.spec.toolbar.value_or(true)) {
+        return viewer(model, ctx, "svg2d", svg(model, ctx, false), "{\"kind\":\"plot2d\",\"ui\":" + uiJson(model.spec) + "}",
+                      "aspect-ratio:8/5");
+    }
     Fragment f;
     f.html = svg(model, ctx, false);
     return f;
 }
 
-Fragment WebGLRenderer::render(const AxisModel& model, const RenderContext& ctx) const { return viewer(model, ctx, "webgl", ""); }
+Fragment WebGLRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
+    return viewer(model, ctx, "webgl", "", scene::json(model));
+}
 RendererCaps WebGLRenderer::caps() const { return sceneCaps(); }
 
 Fragment HybridRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
-    return viewer(model, ctx, "hybrid", SvgRenderer::svg(model, ctx, false));
+    return viewer(model, ctx, "hybrid", SvgRenderer::svg(model, ctx, false), scene::json(model));
 }
 RendererCaps HybridRenderer::caps() const { return sceneCaps(); }
 
@@ -182,6 +203,19 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
       << "\" data-gsp-view=\"svg2d\" viewBox=\"0 0 " << num(kW) << ' ' << num(kH)
       << "\" preserveAspectRatio=\"xMidYMid meet\" role=\"img\"";
     if (!model.spec.title.empty()) o << " aria-label=\"" << escapeHtml(model.spec.title) << '"';
+    const bool live = !standalone && !scene::isScene(model) && model.spec.toolbar.value_or(true);  // gets the 2D viewer
+    if (live) {
+        // what the viewer needs to re-derive the axes after a zoom or pan (see mount2d in gsp.js)
+        auto dim = [](const Dim& d, const Limits& l) {
+            std::string s = "{\"lo\":" + prec(l.lo) + ",\"hi\":" + prec(l.hi) + ",\"log\":" + (d.scale == Scale::Log ? "true" : "false") + ",\"ticks\":[";
+            for (size_t i = 0; i < d.ticks.size(); ++i) s += (i ? "," : "") + prec(d.ticks[i]);
+            return s + "]}";
+        };
+        const std::string meta = "{\"ml\":" + num(kML) + ",\"mt\":" + num(kMT) + ",\"pw\":" + num(kPW) + ",\"ph\":" + num(kPH) +
+                                 ",\"grid\":" + (model.spec.grid ? "true" : "false") + ",\"frame\":" + (model.spec.frame ? "true" : "false") +
+                                 ",\"x\":" + dim(model.spec.x, lim.x) + ",\"y\":" + dim(model.spec.y, lim.y) + "}";
+        o << " data-gsp-plot2d=\"" << escapeHtml(meta) << '"';
+    }
     o << " style=\"width:100%;height:100%;display:block\">\n";
     o << "<style>" << scopedCss(cls) << "</style>\n";
     o << "<rect class=\"gsp-bg\" width=\"" << num(kW) << "\" height=\"" << num(kH) << "\"/>\n";
@@ -309,6 +343,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
     // frame, ticks, labels (on top of the data)
     if (model.spec.frame) o << "<rect class=\"gsp-frame\" x=\"" << num(kML) << "\" y=\"" << num(kMT) << "\" width=\"" << num(kPW)
       << "\" height=\"" << num(kPH) << "\"/>\n";
+    if (live) o << "<g class=\"gsp-axes\">\n";  // tick marks and labels: the viewer redraws them on zoom
     for (double t : xt) {
         const double p = m.px(t);
         if (!model.spec.frame || !std::isfinite(p)) continue;
@@ -325,6 +360,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
           << "<text x=\"" << num(kML - 8) << "\" y=\"" << num(p) << "\" dy=\"0.32em\" text-anchor=\"end\">"
           << escapeHtml(formatTick(t)) << "</text>\n";
     }
+    if (live) o << "</g>\n";
     if (!model.spec.x.label.empty()) {
         o << "<text x=\"" << num(kML + kPW / 2) << "\" y=\"" << num(kH - 8) << "\" text-anchor=\"middle\">"
           << escapeHtml(model.spec.x.label) << "</text>\n";

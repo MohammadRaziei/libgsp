@@ -81,6 +81,9 @@ class GSP_API Axis {
     Axis& setGrid(bool on);
     Axis& setEqualAspect(bool on);
     Axis& setTheme(Theme t);
+    Axis& setToolbar(bool on);
+    Axis& setLegend(bool on);
+    Axis& setLegendPosition(LegendPosition position);
 
     // --- Events from the browser ---
     Axis& on(const std::string& eventName, std::function<void(const Event&)> cb);

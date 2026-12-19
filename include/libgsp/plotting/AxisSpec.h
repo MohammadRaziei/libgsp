@@ -16,6 +16,11 @@ namespace gsp {
 
 enum class Scale { Linear, Log };
 
+// Where the legend goes; Auto = the corner with the least overlap with the data.
+enum class LegendPosition { Auto, TopRight, TopLeft, BottomRight, BottomLeft, Outside };
+
+GSP_API const char* toString(LegendPosition p);
+
 struct Limits {
     double lo = 0.0;
     double hi = 1.0;
@@ -40,6 +45,9 @@ struct AxisSpec {
     bool frame = true;  // border, ticks and tick labels
     bool equalAspect = false;
     Theme theme = Theme::Auto;
+    std::optional<bool> toolbar;  // rotate/zoom/save buttons; unset = shown by the interactive views, hidden by the static ones
+    bool legend = true;  // one entry per plot; clicking an entry shows/hides that plot
+    LegendPosition legendPosition = LegendPosition::Auto;
     std::optional<double> azimuth, elevation;  // camera in degrees (elevation 90 = top view), graph axes only
     Dim x, y, z;
 

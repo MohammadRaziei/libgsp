@@ -10,6 +10,18 @@
 
 namespace gsp {
 
+const char* toString(LegendPosition p) {
+    switch (p) {
+        case LegendPosition::Auto: return "auto";
+        case LegendPosition::TopRight: return "top-right";
+        case LegendPosition::TopLeft: return "top-left";
+        case LegendPosition::BottomRight: return "bottom-right";
+        case LegendPosition::BottomLeft: return "bottom-left";
+        case LegendPosition::Outside: return "outside";
+    }
+    return "auto";
+}
+
 namespace {
 
 constexpr double kPad = 0.05;  // 5 % padding on automatic sides

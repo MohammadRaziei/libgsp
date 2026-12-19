@@ -468,6 +468,9 @@ Axis& Axis::setView(View v) {
     return setView(std::string(v == View::WebGL ? WebGLRenderer::kKey : v == View::Hybrid ? HybridRenderer::kKey : SvgRenderer::kKey));
 }
 Axis& Axis::setTheme(Theme t) GSP_AXIS_SPEC_SETTER(setTheme, spec_.theme = t)
+Axis& Axis::setToolbar(bool on) GSP_AXIS_SPEC_SETTER(setToolbar, spec_.toolbar = on)
+Axis& Axis::setLegend(bool on) GSP_AXIS_SPEC_SETTER(setLegend, spec_.legend = on)
+Axis& Axis::setLegendPosition(LegendPosition position) GSP_AXIS_SPEC_SETTER(setLegendPosition, spec_.legendPosition = position)
 
 #undef GSP_AXIS_SPEC_SETTER
 

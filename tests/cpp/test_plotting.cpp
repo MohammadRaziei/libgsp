@@ -257,6 +257,36 @@ TEST(AxisTest, VersionNeverDecreasesAndTracksPlots) {
     ax.invalidate();            step("invalidate");
 }
 
+TEST(AxisTest, ToolbarAndLegendDefaultsAndSetters) {
+    Axis ax;
+    EXPECT_FALSE(ax.spec().toolbar.has_value());
+    EXPECT_TRUE(ax.spec().legend);
+    EXPECT_EQ(ax.spec().legendPosition, LegendPosition::Auto);
+
+    uint64_t v = ax.version();
+    ax.setToolbar(false);
+    EXPECT_GT(ax.version(), v);
+    v = ax.version();
+    ax.setLegend(false);
+    EXPECT_GT(ax.version(), v);
+    v = ax.version();
+    ax.setLegendPosition(LegendPosition::BottomLeft);
+    EXPECT_GT(ax.version(), v);
+
+    ASSERT_TRUE(ax.spec().toolbar.has_value());
+    EXPECT_FALSE(*ax.spec().toolbar);
+    EXPECT_FALSE(ax.spec().legend);
+    EXPECT_EQ(ax.spec().legendPosition, LegendPosition::BottomLeft);
+}
+
+TEST(AxisTest, ToolbarAndLegendReachTheSceneViewer) {
+    Axis ax;
+    ax.setView("webgl").setToolbar(false).setLegend(false).setLegendPosition(LegendPosition::TopLeft);
+    ax.plot(scatter({0, 1}, {0, 1}));
+    const std::string html = ax.render(RenderContext{}).html;
+    EXPECT_NE(html.find("\"ui\":{\"toolbar\":\"off\",\"legend\":false,\"legendPos\":\"top-left\"}"), std::string::npos);
+}
+
 TEST(AxisTest, RenderCacheFollowsChanges) {
     Axis ax;
     auto p = scatter({0, 1}, {0, 1});
@@ -802,6 +832,27 @@ TEST(SceneViewsTest, GraphAxisRendersInEveryView) {
         for (const auto& a : f.assets) has_js = has_js || a.key == "gsp.js";
         EXPECT_TRUE(has_js) << key;
     }
+}
+
+TEST(SceneViewsTest, TwoDPlotGetsAToolbarUnlessSwitchedOff) {
+    Axis on;
+    on.plot(scatter({0, 1, 2}, {0, 1, 4}));
+    const Fragment f = on.render(RenderContext{});
+    EXPECT_TRUE(contains(f.html, "data-mode=\"svg2d\""));
+    EXPECT_TRUE(contains(f.html, "data-gsp-plot2d"));  // limits and scales for the viewer
+    EXPECT_TRUE(contains(f.html, "gsp-axes"));         // ticks the viewer redraws
+    bool has_js = false;
+    for (const auto& a : f.assets) has_js = has_js || a.key == "gsp.js";
+    EXPECT_TRUE(has_js);
+
+    Axis off;
+    off.plot(scatter({0, 1, 2}, {0, 1, 4}));
+    off.setToolbar(false);
+    const Fragment g = off.render(RenderContext{});
+    EXPECT_TRUE(contains(g.html, "<svg"));
+    EXPECT_FALSE(contains(g.html, "gsp-scene"));
+    EXPECT_FALSE(contains(g.html, "data-gsp-plot2d"));
+    EXPECT_TRUE(g.assets.empty());
 }
 
 TEST(SceneViewsTest, SvgViewDrawsTheSceneWithoutScript) {

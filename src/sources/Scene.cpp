@@ -168,7 +168,8 @@ std::string json(const AxisModel& model) {
     }
     o << "],\"barMax\":" << num(s.barMax) << ",\"bar\":[";
     for (size_t i = 0; i < s.bar.size(); ++i) o << (i ? "," : "") << quote(s.bar[i].toHex());
-    o << "]}";
+    o << "],\"ui\":{\"toolbar\":\"" << (model.spec.toolbar ? (*model.spec.toolbar ? "on" : "off") : "auto") << "\",\"legend\":" << (model.spec.legend ? "true" : "false")
+      << ",\"legendPos\":\"" << toString(model.spec.legendPosition) << "\"}}";
     return o.str();
 }
 
