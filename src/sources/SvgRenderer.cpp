@@ -107,8 +107,10 @@ Fragment viewer(const AxisModel& model, const RenderContext& ctx, const char* mo
     const std::string id = cssIdent(ctx.axis_id) + "-scene";
     const std::string cls = id + "-t";
     const Theme theme = model.spec.theme != Theme::Auto ? model.spec.theme : ctx.theme;
+    // the 2D viewer fills the axis body like the plain SVG does; the toolbar takes its row and the stage the rest
+    const std::string boxStyle = std::string(mode) == "svg2d" ? ";height:100%;display:flex;flex-direction:column" : "";
     f.html = "<style>" + scopedCss(cls) + "</style><div id=\"" + id + "\" class=\"gsp-scene " + cls + "\" data-theme=\"" +
-             toString(theme) + "\" style=\"min-width:0;contain:inline-size;color:var(--gsp-fg);background:var(--gsp-bg)\" data-mode=\"" + mode + "\">"
+             toString(theme) + "\" style=\"min-width:0;contain:inline-size;color:var(--gsp-fg);background:var(--gsp-bg)" + boxStyle + "\" data-mode=\"" + mode + "\">"
              "<div class=\"gsp-stage\" style=\"" + std::string(stageStyle) + "\">" + initial + "</div>"
              "<script type=\"application/json\">" + json + "</script></div>";
     Asset js;
@@ -150,7 +152,7 @@ Fragment SvgRenderer::render(const AxisModel& model, const RenderContext& ctx) c
     // A 2D plot gets the toolbar (zoom, pan, save) unless it was switched off; the plot itself is still plain SVG.
     if (model.spec.toolbar.value_or(true)) {
         return viewer(model, ctx, "svg2d", svg(model, ctx, false), "{\"kind\":\"plot2d\",\"ui\":" + uiJson(model.spec) + "}",
-                      "aspect-ratio:8/5");
+                      "flex:1 1 0;min-height:0");
     }
     Fragment f;
     f.html = svg(model, ctx, false);

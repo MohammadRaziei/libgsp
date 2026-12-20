@@ -293,6 +293,7 @@
     }
 
     svg.style.touchAction = 'none';
+    svg.style.userSelect = 'none';
     svg.style.cursor = 'grab';
     svg.addEventListener('wheel', function (e) {
       e.preventDefault();
@@ -337,6 +338,7 @@
     if (d.kind === 'plot2d') { mount2d(root, d); return; }
     var mode = root.getAttribute('data-mode'), stage = root.querySelector('.gsp-stage');
     var cam = { az: d.az, el: d.el };
+    stage.style.userSelect = 'none';  // dragging rotates; it must not select the labels
     fit(d, cam);
 
     var svg = stage.querySelector('svg');
