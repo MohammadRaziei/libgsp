@@ -65,13 +65,16 @@
       return [cam.w + (q[0] - cam.x) * cam.k, H / 2 - (q[1] - cam.y) * cam.k, q[2]];
     }
     if (d.planar && !top) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: 0.05 });
-    d.edges.forEach(function (e) { out.push({ k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 }); });
+    function shown(l) { return !(d.hidden && d.hidden[l]); }
+    d.edges.forEach(function (e) { if (shown(e[2])) out.push({ k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 }); });
     var items = [];
     d.nodes.forEach(function (n) {
+      if (!shown(n.l)) return;
       var q = map(n.p), fill = top && d.stems.length ? n.t : n.c;
       items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r, c: fill, edge: true, tip: n.tip }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 }] : []) });
     });
     d.stems.forEach(function (t) {
+      if (!shown(t.l)) return;
       var a = map(t.p), b = map(t.q), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
       if (len < 2) return;
       var ux = dx / len, uy = dy / len, to = [b[0] + ux * t.r, b[1] + uy * t.r];
@@ -168,6 +171,50 @@
 
 
   // ---- 2D plots: the SVG is drawn by the library; zoom and pan re-map it and redraw grid and ticks.
+
+  // ---- legend: one entry per plot; a click shows or hides that plot (onChange gets {layerIndex: hidden}).
+  // `hint` is the corner used for position 'auto'; `inset()` (optional) gives the free area inside the stage.
+  function legend(host, stage, ui, onChange, hint, inset) {
+    var entries = ui.entries || [];
+    if (ui.legend === false || !entries.length) return null;
+    var pos = ui.legendPos && ui.legendPos !== 'auto' ? ui.legendPos : (hint || 'top-right');
+    var outside = pos === 'outside', hidden = {};
+    var box = document.createElement('div');
+    box.className = 'gsp-legend';
+    box.style.cssText = 'display:flex;gap:2px;font:12px system-ui,sans-serif;color:var(--gsp-fg);' + (outside
+      ? 'flex-direction:row;flex-wrap:wrap;justify-content:center;padding:2px 6px'
+      : 'position:absolute;z-index:2;flex-direction:column;padding:4px 6px;border:1px solid var(--gsp-btn-line);border-radius:6px;background:var(--gsp-bg);opacity:.92');
+    entries.forEach(function (e) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.title = 'Click to show or hide';
+      b.style.cssText = 'display:flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;cursor:pointer;padding:2px 4px;font:inherit;text-align:left';
+      var sw = document.createElement('span');
+      sw.style.cssText = 'width:14px;height:4px;border-radius:2px;flex:none;background:' + e.color;
+      var t = document.createElement('span');
+      t.textContent = e.label;
+      b.appendChild(sw); b.appendChild(t);
+      b.onclick = function () {
+        hidden[e.i] = !hidden[e.i];
+        b.style.opacity = hidden[e.i] ? '0.4' : '1';
+        t.style.textDecoration = hidden[e.i] ? 'line-through' : 'none';
+        onChange(hidden);
+      };
+      box.appendChild(b);
+    });
+    function place() {
+      if (outside) return;
+      var a = inset ? inset() : { left: 8, top: 8, right: 8, bottom: 8 };
+      box.style.top = box.style.bottom = box.style.left = box.style.right = 'auto';
+      box.style[pos.indexOf('top') === 0 ? 'top' : 'bottom'] = a[pos.indexOf('top') === 0 ? 'top' : 'bottom'] + 'px';
+      box.style[pos.indexOf('left') > 0 ? 'left' : 'right'] = a[pos.indexOf('left') > 0 ? 'left' : 'right'] + 'px';
+    }
+    if (outside) host.insertBefore(box, stage); else stage.appendChild(box);
+    place();
+    window.addEventListener('resize', place);
+    return box;
+  }
+
   function niceTicks(lo, hi) {
     var out = [];
     if (!isFinite(lo) || !isFinite(hi) || !(hi > lo)) return out;
@@ -225,6 +272,7 @@
     var dots = [].slice.call(svg.querySelectorAll('circle.gsp-pt')).map(function (c) { return { el: c, x: +c.getAttribute('cx'), y: +c.getAttribute('cy') }; });
     var texts = [].slice.call(svg.querySelectorAll('.gsp-layer text')).map(function (t) { return { el: t, x: +t.getAttribute('x'), y: +t.getAttribute('y') }; });
     var axesG = svg.querySelector('.gsp-axes'), grid = svg.querySelector('.gsp-grid');
+    stage.style.position = 'relative';
 
     function ticks(a, l) {
       var lo = a.log ? Math.pow(10, l[0]) : l[0], hi = a.log ? Math.pow(10, l[1]) : l[1];
@@ -317,6 +365,30 @@
     svg.addEventListener('pointerup', end);
     svg.addEventListener('pointercancel', end);
     svg.addEventListener('dblclick', reset);
+
+    // legend: placed in the corner of the plot area that holds the least data
+    function emptiestCorner() {
+      var pts = dots.map(function (o) { return [o.x, o.y]; });
+      segs.slice(0, 300).forEach(function (p) {
+        var n = p.getTotalLength ? p.getTotalLength() : 0;
+        for (var i = 0; n && i <= 12; i++) { var q = p.getPointAtLength(n * i / 12); pts.push([q.x, q.y]); }
+      });
+      var cw = PW * 0.3, ch = PH * 0.25, best = null;
+      [['top-right', ML + PW - cw, MT], ['top-left', ML, MT], ['bottom-right', ML + PW - cw, MT + PH - ch], ['bottom-left', ML, MT + PH - ch]].forEach(function (c) {
+        var n = pts.filter(function (q) { return q[0] >= c[1] && q[0] <= c[1] + cw && q[1] >= c[2] && q[1] <= c[2] + ch; }).length;
+        if (!best || n < best.n) best = { n: n, pos: c[0] };
+      });
+      return best.pos;
+    }
+    function plotInset() {  // the plot area in stage pixels (the viewBox is 800 x 500, centred)
+      var r = svg.getBoundingClientRect(), st = stage.getBoundingClientRect();
+      var k = Math.min(r.width / 800, r.height / 500), ox = r.left - st.left + (r.width - 800 * k) / 2, oy = r.top - st.top + (r.height - 500 * k) / 2;
+      return { left: ox + (ML + 6) * k, top: oy + (MT + 6) * k, right: st.width - (ox + (ML + PW - 6) * k), bottom: st.height - (oy + (MT + PH - 6) * k) };
+    }
+    var layers = [].slice.call(svg.querySelectorAll('.gsp-layer'));
+    legend(root, stage, ui, function (hidden) {
+      layers.forEach(function (g) { g.style.display = hidden[+g.getAttribute('data-i')] ? 'none' : ''; });
+    }, emptiestCorner(), plotInset);
 
     if (ui.toolbar !== 'off') {
       var bar = document.createElement('div');
@@ -448,6 +520,7 @@
       tabs.webgl = button(sw, 'WebGL', function () { use('webgl'); });
       stage.appendChild(sw);
     }
+    legend(root, stage, ui, function (hidden) { d.hidden = hidden; render(); }, 'top-right');
 
     var drag = null;
     stage.style.cursor = 'grab'; stage.style.touchAction = 'none';

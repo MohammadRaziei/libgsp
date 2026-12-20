@@ -855,6 +855,25 @@ TEST(SceneViewsTest, TwoDPlotGetsAToolbarUnlessSwitchedOff) {
     EXPECT_TRUE(g.assets.empty());
 }
 
+TEST(SceneViewsTest, LegendEntriesAndSwitches) {
+    Axis ax;
+    auto line = scatter({0, 1, 2}, {0, 1, 4});
+    line->setLabel("speed");
+    ax.plot(line);
+    ax.plot(scatter({0, 1}, {1, 0}));
+    const std::string html = ax.render(RenderContext{}).html;
+    EXPECT_TRUE(contains(html, "\"legend\":true"));
+    EXPECT_TRUE(contains(html, "\"label\":\"speed\""));   // the plot's own label
+    EXPECT_TRUE(contains(html, "\"label\":\"plot 2\""));  // unlabeled plots are numbered
+    EXPECT_TRUE(contains(html, "data-i=\"0\""));           // the viewer hides a plot through its layer index
+    EXPECT_TRUE(contains(html, "data-i=\"1\""));
+
+    Axis off;
+    off.plot(scatter({0, 1}, {0, 1}));
+    off.setLegend(false);
+    EXPECT_TRUE(contains(off.render(RenderContext{}).html, "\"legend\":false"));
+}
+
 TEST(SceneViewsTest, SvgViewDrawsTheSceneWithoutScript) {
     SmallGraph g;
     Axis ax;

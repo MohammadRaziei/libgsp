@@ -22,9 +22,9 @@ Vec3 unit(const Vec3& a) {
     return l > 0 ? Vec3{a[0] / l, a[1] / l, a[2] / l} : Vec3{0, 0, 1};
 }
 
-struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; };
-struct Edge { Vec3 a, b; };
-struct Stem { Vec3 p, q; Color color; std::string label; double r; };
+struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; int layer = 0; };
+struct Edge { Vec3 a, b; int layer = 0; };
+struct Stem { Vec3 p, q; Color color; std::string label; double r; int layer = 0; };
 
 struct Scene {
     std::vector<Node> nodes;
@@ -37,22 +37,24 @@ struct Scene {
 
 Scene build(const AxisModel& m) {
     Scene s;
-    for (const Layer& l : m.layers) {
+    for (size_t li = 0; li < m.layers.size(); ++li) {
+        const Layer& l = m.layers[li];
+        const int layer = static_cast<int>(li);
         if (!l.prims) continue;
         if (l.colorbar) { s.bar = l.colorbar->stops; s.barMax = l.colorbar->max; }
         for (const Primitive& p : *l.prims) {
             if (const auto* n = std::get_if<prim::Point>(&p)) {
                 const Color c = n->color.value_or(Color(0x22, 0xb8, 0xd6));
                 s.nodes.push_back({{n->x, n->y, n->z}, c, n->tint.value_or(c), n->label, n->text,
-                                   n->size > 0 ? n->size : l.style.size});
+                                   n->size > 0 ? n->size : l.style.size, layer});
             } else if (const auto* e = std::get_if<prim::Segment>(&p)) {
-                s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}});
+                s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}, layer});
             } else if (const auto* t = std::get_if<prim::Stem>(&p)) {
                 const Vec3 base{t->x, t->y, t->base};
                 const Vec3 d = unit({t->dx, t->dy, t->dz});
                 const double len = t->z - t->base;
                 s.stems.push_back({base, {base[0] + d[0] * len, base[1] + d[1] * len, base[2] + d[2] * len},
-                                   t->color.value_or(Color(0xef, 0x44, 0x44)), t->label, t->offset});
+                                   t->color.value_or(Color(0xef, 0x44, 0x44)), t->label, t->offset, layer});
             }
         }
     }
@@ -149,6 +151,22 @@ bool planeNormal(const std::vector<Vec3>& pts, Vec3& n) {
     return true;
 }
 
+std::string legendJson(const AxisModel& m, bool scene) {
+    std::string o = "[";
+    bool first = true;
+    for (size_t i = 0; i < m.layers.size(); ++i) {
+        const Layer& l = m.layers[i];
+        if (!l.prims || l.prims->empty()) continue;
+        const std::string color = l.style.color ? l.style.color->toHex()
+                                  : scene       ? std::string("#22b8d6")
+                                                : "var(--gsp-c" + std::to_string(i % 8) + ")";
+        const std::string label = !l.label.empty() ? l.label : scene ? std::string("signal") : "plot " + std::to_string(i + 1);
+        o += std::string(first ? "" : ",") + "{\"i\":" + std::to_string(i) + ",\"label\":" + quote(label) + ",\"color\":" + quote(color) + "}";
+        first = false;
+    }
+    return o + "]";
+}
+
 std::string json(const AxisModel& model) {
     const Scene s = build(model);
     std::ostringstream o;
@@ -156,20 +174,20 @@ std::string json(const AxisModel& model) {
     for (size_t i = 0; i < s.nodes.size(); ++i) {
         const auto& n = s.nodes[i];
         o << (i ? "," : "") << "{\"p\":" << vec(n.p) << ",\"c\":" << quote(n.color.toHex()) << ",\"t\":" << quote(n.tint.toHex())
-          << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << '}';
+          << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << ",\"l\":" << n.layer << '}';
     }
     o << "],\"edges\":[";
-    for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ']';
+    for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ',' << s.edges[i].layer << ']';
     o << "],\"stems\":[";
     for (size_t i = 0; i < s.stems.size(); ++i) {
         const auto& t = s.stems[i];
         o << (i ? "," : "") << "{\"p\":" << vec(t.p) << ",\"q\":" << vec(t.q) << ",\"c\":" << quote(t.color.toHex())
-          << ",\"s\":" << quote(t.label) << ",\"r\":" << num(t.r) << '}';
+          << ",\"s\":" << quote(t.label) << ",\"r\":" << num(t.r) << ",\"l\":" << t.layer << '}';
     }
     o << "],\"barMax\":" << num(s.barMax) << ",\"bar\":[";
     for (size_t i = 0; i < s.bar.size(); ++i) o << (i ? "," : "") << quote(s.bar[i].toHex());
     o << "],\"ui\":{\"toolbar\":\"" << (model.spec.toolbar ? (*model.spec.toolbar ? "on" : "off") : "auto") << "\",\"legend\":" << (model.spec.legend ? "true" : "false")
-      << ",\"legendPos\":\"" << toString(model.spec.legendPosition) << "\"}}";
+      << ",\"legendPos\":\"" << toString(model.spec.legendPosition) << "\",\"entries\":" << legendJson(model, true) << "}}";
     return o.str();
 }
 

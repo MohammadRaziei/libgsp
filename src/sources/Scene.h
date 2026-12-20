@@ -18,6 +18,8 @@ bool planeNormal(const std::vector<Vec3>& pts, Vec3& n);
 inline bool isScene(const AxisModel& m) { return !m.spec.grid && !m.spec.frame; }
 
 std::string json(const AxisModel& model);          // input of gsp.js
+// Legend entries as a JSON array, one per non-empty layer: {"i":layer,"label":...,"color":...}
+std::string legendJson(const AxisModel& model, bool scene);
 std::string svgBody(const AxisModel& model);       // static SVG elements in an 800x500 viewBox
 
 }  // namespace gsp::scene

@@ -131,9 +131,11 @@ std::string prec(double v) {
     return buf;
 }
 
-std::string uiJson(const AxisSpec& spec) {
+std::string uiJson(const AxisModel& m) {
+    const AxisSpec& spec = m.spec;
     return std::string("{\"toolbar\":\"") + (spec.toolbar ? (*spec.toolbar ? "on" : "off") : "auto") + "\",\"legend\":" +
-           (spec.legend ? "true" : "false") + ",\"legendPos\":\"" + toString(spec.legendPosition) + "\"}";
+           (spec.legend ? "true" : "false") + ",\"legendPos\":\"" + toString(spec.legendPosition) + "\",\"entries\":" +
+           scene::legendJson(m, false) + "}";
 }
 
 RendererCaps sceneCaps() {
@@ -151,7 +153,7 @@ Fragment SvgRenderer::render(const AxisModel& model, const RenderContext& ctx) c
     if (scene::isScene(model)) return viewer(model, ctx, "svg", svg(model, ctx, false), scene::json(model));
     // A 2D plot gets the toolbar (zoom, pan, save) unless it was switched off; the plot itself is still plain SVG.
     if (model.spec.toolbar.value_or(true)) {
-        return viewer(model, ctx, "svg2d", svg(model, ctx, false), "{\"kind\":\"plot2d\",\"ui\":" + uiJson(model.spec) + "}",
+        return viewer(model, ctx, "svg2d", svg(model, ctx, false), "{\"kind\":\"plot2d\",\"ui\":" + uiJson(model) + "}",
                       "flex:1 1 0;min-height:0");
     }
     Fragment f;
@@ -257,7 +259,7 @@ std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, b
         if (!layer.prims || layer.prims->empty()) continue;
         const std::string lcolor = layerColor(layer, li);
 
-        o << "<g class=\"gsp-layer\"";
+        o << "<g class=\"gsp-layer\" data-i=\"" << li << '"';
         if (!layer.label.empty()) o << " data-label=\"" << escapeHtml(layer.label) << '"';
         if (layer.style.opacity < 1.0) o << " opacity=\"" << num(layer.style.opacity) << '"';
         o << ">\n";
