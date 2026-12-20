@@ -17,24 +17,29 @@
 #include "libgsp/plotting/FigureManager.h"
 #include "libgsp/plotting/GraphPlot.h"
 #include "libgsp/plotting/Plot.h"
+#include "libgsp/graphs/Generators.h"
 
 namespace fs = std::filesystem;
 
 int main() {
     // --- 1. graph with a signal (3D viewer) ---
-    std::vector<gsp::Edge> edges = {{0, 0}, {0, 1, 3}, {0, 2}, {1, 2}, {2, 3}};
-    std::vector<gsp::Coord> coords = {{0, 0}, {2, 0}, {1, -1}, {3, -1}};
-    gsp::Signal<double> signal = {-0.04, 0.31, 0.06, 0.39};
-    gsp::DenseGraph graph(4);
-    graph.setEdges(edges);
-    graph.setCoords(coords);
+    // std::vector<gsp::Edge> edges = {{0, 0}, {0, 1, 3}, {0, 2}, {1, 2}, {2, 3}};
+    // std::vector<gsp::Coord> coords = {{0, 0}, {2, 0}, {1, -1}, {3, -1}};
+    // gsp::Signal<double> signal = {-0.04, 0.31, 0.06, 0.39};
+    gsp::SparseGraph graph = gsp::graphs::ErdosRenyi(1'000, 0.1).build<gsp::sparsematrix>();
+    printf("graph: %u nodes, %lu edges\n", graph.numNodes(), graph.edges().size());
+
+    // gsp::DenseGraph graph(4);
+    // graph.setEdges(edges);
+    // graph.setCoords(coords);
 
     gsp::Figure graph_fig("graph");
     {
-        auto plot = std::make_shared<gsp::GraphPlot>(graph, signal);
+        auto plot = std::make_shared<gsp::GraphPlot>(graph);
         plot->setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
         gsp::Axis& ax = graph_fig.subplot(0);
         ax.plot(plot);
+        ax.setView("webgl");  // 3D viewer (drag = rotate, wheel = zoom)
         // ax.setView("hybrid");  // SVG <-> WebGL switch in the corner of the plot
     }
 
