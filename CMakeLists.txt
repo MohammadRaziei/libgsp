@@ -72,7 +72,7 @@ endif()
 message(STATUS "libgsp: httpp ${POLYBIND_DEP_HTTPP_VERSION} (${POLYBIND_DEP_HTTPP_PROVIDER})")
 
 add_library(eigen INTERFACE)
-target_include_directories(eigen INTERFACE
+target_include_directories(eigen SYSTEM INTERFACE
         ${PROJECT_SOURCE_DIR}/src/third_party/eigen
         ${PROJECT_SOURCE_DIR}/src/third_party/spectra/include
 )
@@ -106,11 +106,14 @@ target_compile_definitions(gsp PRIVATE PUGIXML_HEADER_ONLY)
 target_include_directories(gsp PRIVATE src/third_party/pugixml/src)
 target_link_libraries(gsp PUBLIC eigen)
 
-# Suppress Eigen warnings for gsp target as well
-target_compile_options(gsp PRIVATE
+# GCC 15 reports a false positive (-Wstringop-overflow) inside Eigen's
+# SparseMatrix::operator= wherever Eigen headers are instantiated, so the same
+# flags are applied to every target that instantiates them (gsp + examples)
+set(GSP_EIGEN_WARNING_FLAGS
     $<$<CXX_COMPILER_ID:GNU>:-Wno-stringop-overflow>
     $<$<CXX_COMPILER_ID:Clang>:-Wno-stringop-overflow>
 )
+target_compile_options(gsp PRIVATE ${GSP_EIGEN_WARNING_FLAGS})
 
 
 
@@ -241,10 +244,12 @@ if (BUILD_EXAMPLES)
     # Add an example executable
     add_executable(example examples/samples/cpp/main.cpp)
     target_link_libraries(example PUBLIC libgsp::libgsp)
+    target_compile_options(example PRIVATE ${GSP_EIGEN_WARNING_FLAGS})
     gsp_copy_runtime_dlls(example)
 
     add_executable(matrix examples/samples/cpp/matrix.cpp)
     target_link_libraries(matrix PUBLIC libgsp::libgsp)
+    target_compile_options(matrix PRIVATE ${GSP_EIGEN_WARNING_FLAGS})
     gsp_copy_runtime_dlls(matrix)
 
 
@@ -257,6 +262,7 @@ if (BUILD_EXAMPLES)
         string(REGEX REPLACE "(sample[0-9]+_.*)\\.cpp" "\\1" SAMPLE_NAME ${SAMPLE_NAME})
         add_executable(${SAMPLE_NAME} ${SAMPLE_SOURCE} )
         target_link_libraries(${SAMPLE_NAME} PRIVATE libgsp::libgsp)
+        target_compile_options(${SAMPLE_NAME} PRIVATE ${GSP_EIGEN_WARNING_FLAGS})
         gsp_copy_runtime_dlls(${SAMPLE_NAME})
     endforeach()
 
