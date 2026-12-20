@@ -137,9 +137,9 @@ public:
     SparseGraphFourier& init() override;
 
     Eigen::Index size() const override;
-    Method method() const override;      ///< Auto until init() has run
+    Method method() const;               ///< Auto until init() has run
     const std::string& reason() const;
-    Info info() const override;
+    Info info() const;
 
     /// Number of entries of x_hat (see the layout above).
     Eigen::Index coefficientCount() const override;

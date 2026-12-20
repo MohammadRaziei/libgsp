@@ -13,9 +13,6 @@ DenseGraphFourier::DenseGraphFourier(const densematrix& L) : n_(L.rows()), M_(L)
     if (L.rows() != L.cols()) throw std::invalid_argument("DenseGraphFourier: the matrix must be square");
     if ((L - L.transpose()).norm() > 1e-10 * std::max(L.norm(), 1.0))
         throw std::invalid_argument("DenseGraphFourier: the matrix must be symmetric (a directed graph has no real Fourier basis)");
-    info_.method = FourierMethod::Dense;
-    info_.n = n_;
-    info_.reason = "dense symmetric eigendecomposition (O(n^3) time, O(n^2) memory)";
 }
 
 DenseGraphFourier& DenseGraphFourier::init() {
@@ -30,17 +27,10 @@ void DenseGraphFourier::ensureInit() const {
         if (solver.info() != Eigen::Success) throw std::runtime_error("DenseGraphFourier: the eigendecomposition did not converge");
         theta_ = solver.eigenvalues();  // ascending
         U_ = solver.eigenvectors();
-        info_.lo = theta_.minCoeff();
-        info_.hi = theta_.maxCoeff();
-        info_.psd = info_.lo >= -1e-10 * std::max(1.0, std::abs(info_.hi));
     }
-    info_.kept = n_;
-    info_.complete = true;
     M_ = densematrix();  // not needed any more
     inited_ = true;
 }
-
-FourierInfo DenseGraphFourier::info() const { return info_; }
 
 const DenseGraphFourier::densevector& DenseGraphFourier::theta() const {
     ensureInit();

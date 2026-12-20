@@ -103,8 +103,6 @@ SparseGraphFourier& SparseGraphFourier::operator=(SparseGraphFourier&&) noexcept
 
 // ---- settings -------------------------------------------------------------------------------------------------
 SparseGraphFourier& SparseGraphFourier::setMethod(Method method) {
-    if (method == Method::Dense)
-        throw std::invalid_argument("SparseGraphFourier::setMethod: Dense is the class DenseGraphFourier, not a method of this one");
     if (method == Method::ShiftInvert && impl_->structured)
         throw std::invalid_argument("SparseGraphFourier::setMethod: a structured operator supports only the Band engine (it has no factorization)");
     impl_->settings().method = method;

@@ -54,16 +54,14 @@ inline gsp::ShiftType shift_from_name(std::string_view name) {
 inline gsp::FourierMethod method_from_name(std::string_view name) {
     const std::string n = normalized_name(name);
     if (n == "auto") return gsp::FourierMethod::Auto;
-    if (n == "dense") return gsp::FourierMethod::Dense;
     if (n == "shift_invert") return gsp::FourierMethod::ShiftInvert;
     if (n == "band") return gsp::FourierMethod::Band;
-    throw std::invalid_argument("unknown method \"" + std::string(name) + "\": use auto, dense, shift_invert or band");
+    throw std::invalid_argument("unknown method \"" + std::string(name) + "\": use auto, shift_invert or band");
 }
 
 inline const char* method_name(gsp::FourierMethod m) {
     switch (m) {
         case gsp::FourierMethod::Auto: return "auto";
-        case gsp::FourierMethod::Dense: return "dense";
         case gsp::FourierMethod::ShiftInvert: return "shift_invert";
         case gsp::FourierMethod::Band: return "band";
     }
@@ -76,7 +74,7 @@ inline gsp::FourierMethod method_of(nb::handle h) {
     if (nb::try_cast(h, m, /*convert=*/false)) return m;
     std::string name;
     if (nb::try_cast(h, name, /*convert=*/false)) return method_from_name(name);
-    throw nb::type_error("method is a name (\"auto\", \"dense\", \"shift_invert\", \"band\") or a FourierMethod");
+    throw nb::type_error("method is a name (\"auto\", \"shift_invert\", \"band\") or a FourierMethod");
 }
 
 // a shift given as a name or as the enum itself
@@ -187,7 +185,6 @@ NB_MODULE(spectral, m) {
         .value("normalized_laplacian", gsp::ShiftType::NormalizedLaplacian);
     nb::enum_<gsp::FourierMethod>(m, "FourierMethod", "The engine of a graph Fourier transform.")
         .value("auto", gsp::FourierMethod::Auto)
-        .value("dense", gsp::FourierMethod::Dense)
         .value("shift_invert", gsp::FourierMethod::ShiftInvert)
         .value("band", gsp::FourierMethod::Band);
 
@@ -231,17 +228,12 @@ NB_MODULE(spectral, m) {
         }, nb::rv_policy::reference)
         .def("size", &Transform::size)
         .def("coefficient_count", &Transform::coefficientCount)
-        .def_prop_ro("method", [](const Transform& f) { return f.method(); })
-        .def("info", &Transform::info)
         .def("theta", [](const Transform& f) { return to_array(Transform::densevector(f.theta())); })
         .def("spectral_order", [](const Transform& f) {
             const auto order = f.spectralOrder();
             Eigen::Matrix<std::int64_t, Eigen::Dynamic, 1> v(static_cast<Eigen::Index>(order.size()));
             for (std::size_t i = 0; i < order.size(); ++i) v(static_cast<Eigen::Index>(i)) = order[i];
             return to_array(std::move(v));
-        })
-        .def("__repr__", [](const Transform& f) {
-            return std::string("GraphFourierTransform(method='") + gsp_py::method_name(f.method()) + "', size=" + std::to_string(f.size()) + ")";
         });
     // a signal living on a graph (the graph itself is not used: the size is checked). Before def_transform: its last overload, the one
     // for lists, takes any object, so everything registered after it would never be tried.
@@ -263,7 +255,9 @@ NB_MODULE(spectral, m) {
             without_gil([&] { f.init(); return 0; });
             return f;
         }, nb::rv_policy::reference)
-        .def_prop_ro("basis", [](const gsp::DenseGraphFourier& f) { return to_array(Transform::densematrix(f.basis())); });
+        .def_prop_ro("is_initialized", &gsp::DenseGraphFourier::isInitialized)
+        .def_prop_ro("basis", [](const gsp::DenseGraphFourier& f) { return to_array(Transform::densematrix(f.basis())); })
+        .def("__repr__", [](const gsp::DenseGraphFourier& f) { return "DenseGraphFourier(size=" + std::to_string(f.size()) + ")"; });
 
     using Sparse = gsp::SparseGraphFourier;
     nb::class_<Sparse, Transform> sparse_engine(m, "SparseGraphFourier",
@@ -284,7 +278,12 @@ NB_MODULE(spectral, m) {
             f.setMethod(gsp_py::method_of(method));
             return f;
         }, "method"_a, nb::rv_policy::reference)
-        .def_prop_ro("reason", [](const Sparse& f) { return f.reason(); });
+        .def_prop_ro("method", [](const Sparse& f) { return f.method(); })  // what init() decided (Auto before)
+        .def("info", &Sparse::info)
+        .def_prop_ro("reason", [](const Sparse& f) { return f.reason(); })
+        .def("__repr__", [](const Sparse& f) {
+            return std::string("SparseGraphFourier(size=") + std::to_string(f.size()) + ", method='" + gsp_py::method_name(f.method()) + "')";
+        });
     // the builder: the C++ setters, each of which returns the transform (an unusable value is a ValueError, a setting after init() a RuntimeError)
     def_setter(sparse_engine, "set_tolerance", &Sparse::setTolerance, "tolerance");
     def_setter(sparse_engine, "set_memory_factor", &Sparse::setMemoryFactor, "factor");

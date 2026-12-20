@@ -42,10 +42,9 @@ public:
     /// The eigendecomposition. Does nothing the second time.
     DenseGraphFourier& init() override;
 
-    FourierMethod method() const override { return FourierMethod::Dense; }
     Eigen::Index size() const override { return n_; }
     Eigen::Index coefficientCount() const override { return n_; }
-    FourierInfo info() const override;  ///< before init(): the size only (kept = 0, complete = false)
+    bool isInitialized() const { return inited_; }  ///< has init() run (the eigendecomposition is done)?
     const densevector& theta() const override;
     std::vector<Eigen::Index> spectralOrder() const override;
 
@@ -71,7 +70,6 @@ private:
     mutable densematrix M_;  // L, until init() has diagonalized it
     mutable densematrix U_;
     mutable densevector theta_;
-    mutable FourierInfo info_;
 };
 
 }  // namespace gsp

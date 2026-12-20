@@ -21,7 +21,6 @@
 #include <vector>
 
 #include "libgsp/Signal.h"
-#include "libgsp/spectral/FourierInfo.h"
 #include "libgsp/utils/Types.h"
 
 namespace gsp {
@@ -39,10 +38,8 @@ public:
     /// Prepare the transform (the eigendecomposition, the factorization: this is where the time goes). Idempotent; forward() and
     /// backward() call it when it has not been called. The engines return themselves (a covariant type), so calls chain.
     virtual GraphFourierTransform& init() = 0;
-    virtual FourierMethod method() const = 0;                ///< the engine in use (what init() decided, for a sparse one)
     virtual Eigen::Index size() const = 0;                   ///< number of vertices n
     virtual Eigen::Index coefficientCount() const = 0;       ///< entries of x_hat (n for an exact transform, more for a frame)
-    virtual FourierInfo info() const = 0;
     /// Eigenvalue of every entry of x_hat; empty when x_hat has none (a band frame).
     virtual const densevector& theta() const = 0;
     /// The permutation that sorts theta() ascending.

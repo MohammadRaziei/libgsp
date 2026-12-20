@@ -49,10 +49,7 @@ TEST(DenseGraphFourier, TheBasisIsOrthonormalAndDiagonalizesTheMatrix) {
     EXPECT_NEAR(f.theta()[0], 0.0, 1e-12);  // a connected graph's Laplacian: one zero eigenvalue
     const auto order = f.spectralOrder();
     for (Eigen::Index i = 0; i < 12; ++i) EXPECT_EQ(order[static_cast<size_t>(i)], i);
-    EXPECT_EQ(f.method(), FourierMethod::Dense);
-    EXPECT_EQ(f.info().kept, 12);
-    EXPECT_TRUE(f.info().complete);
-    EXPECT_TRUE(f.info().psd);
+    EXPECT_GE(f.theta()[0], -1e-12);        // a Laplacian is positive semidefinite
 }
 
 TEST(DenseGraphFourier, RoundTripParsevalAndFiltering) {
@@ -77,19 +74,17 @@ TEST(DenseGraphFourier, InitComputesTheBasisOnceAndForwardCallsItWhenYouDidNot) 
     const auto g = makeRing<gsp::DenseGraph>(9);
     DenseGraphFourier f = DenseGraphFourier::fromGraph(g);
     EXPECT_EQ(f.size(), 9);
-    EXPECT_EQ(f.info().kept, 0);            // before init(): the size is known, nothing is computed
-    EXPECT_FALSE(f.info().complete);
+    EXPECT_FALSE(f.isInitialized());         // before init(): the size is known, nothing is computed
     DenseGraphFourier& same = f.init();
     EXPECT_EQ(&same, &f);                    // init() returns the transform, so calls chain
     const Mat U = f.basis();
     f.init();                                // idempotent: the same basis
     EXPECT_EQ((f.basis() - U).norm(), 0.0);
-    EXPECT_EQ(f.info().kept, 9);
-    EXPECT_TRUE(f.info().complete);
+    EXPECT_TRUE(f.isInitialized());
     DenseGraphFourier lazy = DenseGraphFourier::fromGraph(g);  // forward() without init(): it runs it
     const Vec x = sampleSignal(9);
     EXPECT_LT((lazy.forward(x) - f.forward(x)).norm(), 1e-12);
-    EXPECT_TRUE(lazy.info().complete);
+    EXPECT_TRUE(lazy.isInitialized());
     GraphFourierTransform& viaInterface = lazy;     // init() is part of what a transform is
     EXPECT_EQ(&viaInterface.init(), &viaInterface);
 }
@@ -149,8 +144,6 @@ TEST(SparseGraphFourier, TheBuilderTunesItAndInitRunsIt) {
     SparseGraphFourier bad = SparseGraphFourier::fromGraph(g);
     EXPECT_THROW(bad.setTolerance(2.0), std::invalid_argument);
     EXPECT_THROW(bad.setBandCount(1), std::invalid_argument);
-    // Dense is what DenseGraphFourier reports about itself, not a method of this class: the class is the choice
-    EXPECT_THROW(bad.setMethod(FourierMethod::Dense), std::invalid_argument);
     GraphFourierTransform& viaInterface = bad;
     EXPECT_EQ(&viaInterface.init(), &viaInterface);  // init() is part of what a transform is
 }

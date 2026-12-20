@@ -59,14 +59,14 @@ def test_init_does_the_work_once_and_forward_does_it_if_you_did_not(kind):
     g = ring(kind, 9)
     f = spectral.DenseGraphFourier(g)
     assert f.size() == 9
-    assert (f.info().kept, f.info().complete) == (0, False)  # nothing computed yet
+    assert not f.is_initialized  # nothing computed yet
     assert f.init() is f  # the transform comes back, so calls chain
     basis = f.basis.tolist()
     assert f.init().basis.tolist() == basis  # idempotent
-    assert (f.info().kept, f.info().complete) == (9, True)
+    assert f.is_initialized
     lazy = spectral.DenseGraphFourier(g)
     close(lazy.forward(sample(9)).tolist(), f.forward(sample(9)).tolist(), 1e-12)  # no init() call
-    assert lazy.info().complete
+    assert lazy.is_initialized
     s = spectral.SparseGraphFourier(g)
     assert s.init() is s
     assert s.reason  # the sparse engine has decided, and says why
@@ -106,12 +106,12 @@ def test_a_method_is_a_name_in_any_case_or_the_enum_and_dense_is_not_one_of_them
     f = spectral.SparseGraphFourier(ring(graph.SparseGraph, 60))
     for given in ("band", "BAND", "Band", "shift-invert", "auto", spectral.FourierMethod.band):
         assert f.set_method(given) is f
-    with pytest.raises(ValueError, match="auto, dense, shift_invert or band"):
+    with pytest.raises(ValueError, match="auto, shift_invert or band"):
         f.set_method("nope")
+    with pytest.raises(ValueError, match="auto, shift_invert or band"):  # the class is the choice: there is no "dense" method
+        f.set_method("dense")
     with pytest.raises(TypeError):
         f.set_method(3)
-    with pytest.raises(ValueError, match="class DenseGraphFourier"):  # the class is the choice, not a setting
-        f.set_method("dense")
 
 
 def test_the_shift_is_a_name_or_the_enum_and_an_unknown_one_lists_the_right_ones():
@@ -198,14 +198,23 @@ def test_the_band_frame_has_no_eigenvalues_and_more_coefficients_than_vertices()
     assert f.coefficient_count() > 60
 
 
-def test_the_info_says_what_the_engine_decided():
-    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 8)).init()
-    info = f.info()
-    assert (info.method, info.n, info.kept, info.complete, info.psd) == (spectral.FourierMethod.dense, 8, 8, True, True)
-    assert "dense" in info.reason
-    assert info.to_dict()["kept"] == 8
-    assert "FourierInfo(method='dense'" in repr(info)
-    assert spectral.SparseGraphFourier(ring(graph.SparseGraph, 8)).init().reason  # the sparse engine explains itself too
+def test_the_info_of_the_sparse_engine_says_what_it_decided():
+    f = spectral.SparseGraphFourier(ring(graph.SparseGraph, 60))
+    assert f.method == spectral.FourierMethod.auto  # until init() has decided
+    info = f.init().info()
+    assert info.n == 60
+    assert info.method == f.method
+    assert info.reason == f.reason
+    assert info.to_dict()["n"] == 60
+    assert repr(info).startswith("FourierInfo(method='")
+    assert repr(f).startswith("SparseGraphFourier(size=60, method='")
+
+
+def test_the_dense_class_has_no_info_or_method_because_there_is_nothing_to_decide():
+    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 8))
+    assert not hasattr(f, "info")
+    assert not hasattr(f, "method")
+    assert repr(f) == "DenseGraphFourier(size=8)"
 
 
 # ---- what goes in and what comes out -----------------------------------------------------------------------------------------------
@@ -289,7 +298,8 @@ def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
             engines = [spectral.DenseGraphFourier(g)] + [spectral.SparseGraphFourier(g).set_method(m) for m in ("auto", "shift_invert", "band")]
             for f in engines:
                 x = f.init().forward([float(i) for i in range(8)])
-                f.backward(x); f.theta(); f.info(); memoryview(x); x.__dlpack__()
+                f.backward(x); f.theta(); memoryview(x); x.__dlpack__()
+                if hasattr(f, "info"): f.info()
         print([m for m in ("numpy", "scipy", "torch") if m in sys.modules])
     """)
     assert out == "[]"
