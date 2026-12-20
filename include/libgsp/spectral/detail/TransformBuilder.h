@@ -26,7 +26,7 @@ public:
 
     struct Result {
         std::unique_ptr<SpectralTransform> root;
-        FourierInfo info;  ///< what the stages decided; the basis fields (kept, complete, ...) are filled in later
+        FourierInfoData info;  ///< what the stages decided; the basis fields (kept, complete, ...) are filled in later
     };
 
     explicit TransformBuilder(const FourierConfig& config) : config_(config) {}

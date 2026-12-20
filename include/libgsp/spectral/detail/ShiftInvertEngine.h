@@ -55,7 +55,7 @@ public:
     Mat backward(const Mat& Xhat) override;
     const Vec& theta() override;
     BasisReport basisReport() const override;
-    const FourierInfo& info() const override { return info_; }
+    const FourierInfoData& info() const override { return info_; }
 
 private:
     /// eigenpairs of a window before the cleanup chain
@@ -80,7 +80,7 @@ private:
     void pass(F&& f);
 
     FourierConfig config_;
-    FourierInfo info_;
+    FourierInfoData info_;
     Index n_ = 0;
     SpRow M_;   // row-major (mat-vecs)
     SpCol Mc_;  // same matrix, column-major, with the full diagonal stored (LDL^T)

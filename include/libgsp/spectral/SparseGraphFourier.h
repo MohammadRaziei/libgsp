@@ -69,7 +69,7 @@ class GraphSignal;  // libgsp/GraphSignal.h
 class SparseGraphFourier final : public GraphFourierTransform {
 public:
     using Method = FourierMethod;
-    using Info = FourierInfo;
+    using Info = FourierInfoData;
     using scalar_type = double;
     using densevector = GraphFourierTransform::densevector;
     using densematrix = GraphFourierTransform::densematrix;
@@ -139,7 +139,9 @@ public:
     Eigen::Index size() const override;
     Method method() const;               ///< Auto until init() has run
     const std::string& reason() const;
-    Info info() const;
+    /// What the engine knows now (see GraphFourierTransform::fillInfo): the decisions of init() and, once the basis has been generated, what
+    /// it found (kept, complete, shortfall). Nothing is computed.
+    void fillInfo(FourierInfo& info) const override;
 
     /// Number of entries of x_hat (see the layout above).
     Eigen::Index coefficientCount() const override;
@@ -155,6 +157,7 @@ public:
     // the Signal / GraphSignal versions are the ones of GraphFourierTransform
     using GraphFourierTransform::backward;
     using GraphFourierTransform::forward;
+    using GraphFourierTransform::init;
 
     /// Inverse of the x_hat produced by the last forward() call.
     densevector backward();
@@ -167,6 +170,7 @@ public:
     std::vector<Eigen::Index> spectralOrder() const override;
 
 private:
+    Info collectInfo() const;  // the decisions of init() and what the basis has found, as the engines wrote them
     struct Impl;
     std::unique_ptr<Impl> impl_;
     explicit SparseGraphFourier(std::unique_ptr<Impl> impl);

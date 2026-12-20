@@ -45,6 +45,7 @@ public:
     Eigen::Index size() const override { return n_; }
     Eigen::Index coefficientCount() const override { return n_; }
     bool isInitialized() const { return inited_; }  ///< has init() run (the eigendecomposition is done)?
+    void fillInfo(FourierInfo& info) const override;  ///< n, the interval of the spectrum, psd, and (after init()) kept == n, complete
     const densevector& theta() const override;
     std::vector<Eigen::Index> spectralOrder() const override;
 
@@ -52,8 +53,9 @@ public:
     densematrix forward(const densematrix& X) override;
     densevector backward(const densevector& xhat) override;
     densematrix backward(const densematrix& Xhat) override;
-    using GraphFourierTransform::backward;  // the Signal versions and the Eigen expressions
+    using GraphFourierTransform::backward;  // the Signal versions, the Eigen expressions, and the calls with an info
     using GraphFourierTransform::forward;
+    using GraphFourierTransform::init;
 
     /// The eigenvectors U (columns, ascending eigenvalue).
     const densematrix& basis() const;

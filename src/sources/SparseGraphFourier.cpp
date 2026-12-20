@@ -175,7 +175,9 @@ Eigen::Index SparseGraphFourier::size() const { return impl_->n; }
 SparseGraphFourier::Method SparseGraphFourier::method() const { return impl_->info.method; }
 const std::string& SparseGraphFourier::reason() const { return impl_->info.reason; }
 
-SparseGraphFourier::Info SparseGraphFourier::info() const {
+void SparseGraphFourier::fillInfo(FourierInfo& report) const { report.assign(collectInfo()); }
+
+SparseGraphFourier::Info SparseGraphFourier::collectInfo() const {
     Info out = impl_->info;
     if (!impl_->inited) return out;
     const detail::BasisReport r = impl_->root->basisReport();

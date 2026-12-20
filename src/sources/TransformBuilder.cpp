@@ -83,7 +83,7 @@ std::vector<int> TransformBuilder::components(const SpRow& M, int& count) {
 TransformBuilder::Result TransformBuilder::build(SpRow M) const {
     using Mat = gsp::densematrix;
     Result result;
-    FourierInfo& inf = result.info;
+    FourierInfoData& inf = result.info;
     const Index n = M.rows();
     inf.n = n;
     inf.method = FourierMethod::Auto;
@@ -159,7 +159,7 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
         }
         engine = eng.get();
         // the engine's report is read now: its basis fields change when the basis is generated
-        const FourierInfo& e = eng->info();
+        const FourierInfoData& e = eng->info();
         inf.method = e.method;
         inf.lo = e.lo;
         inf.hi = e.hi;
@@ -208,7 +208,7 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
 
 TransformBuilder::Result TransformBuilder::buildStructured(std::shared_ptr<const StructuredOperator> op) const {
     Result result;
-    FourierInfo& inf = result.info;
+    FourierInfoData& inf = result.info;
     const Eigen::Index n = op->size();
     const bool psd = config_.psdKnown;
     const SpectrumProbe probe([op](const gsp::densevector_t<double>& x, gsp::densevector_t<double>& y) { op->apply(x, y); }, n);

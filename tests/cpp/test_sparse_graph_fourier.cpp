@@ -22,6 +22,13 @@ using Vec = Eigen::VectorXd;
 using Mat = Eigen::MatrixXd;
 using Sp = gsp::sparsematrix;
 using SGF = gsp::SparseGraphFourier;
+
+// What the engine knows now, as the report the API gives (fillInfo): the tests read it field by field.
+static gsp::FourierInfo infoOf(const SGF& f) {
+    gsp::FourierInfo info;
+    f.fillInfo(info);
+    return info;
+}
 using Edges = std::vector<std::pair<int, int>>;
 
 Sp laplacianOf(int n, const Edges& E) {
@@ -118,8 +125,8 @@ TEST(SparseGraphFourier, GridLaplacianShiftInvert) {
     f.init();
     EXPECT_EQ(f.method(), SGF::Method::ShiftInvert);
     expectMatchesDense(L, f);
-    EXPECT_TRUE(f.info().complete);
-    EXPECT_EQ(f.info().kept, 900);
+    EXPECT_TRUE(infoOf(f).complete());
+    EXPECT_EQ(infoOf(f).kept(), 900);
 }
 
 TEST(SparseGraphFourier, IndefiniteMatrix) {
@@ -134,7 +141,7 @@ TEST(SparseGraphFourier, IndefiniteMatrix) {
     }
     SGF f(A);
     f.init();
-    EXPECT_FALSE(f.info().psd);
+    EXPECT_FALSE(infoOf(f).psd());
     expectMatchesDense(A, f);
 }
 
@@ -154,16 +161,16 @@ TEST(SparseGraphFourier, TwinReductionHandlesLeavesAndCliques) {
     const Sp L = laplacianOf(n, E);
     SGF f(L);
     f.init();
-    const SGF::Info info = f.info();
-    EXPECT_GE(info.twinClasses, 9);
-    EXPECT_GE(info.twinVectors, 8 * 5 + 9);
-    EXPECT_LT(info.reducedSize, n);
+    const gsp::FourierInfo info = infoOf(f);
+    EXPECT_GE(info.twinClasses(), 9);
+    EXPECT_GE(info.twinVectors(), 8 * 5 + 9);
+    EXPECT_LT(info.reducedSize(), n);
     expectMatchesDense(L, f);
 
     SGF g(L);
     g.setTwinReduction(false).setExactPieceSize(0);
     expectMatchesDense(L, g);  // the same answer without any reduction (block fallback does the multiplicities)
-    EXPECT_EQ(g.info().twinVectors, 0);
+    EXPECT_EQ(infoOf(g).twinVectors(), 0);
 }
 
 TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
@@ -174,7 +181,7 @@ TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
         const Sp L = laplacianOf(n, E);
         SGF f(L);
         f.init();
-        EXPECT_EQ(f.info().engineSize, 0);
+        EXPECT_EQ(infoOf(f).engineSize(), 0);
         expectMatchesDense(L, f);
     }
     {
@@ -185,7 +192,7 @@ TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
         const Sp L = laplacianOf(n, E);
         SGF f(L);
         f.init();
-        EXPECT_EQ(f.info().engineSize, 0);
+        EXPECT_EQ(infoOf(f).engineSize(), 0);
         expectMatchesDense(L, f);
     }
 }
@@ -210,7 +217,7 @@ TEST(SparseGraphFourier, TinyMatricesUseTheExactSmallSolver) {
     const Sp L = laplacianOf(5, {{0, 1}, {1, 2}, {2, 3}, {3, 4}});
     SGF f(L);
     f.init();
-    EXPECT_EQ(f.info().engineSize, 0);
+    EXPECT_EQ(infoOf(f).engineSize(), 0);
     expectMatchesDense(L, f);
     SGF strict(L);
     strict.setExactPieceSize(0);  // no tiny solver: the engine needs 24 vertices
@@ -265,7 +272,7 @@ TEST(SparseGraphFourier, AutoPicksBandWhenTheFactorWouldNotFit) {
     SGF f(L);
     f.init();
     EXPECT_EQ(f.method(), SGF::Method::Band);
-    EXPECT_GT(f.info().fillPerVertex, f.info().fillLimit);
+    EXPECT_GT(infoOf(f).fillPerVertex(), infoOf(f).fillLimit());
     EXPECT_FALSE(f.reason().empty());
 }
 
@@ -342,7 +349,7 @@ TEST(SparseGraphFourier, RegressionStructuredGraphsAreComplete) {
         f.init();
         const Vec x = signalOf(c.n, 5);
         const Vec xh = f.forward(x);
-        EXPECT_TRUE(f.info().complete) << c.name << " n=" << c.n << " kept=" << f.info().kept;
+        EXPECT_TRUE(infoOf(f).complete()) << c.name << " n=" << c.n << " kept=" << infoOf(f).kept();
         EXPECT_LT((f.backward(xh) - x).norm(), 1e-5 * x.norm()) << c.name << " n=" << c.n;
     }
 }
@@ -360,7 +367,7 @@ TEST(SparseGraphFourier, HeavilyRepeatedEigenvalueGoesToBandInsteadOfBreakingThe
     EXPECT_NE(f.reason().find("repeated eigenvalue"), std::string::npos) << f.reason();
     SGF g(L);  // with the reductions it is solved exactly and needs no engine at all
     g.init();
-    EXPECT_EQ(g.info().engineSize, 0);
+    EXPECT_EQ(infoOf(g).engineSize(), 0);
 }
 
 TEST(SparseGraphFourier, BandDegreeFollowsTheTolerance) {
@@ -369,10 +376,10 @@ TEST(SparseGraphFourier, BandDegreeFollowsTheTolerance) {
     for (double tol : {1e-1, 1e-2, 1e-3, 1e-4}) {
         SGF f(L);
         f.setMethod(SGF::Method::Band).setTolerance(tol).init();
-        const SGF::Info info = f.info();
-        EXPECT_LE(info.bandDefect, 0.7 * tol) << "tolerance " << tol;  // the guaranteed defect, independent of the graph
-        EXPECT_GT(info.bandDegree, lastDegree);                       // a tighter tolerance costs a higher degree
-        lastDegree = info.bandDegree;
+        const gsp::FourierInfo info = infoOf(f);
+        EXPECT_LE(info.bandDefect(), 0.7 * tol) << "tolerance " << tol;  // the guaranteed defect, independent of the graph
+        EXPECT_GT(info.bandDegree(), lastDegree);                       // a tighter tolerance costs a higher degree
+        lastDegree = info.bandDegree();
         const Vec x = signalOf(900, 2);
         const Vec r = f.backward(f.forward(x));
         EXPECT_LT((r - x).norm(), tol * x.norm()) << "tolerance " << tol;

@@ -12,7 +12,7 @@ namespace gsp::detail {
 class SpectralEngine : public SpectralTransform {
 public:
     /// What the engine knows about the spectrum and about why it was chosen.
-    virtual const FourierInfo& info() const = 0;
+    virtual const FourierInfoData& info() const = 0;
 };
 
 }  // namespace gsp::detail

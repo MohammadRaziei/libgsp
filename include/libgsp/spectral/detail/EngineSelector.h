@@ -24,7 +24,7 @@ public:
     std::unique_ptr<SpectralEngine> select(SpRow M) const;
 
 private:
-    std::unique_ptr<SpectralEngine> bandOn(SpRow M, const FourierInfo& report) const;
+    std::unique_ptr<SpectralEngine> bandOn(SpRow M, const FourierInfoData& report) const;
 
     FourierConfig config_;
     bool psd_;
