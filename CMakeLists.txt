@@ -109,10 +109,15 @@ target_link_libraries(gsp PUBLIC eigen)
 # GCC 15 reports a false positive (-Wstringop-overflow) inside Eigen's
 # SparseMatrix::operator= wherever Eigen headers are instantiated, so the same
 # flags are applied to every target that instantiates them (gsp + examples)
-set(GSP_EIGEN_WARNING_FLAGS
-    $<$<CXX_COMPILER_ID:GNU>:-Wno-stringop-overflow>
-    $<$<CXX_COMPILER_ID:Clang>:-Wno-stringop-overflow>
-)
+option(GSP_SUPPRESS_EIGEN_WARNINGS "Pass -Wno-stringop-overflow to targets that instantiate Eigen" ON)
+if(GSP_SUPPRESS_EIGEN_WARNINGS)
+    set(GSP_EIGEN_WARNING_FLAGS
+        $<$<CXX_COMPILER_ID:GNU>:-Wno-stringop-overflow>
+        $<$<CXX_COMPILER_ID:Clang>:-Wno-stringop-overflow>
+    )
+else()
+    set(GSP_EIGEN_WARNING_FLAGS "")
+endif()
 target_compile_options(gsp PRIVATE ${GSP_EIGEN_WARNING_FLAGS})
 
 
