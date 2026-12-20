@@ -142,6 +142,9 @@ void bind_graphs(nb::module_& m) {
             return "Edge(source=" + std::to_string(e.source()) + ", target=" + std::to_string(e.target()) + ", weight=" + std::to_string(e.weight()) + ")";
         });
 
+    // The edges an EdgeGenerator hands out: same interface as Edge, writes go through to the graph
+    nb::class_<gsp::EdgeRef, gsp::Edge>(m, "EdgeRef");
+
     nb::class_<gsp::Node>(m, "Node")
         .def(nb::init<uint32_t, const gsp::Coord&, const std::string&>(), "id"_a, "coord"_a, "name"_a)
         .def_rw("id", &gsp::Node::id)
@@ -159,7 +162,7 @@ void bind_graphs(nb::module_& m) {
             gen.reset();
             return gen;
         })
-        .def("__next__", [](gsp::EdgeGenerator& gen) -> std::optional<gsp::Edge> {
+        .def("__next__", [](gsp::EdgeGenerator& gen) -> std::optional<gsp::EdgeRef> {
             auto edge = gen.next();
             if (!edge.has_value()) throw nb::stop_iteration();
             return edge;
@@ -172,7 +175,7 @@ void bind_graphs(nb::module_& m) {
             gen.reset();
             return gen;
         })
-        .def("__next__", [](gsp::ConstEdgeGenerator& gen) -> std::optional<const gsp::Edge> {
+        .def("__next__", [](gsp::ConstEdgeGenerator& gen) -> std::optional<gsp::Edge> {
             auto edge = gen.next();
             if (!edge.has_value()) throw nb::stop_iteration();
             return edge;

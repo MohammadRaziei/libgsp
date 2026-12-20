@@ -22,13 +22,23 @@ namespace gsp {
     struct BaseMiniState;
     class Edge;
     class BaseGraph;
+    class EdgeRef;
 }
 
+// An edge as a plain value: source, target and weight. It does not touch any graph.
+//
+// Edge is also the base class of EdgeRef, the edge handed out by a graph's EdgeGenerator, whose
+// writes go through to the graph. The only virtual write point is setWeight(), so every way of
+// writing (operator=(double), +=, ...) works through an `Edge&` that really is an EdgeRef.
+// Copying an EdgeRef into an Edge slices it on purpose: the copy is a detached snapshot.
+// Edge is not assignable: assigning an Edge through a reference to an EdgeRef would replace only
+// the base subobject and silently skip the write-through (C++ Core Guidelines C.67).
 class gsp::Edge {
 public:
-    Edge(uint32_t source, uint32_t target, double weight = 1.0,
-         std::shared_ptr<gsp::BaseMiniState> state = nullptr);
+    Edge(uint32_t source, uint32_t target, double weight = 1.0);
+    Edge(const gsp::Edge& other) = default;
     Edge& operator=(const gsp::Edge& other) = delete;
+    virtual ~Edge() = default;
 
     Edge& operator=(double weight);
     Edge& operator+=(double weight);
@@ -36,18 +46,32 @@ public:
     Edge& operator*=(double weight);
     Edge& operator/=(double weight);
 
+    // The weight is cached: it is the weight when the edge was produced (or last set).
     [[nodiscard]] double weight() const { return weight_; }
-    [[nodiscard]] const uint32_t source() const { return source_; }
-    [[nodiscard]] const uint32_t target() const { return target_; }
+    [[nodiscard]] uint32_t source() const { return source_; }
+    [[nodiscard]] uint32_t target() const { return target_; }
 
-    void setWeight(double weight);
+    virtual void setWeight(double weight);
+    virtual bool isDetached() const;
 
+    // A plain Edge with the same source, target and weight, unrelated to any graph.
     gsp::Edge detach() const;
-    bool isDetached() const;
 
-private:
+protected:
     const uint32_t source_, target_;
     double weight_;
+};
+
+// An edge of a graph: like Edge, but setWeight() also writes the new weight into the graph.
+class gsp::EdgeRef final : public gsp::Edge {
+public:
+    EdgeRef(uint32_t source, uint32_t target, double weight, std::shared_ptr<gsp::BaseMiniState> state);
+    using gsp::Edge::operator=;
+
+    void setWeight(double weight) override;
+    bool isDetached() const override;
+
+private:
     std::shared_ptr<gsp::BaseMiniState> state_;
 };
 

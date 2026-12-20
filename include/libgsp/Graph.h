@@ -122,6 +122,10 @@ protected:
     gsp::logging::Logger logger_;
 
 private:
+    // Installs the weights given as triplets (see setEdges). Strong guarantee: if it throws, the
+    // graph is unchanged.
+    void assembleWeights(const std::vector<Eigen::Triplet<double>>& triplets, bool is_directed);
+
     gsp::detail::CacheBox<Matrix>* cache() const;
     std::string detType() const;
 
@@ -289,56 +293,51 @@ void gsp::Graph<Matrix>::setWeights(const std::vector<gsp::Edge>& edges, bool is
     setEdges(edges, is_directed);
 }
 
+namespace gsp::detail {
+
+// Appends the triplets of one edge: the edge itself and, in an undirected graph, its mirror.
+// Edges of weight 0 are skipped.
+inline void appendEdge(std::vector<Eigen::Triplet<double>>& triplets, std::uint64_t num_nodes,
+                       std::uint32_t source, std::uint32_t target, double weight, bool is_directed) {
+    if (source >= num_nodes || target >= num_nodes) throw std::invalid_argument("Edge endpoint is out of range.");
+    if (weight == 0.0) return;
+    triplets.emplace_back(source, target, weight);
+    if (!is_directed && source != target) triplets.emplace_back(target, source, weight);
+}
+
+} // namespace gsp::detail
+
 template <class Matrix>
 void gsp::Graph<Matrix>::setEdges(const std::vector<gsp::Edge>& edges, bool is_directed) {
-    invalidateCache();
-    is_directed_ = is_directed;
-
-    gsp::matrix::free(weights_);
-    gsp::matrix::allocate(weights_, this->numNodes(), this->numNodes());
-    gsp::matrix::fillZero(weights_);
-
-    for (auto it = edges.begin(); it < edges.end(); ++it) {
-        if (it->weight() == 0.0) continue;
-
-        gsp::matrix::setElement(weights_, it->source(), it->target(), it->weight());
-
-        if (!is_directed) {
-            const double w_back = gsp::matrix::getElement(weights_, it->target(), it->source());
-            if (w_back == 0.0) {
-                gsp::matrix::setElement(weights_, it->target(), it->source(), it->weight());
-            } else if (w_back != it->weight()) {
-                gsp::matrix::free(weights_);
-                throw std::invalid_argument("Weights for undirected edges must be equal.");
-            }
-        }
-    }
+    std::vector<Eigen::Triplet<double>> triplets;
+    triplets.reserve(edges.size() * (is_directed ? 1 : 2));
+    for (const auto& e : edges) gsp::detail::appendEdge(triplets, this->numNodes(), e.source(), e.target(), e.weight(), is_directed);
+    assembleWeights(triplets, is_directed);
 }
 
 template <class Matrix>
 void gsp::Graph<Matrix>::setEdges(gsp::ConstEdgeGenerator& generator, bool is_directed) {
+    std::vector<Eigen::Triplet<double>> triplets;
+    while (auto e = generator.next()) gsp::detail::appendEdge(triplets, this->numNodes(), e->source(), e->target(), e->weight(), is_directed);
+    assembleWeights(triplets, is_directed);
+}
+
+template <class Matrix>
+void gsp::Graph<Matrix>::assembleWeights(const std::vector<Eigen::Triplet<double>>& triplets, bool is_directed) {
+    const auto n = static_cast<Eigen::Index>(this->numNodes());
+
+    // Eigen sorts the triplets and merges those at the same position. An undirected edge listed
+    // twice (or as both (i,j) and (j,i)) must have the same weight; in a directed graph the last wins.
+    Eigen::SparseMatrix<double> assembled(n, n);
+    assembled.setFromTriplets(triplets.begin(), triplets.end(), [is_directed](double previous, double next) {
+        if (!is_directed && previous != next) throw std::invalid_argument("Weights for undirected edges must be equal.");
+        return next;
+    });
+    Matrix weights = assembled.template cast<typename Matrix::Scalar>();   // sparse or dense, as the graph wants
+
     invalidateCache();
     is_directed_ = is_directed;
-
-    gsp::matrix::free(weights_);
-    gsp::matrix::allocate(weights_, this->numNodes(), this->numNodes());
-    gsp::matrix::fillZero(weights_);
-
-    while (auto it = generator.next()) {
-        if (it->weight() == 0.0) continue;
-
-        gsp::matrix::setElement(weights_, it->source(), it->target(), it->weight());
-
-        if (!is_directed) {
-            const double w_back = gsp::matrix::getElement(weights_, it->target(), it->source());
-            if (w_back == 0.0) {
-                gsp::matrix::setElement(weights_, it->target(), it->source(), it->weight());
-            } else if (w_back != it->weight()) {
-                gsp::matrix::free(weights_);
-                throw std::invalid_argument("Weights for undirected edges must be equal.");
-            }
-        }
-    }
+    weights_ = std::move(weights);
 }
 
 template <class Matrix>

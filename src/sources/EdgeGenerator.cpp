@@ -13,8 +13,8 @@ gsp::ConstEdgeGenerator::~ConstEdgeGenerator() {}
 void gsp::EdgeGenerator::reset() { state_->reset(); }
 void gsp::ConstEdgeGenerator::reset() { state_->reset(); }
 
-std::optional<gsp::Edge> gsp::EdgeGenerator::next() { return state_->next(); }
-const std::optional<const gsp::Edge> gsp::ConstEdgeGenerator::next() { return state_->next(); }
+std::optional<gsp::EdgeRef> gsp::EdgeGenerator::next() { return state_->next(); }
+std::optional<gsp::Edge> gsp::ConstEdgeGenerator::next() { return state_->nextValue(); }
 //const std::optional<const gsp::Edge> gsp::EdgeGenerator::next() const { return state_->next(); }
 
 gsp::BaseStateEdgeGenerator::BaseStateEdgeGenerator() {}

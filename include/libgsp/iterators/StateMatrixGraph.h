@@ -40,7 +40,8 @@ public:
     ~StateMatrixGraph() override = default;
 
     void reset() override;
-    std::optional<gsp::Edge> next() override;
+    std::optional<gsp::EdgeRef> next() override;
+    std::optional<gsp::Edge> nextValue() override;
 
 
 private:
@@ -110,8 +111,17 @@ private:
     void reset_dense_();
     void reset_sparse_();
 
-    std::optional<gsp::Edge> next_dense_();
-    std::optional<gsp::Edge> next_sparse_();
+    // WithState = true builds EdgeRef handles (a snapshot of the traversal state is allocated for
+    // each edge); false builds plain Edge values and allocates nothing.
+    template <bool WithState>
+    using edge_t = std::conditional_t<WithState, gsp::EdgeRef, gsp::Edge>;
+
+    template <bool WithState>
+    std::optional<edge_t<WithState>> step_();
+    template <bool WithState>
+    std::optional<edge_t<WithState>> next_dense_();
+    template <bool WithState>
+    std::optional<edge_t<WithState>> next_sparse_();
 
     // make a snapshot of the current state object for Edge ownership
     std::shared_ptr<gsp::BaseMiniState> snapshot_state_for_edge_() const;
@@ -220,13 +230,20 @@ void StateMatrixGraph<Matrix>::reset() {
 }
 
 template <class Matrix>
-std::optional<gsp::Edge> StateMatrixGraph<Matrix>::next() {
+std::optional<gsp::EdgeRef> StateMatrixGraph<Matrix>::next() { return step_<true>(); }
+
+template <class Matrix>
+std::optional<gsp::Edge> StateMatrixGraph<Matrix>::nextValue() { return step_<false>(); }
+
+template <class Matrix>
+template <bool WithState>
+std::optional<typename StateMatrixGraph<Matrix>::template edge_t<WithState>> StateMatrixGraph<Matrix>::step_() {
     if (!weights_ || num_nodes_ == 0 || weights_->rows() == 0 || !state_) return std::nullopt;
 
     if constexpr (is_dense_) {
-        return next_dense_();
+        return next_dense_<WithState>();
     } else {
-        return next_sparse_();
+        return next_sparse_<WithState>();
     }
 }
 
@@ -247,7 +264,8 @@ void StateMatrixGraph<Matrix>::reset_dense_() {
 }
 
 template <class Matrix>
-std::optional<gsp::Edge> StateMatrixGraph<Matrix>::next_dense_() {
+template <bool WithState>
+std::optional<typename StateMatrixGraph<Matrix>::template edge_t<WithState>> StateMatrixGraph<Matrix>::next_dense_() {
     auto& st = *state_;
 
     while (st.row < num_nodes_) {
@@ -270,18 +288,17 @@ std::optional<gsp::Edge> StateMatrixGraph<Matrix>::next_dense_() {
                 continue;
             }
 
-            // Pin the edge location for subsequent setValue()
-            st.last_row = r;
-            st.last_col = c;
-
-            // Edge owns a snapshot of the pinned state
-            auto edge_state = snapshot_state_for_edge_();
-
-            // Advance traversal state
-            ++st.col;
-
-            // NOTE: Edge now takes shared_ptr<BaseMiniState> as the last parameter.
-            return gsp::Edge(r, c, static_cast<double>(w), edge_state);
+            if constexpr (WithState) {
+                // Pin the edge location for subsequent setValue(); the handle owns a snapshot
+                st.last_row = r;
+                st.last_col = c;
+                auto edge_state = snapshot_state_for_edge_();
+                ++st.col;
+                return gsp::EdgeRef(r, c, static_cast<double>(w), edge_state);
+            } else {
+                ++st.col;
+                return gsp::Edge(r, c, static_cast<double>(w));
+            }
         }
 
         ++st.row;
@@ -299,7 +316,8 @@ void StateMatrixGraph<Matrix>::reset_sparse_() {
 }
 
 template <class Matrix>
-std::optional<gsp::Edge> StateMatrixGraph<Matrix>::next_sparse_() {
+template <bool WithState>
+std::optional<typename StateMatrixGraph<Matrix>::template edge_t<WithState>> StateMatrixGraph<Matrix>::next_sparse_() {
     static_assert(is_sparse_, "next_sparse_ only valid for sparse matrices.");
 
     auto& st = *state_;
@@ -337,16 +355,19 @@ std::optional<gsp::Edge> StateMatrixGraph<Matrix>::next_sparse_() {
             continue;
         }
 
-        // Pin the entry for Edge
-        st.last_it = cur;
-
-        // Snapshot pinned state for Edge ownership
-        auto edge_state = snapshot_state_for_edge_();
-
-        return gsp::Edge(static_cast<uint32_t>(r),
-                         static_cast<uint32_t>(c),
-                         static_cast<double>(w),
-                         edge_state);
+        if constexpr (WithState) {
+            // Pin the entry for the handle, which owns a snapshot of the pinned state
+            st.last_it = cur;
+            auto edge_state = snapshot_state_for_edge_();
+            return gsp::EdgeRef(static_cast<uint32_t>(r),
+                                static_cast<uint32_t>(c),
+                                static_cast<double>(w),
+                                edge_state);
+        } else {
+            return gsp::Edge(static_cast<uint32_t>(r),
+                             static_cast<uint32_t>(c),
+                             static_cast<double>(w));
+        }
     }
 
     return std::nullopt;

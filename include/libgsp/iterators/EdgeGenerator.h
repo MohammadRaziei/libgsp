@@ -28,7 +28,8 @@ public:
     ~EdgeGenerator();
 
     void reset();
-    std::optional<gsp::Edge> next();
+    // The next edge, as a handle whose writes go through to the graph.
+    std::optional<gsp::EdgeRef> next();
 
 private:
     std::shared_ptr<gsp::BaseStateEdgeGenerator> state_;
@@ -43,7 +44,8 @@ public:
     ~ConstEdgeGenerator();
 
     void reset();
-    const std::optional<const gsp::Edge> next(); // const-edge semantics via class type
+    // The next edge as a plain value: reading needs no handle to the graph.
+    std::optional<gsp::Edge> next();
 
     // Assignment from EdgeGenerator -> ConstEdgeGenerator
     ConstEdgeGenerator& operator=(const gsp::EdgeGenerator& other);
@@ -58,7 +60,10 @@ public:
     BaseStateEdgeGenerator();
     virtual ~BaseStateEdgeGenerator();
     virtual void reset() = 0;
-    virtual std::optional<gsp::Edge> next() = 0;
+    // Next edge with a write-through handle (EdgeGenerator).
+    virtual std::optional<gsp::EdgeRef> next() = 0;
+    // Next edge as a plain value, without building a handle (ConstEdgeGenerator).
+    virtual std::optional<gsp::Edge> nextValue() = 0;
 };
 
 struct gsp::BaseMiniState {

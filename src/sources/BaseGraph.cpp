@@ -5,14 +5,10 @@
 #include "libgsp/BaseGraph.h"
 
 
-gsp::Edge::Edge(uint32_t source, uint32_t target, double weight,
-        std::shared_ptr<gsp::BaseMiniState> state) :
-    source_(source), target_(target), weight_(weight), state_(state) {}
+gsp::Edge::Edge(uint32_t source, uint32_t target, double weight) :
+    source_(source), target_(target), weight_(weight) {}
 
-void gsp::Edge::setWeight(double weight) {
-    if (state_) state_->setValue(weight);
-    weight_ = weight;
-}
+void gsp::Edge::setWeight(double weight) { weight_ = weight; }
 
 gsp::Edge& gsp::Edge::operator=(double weight) { setWeight(weight); return *this; }
 gsp::Edge& gsp::Edge::operator+=(double weight) { setWeight(weight_ + weight); return *this; }
@@ -24,9 +20,18 @@ gsp::Edge gsp::Edge::detach() const {
     return gsp::Edge(source_, target_, weight_);
 }
 
-bool gsp::Edge::isDetached() const {
-    return state_ == nullptr;
+bool gsp::Edge::isDetached() const { return true; }
+
+gsp::EdgeRef::EdgeRef(uint32_t source, uint32_t target, double weight,
+                      std::shared_ptr<gsp::BaseMiniState> state) :
+    gsp::Edge(source, target, weight), state_(std::move(state)) {}
+
+void gsp::EdgeRef::setWeight(double weight) {
+    if (state_) state_->setValue(weight);
+    weight_ = weight;
 }
+
+bool gsp::EdgeRef::isDetached() const { return state_ == nullptr; }
 
 gsp::BaseGraph::BaseGraph(uint32_t num_nodes) : VertexGraph(num_nodes) {}
 gsp::BaseGraph::~BaseGraph() {}
