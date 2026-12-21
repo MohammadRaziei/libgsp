@@ -6,8 +6,13 @@
 #define LIBGSP_MATRIX_H
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
+#include <numeric>
 #include <stdexcept>
+#include <type_traits>
+#include <vector>
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 #include <unsupported/Eigen/KroneckerProduct>
@@ -157,6 +162,118 @@ auto kronSum(const Eigen::MatrixBase<DerivedA>& A,
 
     return (Eigen::kroneckerProduct(A.derived(), Ib).eval()
             + Eigen::kroneckerProduct(Ia, B.derived()).eval());
+}
+
+/**
+ * @brief Builds a compressed sparse matrix from unsorted triplets, directly in its own storage order.
+ *
+ * Eigen's setFromTriplets builds the transposed matrix and transposes it on assignment. That copy
+ * is what GCC 15 flags with a false -Wstringop-overflow, so this fills the CSR (RowMajor) or
+ * CSC (ColMajor) arrays itself and never assigns between storage orders. It is O(nnz + rows + cols):
+ * two stable counting-sort passes (by inner index, then by outer index) and one merge pass, no
+ * comparison sort. Duplicates are merged with dup(previous, next) in input order, like Eigen does.
+ *
+ * @tparam Order Eigen::RowMajor or Eigen::ColMajor.
+ * @param rows Number of rows.
+ * @param cols Number of columns.
+ * @param begin First triplet. Needs row(), col() and value(); must be a forward iterator (read twice).
+ * @param end One past the last triplet. Every entry must lie inside rows x cols.
+ * @param dup Merges two values at the same position: Scalar dup(Scalar previous, Scalar next).
+ */
+template<int Order, typename Iterator, typename DupFunctor>
+auto sparseFromTriplets(Eigen::Index rows, Eigen::Index cols, Iterator begin, Iterator end, DupFunctor dup) {
+    using Scalar = std::decay_t<decltype(begin->value())>;
+    using Sparse = Eigen::SparseMatrix<Scalar, Order>;
+    using Index = typename Sparse::StorageIndex;
+    constexpr bool row_major = (Order == Eigen::RowMajor);
+    const auto outer_size = static_cast<std::size_t>(row_major ? rows : cols);
+    const auto inner_size = static_cast<std::size_t>(row_major ? cols : rows);
+    const auto outer_of = [](const auto& t) { return static_cast<std::size_t>(row_major ? t.row() : t.col()); };
+    const auto inner_of = [](const auto& t) { return static_cast<std::size_t>(row_major ? t.col() : t.row()); };
+
+    Sparse result(rows, cols);
+    const auto count = static_cast<std::size_t>(std::distance(begin, end));
+    if (count == 0) return result;
+    if (count > static_cast<std::size_t>(Eigen::NumTraits<Index>::highest())) {
+        throw std::length_error("sparseFromTriplets: too many entries for the storage index type");
+    }
+
+    // 1. count the entries per inner index and per outer index in one sweep over the input
+    std::vector<Index> inner_pos(inner_size + 1, 0), outer_start(outer_size + 1, 0);
+    for (Iterator it = begin; it != end; ++it) {
+        eigen_assert(it->row() >= 0 && it->row() < rows && it->col() >= 0 && it->col() < cols);
+        ++inner_pos[inner_of(*it) + 1];
+        ++outer_start[outer_of(*it) + 1];
+    }
+    std::partial_sum(inner_pos.begin(), inner_pos.end(), inner_pos.begin());
+    std::partial_sum(outer_start.begin(), outer_start.end(), outer_start.begin());
+
+    // 2. stable scatter of (outer index, value) into buckets by inner index
+    std::vector<Index> tmp_outer(count);
+    std::vector<Scalar> tmp_value(count);
+    for (Iterator it = begin; it != end; ++it) {
+        const auto k = static_cast<std::size_t>(inner_pos[inner_of(*it)]++);
+        tmp_outer[k] = static_cast<Index>(outer_of(*it));
+        tmp_value[k] = it->value();
+    }
+
+    // 3. walk the inner buckets in order and scatter into the matrix's own arrays, bucketed by
+    //    outer index: each outer vector comes out sorted by inner index, equal positions keep
+    //    their input order (no assignment between storage orders happens, hence no transposed copy)
+    result.resizeNonZeros(static_cast<Eigen::Index>(count));
+    Index* out_outer = result.outerIndexPtr();   // all zero after construction
+    Index* out_inner = result.innerIndexPtr();
+    Scalar* out_value = result.valuePtr();
+    std::vector<Index> outer_pos(outer_start.begin(), outer_start.end() - 1);
+    std::size_t k = 0;
+    for (std::size_t i = 0; i < inner_size; ++i) {
+        // after step 2, inner_pos[i] is the end of inner bucket i
+        for (const auto stop = static_cast<std::size_t>(inner_pos[i]); k < stop; ++k) {
+            const auto p = static_cast<std::size_t>(outer_pos[static_cast<std::size_t>(tmp_outer[k])]++);
+            out_inner[p] = static_cast<Index>(i);
+            out_value[p] = tmp_value[k];
+        }
+    }
+
+    // 4. merge equal positions inside each outer vector (they are adjacent now), compacting in place
+    std::size_t nnz = 0;
+    for (std::size_t o = 0; o < outer_size; ++o) {
+        const auto stop = static_cast<std::size_t>(outer_start[o + 1]);
+        const std::size_t first = nnz;
+        for (std::size_t q = static_cast<std::size_t>(outer_start[o]); q < stop; ++q) {
+            if (nnz > first && out_inner[nnz - 1] == out_inner[q]) {
+                out_value[nnz - 1] = dup(out_value[nnz - 1], out_value[q]);
+            } else {
+                out_inner[nnz] = out_inner[q];
+                out_value[nnz] = out_value[q];
+                ++nnz;
+            }
+        }
+        out_outer[o + 1] = static_cast<Index>(nnz);
+    }
+    result.data().resize(static_cast<Eigen::Index>(nnz));
+    return result;
+}
+
+/** @brief sparseFromTriplets with Eigen's default merge: values at the same position are summed. */
+template<int Order, typename Iterator>
+auto sparseFromTriplets(Eigen::Index rows, Eigen::Index cols, Iterator begin, Iterator end) {
+    using Scalar = std::decay_t<decltype(begin->value())>;
+    return sparseFromTriplets<Order>(rows, cols, begin, end, [](Scalar previous, Scalar next) { return previous + next; });
+}
+
+/** @brief sparseFromTriplets over a whole vector of triplets. */
+template<int Order, typename Scalar, typename DupFunctor>
+Eigen::SparseMatrix<Scalar, Order>
+sparseFromTriplets(Eigen::Index rows, Eigen::Index cols, const std::vector<Eigen::Triplet<Scalar>>& triplets, DupFunctor dup) {
+    return sparseFromTriplets<Order>(rows, cols, triplets.begin(), triplets.end(), dup);
+}
+
+/** @brief Vector overload with the default merge (sum). */
+template<int Order, typename Scalar>
+Eigen::SparseMatrix<Scalar, Order>
+sparseFromTriplets(Eigen::Index rows, Eigen::Index cols, const std::vector<Eigen::Triplet<Scalar>>& triplets) {
+    return sparseFromTriplets<Order>(rows, cols, triplets.begin(), triplets.end());
 }
 
 template<typename Scalar, int Options, typename Index>

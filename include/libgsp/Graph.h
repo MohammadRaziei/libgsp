@@ -8,8 +8,6 @@
 #pragma once
 
 #include <vector>
-#include <algorithm>
-#include <numeric>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -310,65 +308,6 @@ inline void appendEdge(std::vector<Eigen::Triplet<double>>& triplets, std::uint6
     if (!is_directed && source != target) triplets.emplace_back(target, source, weight);
 }
 
-// Builds a compressed n x n sparse matrix straight in its own storage order (CSR for RowMajor,
-// CSC for ColMajor) from unsorted triplets. Eigen's setFromTriplets builds the transposed matrix
-// and transposes it on assignment, which instantiates SparseMatrix::operator= in a way GCC 15
-// flags with a false -Wstringop-overflow; filling the arrays ourselves avoids that copy.
-// Duplicates are merged with dup(previous, next) in input order, like Eigen does.
-template <int Order, class DupFunctor>
-Eigen::SparseMatrix<double, Order> sparseFromTriplets(Eigen::Index n, const std::vector<Eigen::Triplet<double>>& triplets,
-                                                      DupFunctor dup) {
-    using Sparse = Eigen::SparseMatrix<double, Order>;
-    using Index = typename Sparse::StorageIndex;
-    constexpr bool row_major = (Order == Eigen::RowMajor);
-
-    Sparse result(n, n);
-    if (triplets.empty()) return result;
-
-    // 1. bucket the triplets by outer index (stable: keeps input order inside a bucket)
-    std::vector<Index> start(static_cast<std::size_t>(n) + 1, 0);
-    for (const auto& t : triplets) ++start[static_cast<std::size_t>(row_major ? t.row() : t.col()) + 1];
-    std::partial_sum(start.begin(), start.end(), start.begin());
-    std::vector<Index> next(start.begin(), start.end() - 1);
-    std::vector<Index> inner(triplets.size());
-    std::vector<double> value(triplets.size());
-    for (const auto& t : triplets) {
-        const auto k = static_cast<std::size_t>(next[static_cast<std::size_t>(row_major ? t.row() : t.col())]++);
-        inner[k] = static_cast<Index>(row_major ? t.col() : t.row());
-        value[k] = t.value();
-    }
-
-    // 2. inside each bucket: stable sort by inner index and merge duplicates
-    std::vector<Index> out_outer(static_cast<std::size_t>(n) + 1, 0);
-    std::vector<Index> out_inner;
-    std::vector<double> out_value;
-    out_inner.reserve(triplets.size());
-    out_value.reserve(triplets.size());
-    std::vector<std::size_t> order;
-    for (Eigen::Index o = 0; o < n; ++o) {
-        const auto begin = static_cast<std::size_t>(start[static_cast<std::size_t>(o)]);
-        const auto end = static_cast<std::size_t>(start[static_cast<std::size_t>(o) + 1]);
-        order.resize(end - begin);
-        std::iota(order.begin(), order.end(), begin);
-        std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return inner[a] < inner[b]; });
-        for (std::size_t i = 0; i < order.size();) {
-            const Index index = inner[order[i]];
-            double merged = value[order[i]];
-            for (++i; i < order.size() && inner[order[i]] == index; ++i) merged = dup(merged, value[order[i]]);
-            out_inner.push_back(index);
-            out_value.push_back(merged);
-        }
-        out_outer[static_cast<std::size_t>(o) + 1] = static_cast<Index>(out_inner.size());
-    }
-
-    // 3. hand the compressed arrays to the matrix (no assignment, hence no transposed copy)
-    result.resizeNonZeros(static_cast<Eigen::Index>(out_inner.size()));
-    std::copy(out_outer.begin(), out_outer.end(), result.outerIndexPtr());
-    std::copy(out_inner.begin(), out_inner.end(), result.innerIndexPtr());
-    std::copy(out_value.begin(), out_value.end(), result.valuePtr());
-    return result;
-}
-
 } // namespace gsp::detail
 
 template <class Matrix>
@@ -396,7 +335,7 @@ void gsp::Graph<Matrix>::assembleWeights(const std::vector<Eigen::Triplet<double
     // transpose (dense targets take either order).
     constexpr bool is_sparse = std::is_base_of_v<Eigen::SparseMatrixBase<Matrix>, Matrix>;
     constexpr int order = (is_sparse && Matrix::IsRowMajor) ? Eigen::RowMajor : Eigen::ColMajor;
-    auto assembled = gsp::detail::sparseFromTriplets<order>(n, triplets, [is_directed](double previous, double next) {
+    auto assembled = gsp::matrix::sparseFromTriplets<order>(n, n, triplets, [is_directed](double previous, double next) {
         if (!is_directed && previous != next) throw std::invalid_argument("Weights for undirected edges must be equal.");
         return next;
     });
