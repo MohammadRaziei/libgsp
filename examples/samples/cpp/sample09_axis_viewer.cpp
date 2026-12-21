@@ -26,7 +26,10 @@ int main() {
     // std::vector<gsp::Edge> edges = {{0, 0}, {0, 1, 3}, {0, 2}, {1, 2}, {2, 3}};
     // std::vector<gsp::Coord> coords = {{0, 0}, {2, 0}, {1, -1}, {3, -1}};
     // gsp::Signal<double> signal = {-0.04, 0.31, 0.06, 0.39};
-    gsp::SparseGraph graph = gsp::graphs::ErdosRenyi(1'000, 0.1).build<gsp::sparsematrix>();
+    // a random graph has no natural layout: the generator places the nodes with a spring layout (as networkx.draw)
+    gsp::SparseGraph graph = gsp::graphs::ErdosRenyi(1'000, 0.1)
+                                 .setLayout(gsp::layout::Spring().setSeed(1))
+                                 .build<gsp::sparsematrix>();
     printf("graph: %u nodes, %lu edges\n", graph.numNodes(), graph.edges().size());
 
     // gsp::DenseGraph graph(4);

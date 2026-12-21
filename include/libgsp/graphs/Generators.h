@@ -25,7 +25,10 @@
 //   - Graphs are undirected, without self loops, and every edge has weight 1 -- except the point-cloud graphs,
 //     whose weights come from a Gaussian kernel (see setSigma and setWeighted).
 //   - Nodes are numbered 0 .. num_nodes - 1; the numbering of each family is documented on its class.
-//   - Generators that have a natural layout also set the vertex coordinates (x, y, z).
+//   - Generators that have a natural layout also set the vertex coordinates (x, y, z).  setLayout(...) replaces it
+//     with any gsp::layout (and gives the other generators coordinates); clearLayout() builds without coordinates:
+//         gsp::graphs::ErdosRenyi(1000, 0.01).setSeed(1).setLayout(gsp::layout::Spring().setSeed(1)).build();
+//     Call setLayout last: it returns the common base class, so the setters of the generator cannot follow it.
 //   - Random generators have a seed (default 0) and are reproducible: the same parameters and seed give the same
 //     graph on every platform and standard library (they use gsp::DeterministicRandom, not <random>).
 //   - Invalid arguments throw std::invalid_argument, from the constructor or the setter that received them.
@@ -33,13 +36,16 @@
 // The algorithms live in src/sources/GraphGenerators.cpp; build<Matrix>() only turns their result into a Graph.
 
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
 
 #include "libgsp/Graph.h"
+#include "libgsp/layout/Layout.h"
 #include "libgsp/utils/Export.h"
 #include "libgsp/utils/Types.h"
 
@@ -109,7 +115,24 @@ public:
     /// The graph, with the weight matrix type `Matrix` (sparse double matrix by default).
     template <class Matrix = gsp::sparsematrix>
     [[nodiscard]] gsp::Graph<Matrix> build() const {
-        return detail::assemble<Matrix>(topology());
+        return detail::assemble<Matrix>(laidOutTopology());
+    }
+
+    /// Places the nodes with `layout` (a copy is kept), instead of the natural layout of the family, if it has one.
+    /// The layout sees the edges of the generated graph, so it is computed once per build().
+    template <class L>
+    GraphGenerator& setLayout(const L& layout) {
+        static_assert(std::is_base_of_v<gsp::layout::Layout, L>, "setLayout: the argument must be a gsp::layout::Layout");
+        layout_ = std::make_shared<const L>(layout);
+        drop_coords_ = false;
+        return *this;
+    }
+
+    /// Builds graphs without vertex coordinates, even for the families that have a natural layout.
+    GraphGenerator& clearLayout() {
+        layout_.reset();
+        drop_coords_ = true;
+        return *this;
     }
 
     /// Shorthand of build<gsp::densematrix>(), for callers without templates (and for the Python bindings).
@@ -121,6 +144,21 @@ protected:
     GraphGenerator& operator=(const GraphGenerator&) = default;
 
     [[nodiscard]] virtual detail::Topology topology() const = 0;
+
+private:
+    /// topology() with the coordinates chosen by setLayout() / clearLayout().
+    [[nodiscard]] detail::Topology laidOutTopology() const {
+        detail::Topology t = topology();
+        if (layout_) {
+            t.coords = layout_->compute(t.num_nodes, t.edges);
+        } else if (drop_coords_) {
+            t.coords.resize(0, 0);
+        }
+        return t;
+    }
+
+    std::shared_ptr<const gsp::layout::Layout> layout_;
+    bool drop_coords_ = false;
 };
 
 namespace detail {

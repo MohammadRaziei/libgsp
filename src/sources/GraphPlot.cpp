@@ -3,6 +3,7 @@
 //
 
 #include "libgsp/plotting/GraphPlot.h"
+#include "libgsp/layout/Layout.h"
 #include "Scene.h"
 
 #include <algorithm>
@@ -59,16 +60,20 @@ Color coolwarm(double t) {
 GraphPlot::GraphPlot(const BaseGraph& graph) {
     const uint32_t n = graph.numNodes();
 
-    // coordinates: fall back to a circle when the graph has none
+    // coordinates: a graph without them gets a spring layout, or a circle when it is too big for that
     const auto& cm = graph.coords();
     _coords.resize(n);
     const bool have_coords = static_cast<uint32_t>(cm.rows()) == n;
-    const double two_pi = 6.283185307179586;
+    Eigen::MatrixXd laid_out;
+    if (!have_coords && n > 0) {
+        constexpr uint32_t kMaxSpringNodes = 3000;  // the spring layout costs O(n^2) per iteration
+        laid_out = n <= kMaxSpringNodes ? layout::Spring().setDim(2).compute(graph) : layout::Circular().setDim(2).compute(n, {});
+    }
     for (uint32_t i = 0; i < n; ++i) {
         if (have_coords) {
             _coords[i] = {cm(i, 0), cm(i, 1), cm(i, 2)};
         } else {
-            _coords[i] = {std::cos(two_pi * i / std::max<uint32_t>(n, 1)), std::sin(two_pi * i / std::max<uint32_t>(n, 1)), 0.0};
+            _coords[i] = {laid_out(i, 0), laid_out(i, 1), laid_out(i, 2)};
         }
     }
     _names = graph.names();
