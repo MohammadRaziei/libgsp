@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <set>
 #include <stdexcept>
 #include <vector>
@@ -155,6 +156,7 @@ template <class F>
 void forEachLayout(F&& check) {
     check(gl::Spring());
     check(gl::Stress());
+    check(gl::SparseStress());
     check(gl::ForceAtlas2());
     check(gl::Radial());
     check(gl::Shell());
@@ -542,6 +544,53 @@ TEST(LayoutAuto, DimensionsAndSettersFollowTheOtherLayouts) {
     const Eigen::MatrixXd flat = gl::Auto().setDim(2).compute(40, edges);
     EXPECT_TRUE(flat.allFinite());
     EXPECT_EQ(flat.col(2).norm(), 0.0);
+}
+
+// --- SparseStress ----------------------------------------------------------------------------------------------
+
+// Full stress of a drawing, after the best uniform scaling.
+double fullStress(const gsp::BaseGraph& graph, const Eigen::MatrixXd& x) {
+    const auto n = static_cast<int>(x.rows());
+    Eigen::MatrixXd d = Eigen::MatrixXd::Constant(n, n, 1e9);
+    for (const auto& e : graph.edges()) d(e.source(), e.target()) = d(e.target(), e.source()) = 1.0;
+    for (int m = 0; m < n; ++m)
+        for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j) d(i, j) = std::min(d(i, j), d(i, m) + d(m, j));
+    double num = 0.0, den = 0.0;
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j) {
+            const double r = (x.row(i) - x.row(j)).norm() / d(i, j);
+            num += r;
+            den += r * r;
+        }
+    const double pairs = 0.5 * n * (n - 1.0);
+    return (pairs - num * num / den) / pairs;
+}
+
+TEST(LayoutSparseStress, IsCloseToTheFullStressLayout) {
+    const auto grid = gg::Grid2d(20, 20).build();
+    const auto tree = gg::RandomTree(400).setSeed(1).clearLayout().build();
+    const auto ba = gg::BarabasiAlbert(400, 2).setSeed(1).clearLayout().build();
+    for (const gsp::BaseGraph* g : {static_cast<const gsp::BaseGraph*>(&grid), static_cast<const gsp::BaseGraph*>(&tree),
+                                    static_cast<const gsp::BaseGraph*>(&ba)}) {
+        const double exact = fullStress(*g, gl::Stress().setDim(2).compute(*g));
+        const double sparse = fullStress(*g, gl::SparseStress().setDim(2).compute(*g));
+        const double few = fullStress(*g, gl::SparseStress().setDim(2).setPivots(20).compute(*g));
+        std::cout << "stress exact=" << exact << " sparse100=" << sparse << " sparse20=" << few << std::endl;
+        EXPECT_LT(sparse, 1.5 * exact + 0.01);
+    }
+}
+
+TEST(LayoutSparseStress, HandlesSmallDisconnectedAndBigGraphs) {
+    EXPECT_EQ(gl::SparseStress().compute(0, {}).rows(), 0);
+    EXPECT_EQ(gl::SparseStress().compute(1, {}).rows(), 1);
+    EXPECT_TRUE(gl::SparseStress().compute(5, {}).allFinite());
+    EXPECT_TRUE(gl::SparseStress().setPivots(2).compute(300, {}).allFinite());
+    const auto ring = gg::Ring(20000).clearLayout().build();
+    EXPECT_TRUE(gl::SparseStress().setIterations(5).compute(ring).allFinite());
+    EXPECT_THROW(gl::SparseStress().setPivots(-1), std::invalid_argument);
+    EXPECT_THROW(gl::SparseStress().setIterations(-1), std::invalid_argument);
+    EXPECT_THROW(gl::SparseStress().setScale(0.0), std::invalid_argument);
 }
 
 }  // namespace

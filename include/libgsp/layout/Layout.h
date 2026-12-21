@@ -21,6 +21,8 @@
 //                                O(iterations * (n^2 + m))
 //   Stress       stress majorization: Euclidean distances follow the shortest-path distances.  Tidy and nearly
 //                independent of the seed; good for trees and sparse graphs.   O(n^2) memory, O(n (n + m)) + O(iterations * n^2) time
+//   SparseStress stress majorization over the edges and k pivots only, for big graphs.
+//                O(k n + m) memory, O(k (n + m) + k^2 n) + O(iterations * (k n + m)) time
 //   ForceAtlas2  force-directed layout made for scale-free networks (hubs, hairballs), with Barnes-Hut.
 //                                O(iterations * (n log n + m))
 //   Radial       rings of equal distance from a root node, one wedge per subtree.  O(n + m)
@@ -203,6 +205,40 @@ private:
     double tolerance_ = 1e-4;
     double scale_ = 1.0;
     Eigen::MatrixXd initial_;
+};
+
+/// Sparse stress model (Ortmann, Klammler and Brandes, 2016): the approximation of Stress for big graphs.  A node
+/// keeps one term per neighbour and one per pivot, instead of one per other node; a pivot stands for the nodes of
+/// its region, so its term weighs more.  The pivots are spread over the graph (max-min), and the start is PivotMDS
+/// (Brandes and Pich, 2007) on the distances to them.  Edge weights are ignored.  Memory: O(k n + edges).
+class GSP_API SparseStress final : public Dimensional<SparseStress> {
+public:
+    /// Seed of the first pivot and of the small jitter of the start (default 0).
+    SparseStress& setSeed(std::uint64_t seed);
+    /// Number of pivots k (default 100; 0 = default).  More is closer to Stress and costs more; clamped to n.
+    SparseStress& setPivots(int pivots);
+    /// Maximum number of iterations (default 200).
+    SparseStress& setIterations(int iterations);
+    /// Stops when the mean movement of a node in an iteration is below 10 times this, in edge lengths (default 1e-4).
+    SparseStress& setTolerance(double tolerance);
+    /// The result is centred on the origin and scaled so that its largest coordinate is `scale` (default 1).
+    SparseStress& setScale(double scale);
+
+    using Layout::compute;
+    [[nodiscard]] Eigen::MatrixXd compute(std::uint32_t num_nodes, const EdgeList& edges) const override;
+
+    [[nodiscard]] std::uint64_t seed() const { return seed_; }
+    [[nodiscard]] int pivots() const { return pivots_; }
+    [[nodiscard]] int iterations() const { return iterations_; }
+    [[nodiscard]] double tolerance() const { return tolerance_; }
+    [[nodiscard]] double scale() const { return scale_; }
+
+private:
+    std::uint64_t seed_ = 0;
+    int pivots_ = 100;
+    int iterations_ = 200;
+    double tolerance_ = 1e-4;
+    double scale_ = 1.0;
 };
 
 /// ForceAtlas2 (Jacomy, Venturini, Heymann and Bastian, 2014), the layout of Gephi.  Nodes repel with the
