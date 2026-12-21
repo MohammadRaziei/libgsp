@@ -335,7 +335,8 @@ void gsp::Graph<Matrix>::assembleWeights(const std::vector<Eigen::Triplet<double
     // transpose (dense targets take either order).
     constexpr bool is_sparse = std::is_base_of_v<Eigen::SparseMatrixBase<Matrix>, Matrix>;
     constexpr int order = (is_sparse && Matrix::IsRowMajor) ? Eigen::RowMajor : Eigen::ColMajor;
-    auto assembled = gsp::matrix::sparseFromTriplets<order>(n, n, triplets, [is_directed](double previous, double next) {
+    Eigen::SparseMatrix<double, order> assembled(n, n);
+    assembled.setFromTriplets(triplets.begin(), triplets.end(), [is_directed](double previous, double next) {
         if (!is_directed && previous != next) throw std::invalid_argument("Weights for undirected edges must be equal.");
         return next;
     });
