@@ -6,14 +6,17 @@ namespace nb = nanobind;
 // nanobind/eigen (they ask numpy); the arrays come out as polybind Arrays (graph_kinds.hpp) and go in as buffers or lists.
 //   bind_graph.cpp    Coord, Edge, Node, VertexGraph, Graph, SparseGraph, DenseGraph, the edge generators
 //   bind_signal.cpp   SignalMask, SignalFloat, SignalDouble (Signal), SparseGraphSignal, DenseGraphSignal
+//   bind_spectral.cpp ShiftType, FourierMethod, FourierInfo, GraphFourierTransform, DenseGraphFourier, SparseGraphFourier (libgsp/spectral.py names them)
 void bind_graphs(nb::module_& m);
 void bind_signals(nb::module_& m);
+void bind_spectral(nb::module_& m);
 
 NB_MODULE(graph, m) {
     m.doc() = "libgsp graph library";
 
     bind_graphs(m);
     bind_signals(m);
+    bind_spectral(m);  // after the signals: the transforms take Signals and GraphSignals
 
     // IO functions
     // m.def("readFile", &gsp::io::readFile, "filename"_a);

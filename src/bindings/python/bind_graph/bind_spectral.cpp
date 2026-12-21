@@ -1,4 +1,6 @@
-// The graph Fourier transforms of libgsp for Python: `libgsp.spectral`, with polybind and without numpy.
+// The graph Fourier transforms of libgsp for Python, with polybind and without numpy. They are part of the one extension module
+// `libgsp.graph` (one copy of libgsp in the process, and the graphs, signals and Arrays they speak of are right there); `libgsp.spectral`
+// is a Python file that gives the same names a place of their own.
 //
 // The two engines have the same three steps, and the class is the choice:
 //     f = spectral.DenseGraphFourier(g)        # exact: init() does the eigendecomposition L = U diag(theta) U^T, O(n^3), O(n^2) memory
@@ -186,9 +188,7 @@ void def_setter(nb::class_<gsp::SparseGraphFourier, Transform>& cls, const char*
 
 }  // namespace
 
-NB_MODULE(spectral, m) {
-    m.doc() = "libgsp graph Fourier transforms";
-    nb::module_::import_("libgsp.graph");  // the graphs, signals and Arrays this module speaks of
+void bind_spectral(nb::module_& m) {
 
     nb::enum_<gsp::ShiftType>(m, "ShiftType", "The matrix of a graph that is diagonalized.")
         .value("weights", gsp::ShiftType::Weights)
