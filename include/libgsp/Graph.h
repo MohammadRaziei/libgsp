@@ -87,6 +87,9 @@ public:
     gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
     gsp::EdgeGenerator iterEdges(double thresh = 0.0) override;
 
+    // Writes one existing edge (both directions if the graph is undirected) and drops the cached matrices.
+    void setEdgeWeight(uint32_t source, uint32_t target, double weight) override;
+
     // Deep copy (preserves concrete Graph<Matrix>)
     gsp::Graph<Matrix> clone() const;
 
@@ -433,15 +436,22 @@ gsp::detail::CacheBox<Matrix>* gsp::Graph<Matrix>::cache() const {
 
 template <class Matrix>
 gsp::ConstEdgeGenerator gsp::Graph<Matrix>::iterEdges(double thresh) const {
-    auto state = std::make_shared<gsp::StateMatrixGraph<Matrix>>(
-        const_cast<Matrix*>(&weights_), is_directed_, thresh);
-    return gsp::ConstEdgeGenerator(std::shared_ptr<BaseStateEdgeGenerator>(state));
+    return gsp::ConstEdgeGenerator(std::make_shared<gsp::StateMatrixGraph<Matrix>>(&weights_, is_directed_, thresh));
 }
 
 template <class Matrix>
 gsp::EdgeGenerator gsp::Graph<Matrix>::iterEdges(double thresh) {
-    auto state = std::make_shared<gsp::StateMatrixGraph<Matrix>>(&weights_, is_directed_, thresh);
-    return gsp::EdgeGenerator(std::shared_ptr<BaseStateEdgeGenerator>(state));
+    return gsp::EdgeGenerator(std::make_shared<gsp::StateMatrixGraph<Matrix>>(&weights_, is_directed_, thresh), this);
+}
+
+template <class Matrix>
+void gsp::Graph<Matrix>::setEdgeWeight(uint32_t source, uint32_t target, double weight) {
+    using Scalar = typename Matrix::Scalar;
+    const auto value = static_cast<Scalar>(static_cast<gsp::types::float_of<Scalar>>(weight));
+    // coeffRef finds an existing entry of a sparse matrix without changing its structure, so iterators over it stay valid.
+    weights_.coeffRef(source, target) = value;
+    if (!is_directed_ && source != target) weights_.coeffRef(target, source) = value;
+    invalidateCache();
 }
 
 template <class Matrix>

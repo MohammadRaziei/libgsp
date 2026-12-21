@@ -13,7 +13,6 @@
 #include <Spectra/MatOp/SparseGenMatProd.h>
 
 #include "libgsp/Graph.h"
-#include "libgsp/iterators/StateMatrixGraph.h"
 #include "libgsp/utils/Matrix.h"
 
 #include "libgsp/utils/Logging.h"
@@ -59,10 +58,15 @@ protected:
     void reformMatrix() {
         gsp::matrix::transposeInplace(matrix_);
         if (p_ == 1 ) return;
-        gsp::StateMatrixGraph gen(&matrix_, true, -INFINITY);
-        double q = (1 - p_) / matrix_.rows();
-        while (auto it = gen.next()) {
-            it->setWeight(q + p_ * it->weight());
+        // Every stored entry w becomes q + p * w (a sparse matrix has only its stored entries).
+        using Scalar = typename Matrix::Scalar;
+        const Scalar p = static_cast<Scalar>(p_);
+        const Scalar q = static_cast<Scalar>((1 - p_) / matrix_.rows());
+        if constexpr (gsp::types::is_eigen_sparse<Matrix>::value) {
+            for (int k = 0; k < matrix_.outerSize(); ++k)
+                for (typename Matrix::InnerIterator it(matrix_, k); it; ++it) it.valueRef() = q + p * it.value();
+        } else {
+            matrix_ = (p * matrix_.array() + q).matrix();
         }
     }
 

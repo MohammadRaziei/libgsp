@@ -22,16 +22,15 @@ gsp::Edge gsp::Edge::detach() const {
 
 bool gsp::Edge::isDetached() const { return true; }
 
-gsp::EdgeRef::EdgeRef(uint32_t source, uint32_t target, double weight,
-                      std::shared_ptr<gsp::BaseMiniState> state) :
-    gsp::Edge(source, target, weight), state_(std::move(state)) {}
+gsp::EdgeRef::EdgeRef(uint32_t source, uint32_t target, double weight, gsp::BaseGraph* graph) :
+    gsp::Edge(source, target, weight), graph_(graph) {}
 
 void gsp::EdgeRef::setWeight(double weight) {
-    if (state_) state_->setValue(weight);
+    if (graph_) graph_->setEdgeWeight(source_, target_, weight);
     weight_ = weight;
 }
 
-bool gsp::EdgeRef::isDetached() const { return state_ == nullptr; }
+bool gsp::EdgeRef::isDetached() const { return graph_ == nullptr; }
 
 gsp::BaseGraph::BaseGraph(uint32_t num_nodes) : VertexGraph(num_nodes) {}
 gsp::BaseGraph::~BaseGraph() {}

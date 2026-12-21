@@ -19,7 +19,6 @@
 namespace gsp {
     class EdgeGenerator;
     class ConstEdgeGenerator;
-    struct BaseMiniState;
     class Edge;
     class BaseGraph;
     class EdgeRef;
@@ -62,17 +61,19 @@ protected:
     double weight_;
 };
 
-// An edge of a graph: like Edge, but setWeight() also writes the new weight into the graph.
+// An edge of a graph: like Edge, but setWeight() also writes the new weight into the graph, through
+// BaseGraph::setEdgeWeight, so the graph keeps its own invariants (symmetry, cached matrices).
+// The handle points at its graph: it must not outlive it.
 class gsp::EdgeRef final : public gsp::Edge {
 public:
-    EdgeRef(uint32_t source, uint32_t target, double weight, std::shared_ptr<gsp::BaseMiniState> state);
+    EdgeRef(uint32_t source, uint32_t target, double weight, gsp::BaseGraph* graph);
     using gsp::Edge::operator=;
 
     void setWeight(double weight) override;
     bool isDetached() const override;
 
 private:
-    std::shared_ptr<gsp::BaseMiniState> state_;
+    gsp::BaseGraph* graph_;
 };
 
 
@@ -89,6 +90,11 @@ class gsp::BaseGraph : public gsp::VertexGraph {
     BaseGraph& operator=(gsp::BaseGraph&& other) noexcept;
 
     virtual void setEdges(const std::vector<gsp::Edge>& edges, bool is_directed = GSP_IS_DIRECTED_DEFAULT) = 0;
+
+    // Sets the weight of the edge source -> target, which must already be part of the graph. This is the one
+    // way an EdgeRef writes: the graph keeps its invariants (an undirected edge is written in both directions,
+    // derived matrices are recomputed on next use).
+    virtual void setEdgeWeight(uint32_t source, uint32_t target, double weight) = 0;
 
     virtual gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const = 0;
     virtual gsp::EdgeGenerator iterEdges(double thresh = 0.0) = 0;

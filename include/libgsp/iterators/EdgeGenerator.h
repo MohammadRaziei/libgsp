@@ -16,7 +16,6 @@ namespace gsp {
     class EdgeGenerator;
     class ConstEdgeGenerator;
     class BaseStateEdgeGenerator;
-    struct BaseMiniState;
 } // namespace gsp
 
 // Single primary template; definitions specialized in .cpp
@@ -24,7 +23,8 @@ class gsp::EdgeGenerator {
     friend class gsp::ConstEdgeGenerator;
 
 public:
-    explicit EdgeGenerator(std::shared_ptr<gsp::BaseStateEdgeGenerator> state);
+    // `graph` is the graph the edges belong to: the handles of next() write into it.
+    EdgeGenerator(std::shared_ptr<gsp::BaseStateEdgeGenerator> state, gsp::BaseGraph* graph);
     ~EdgeGenerator();
 
     void reset();
@@ -33,6 +33,7 @@ public:
 
 private:
     std::shared_ptr<gsp::BaseStateEdgeGenerator> state_;
+    gsp::BaseGraph* graph_;
 };
 
 class gsp::ConstEdgeGenerator {
@@ -55,31 +56,15 @@ private:
 };
 
 
+// The traversal of the edges of a graph, read only: it only ever hands out plain edge values. Writing is the
+// graph's business (BaseGraph::setEdgeWeight), reached through the EdgeRef that EdgeGenerator wraps around each edge.
 class gsp::BaseStateEdgeGenerator {
 public:
     BaseStateEdgeGenerator();
     virtual ~BaseStateEdgeGenerator();
     virtual void reset() = 0;
-    // Next edge with a write-through handle (EdgeGenerator).
-    virtual std::optional<gsp::EdgeRef> next() = 0;
-    // Next edge as a plain value, without building a handle (ConstEdgeGenerator).
     virtual std::optional<gsp::Edge> nextValue() = 0;
 };
-
-struct gsp::BaseMiniState {
-    virtual ~BaseMiniState() = default;
-    // Read the "current selected" weight (typically the last emitted edge).
-    virtual double value() const = 0;
-    // Write back to the "current selected" weight (typically the last emitted edge).
-    virtual void setValue(double v) = 0;
-};
-
-
-
-
-
-
-
 
 
 #endif  // LIBGSP_EDGEGENERATOR_H
