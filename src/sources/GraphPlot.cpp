@@ -60,15 +60,12 @@ Color coolwarm(double t) {
 GraphPlot::GraphPlot(const BaseGraph& graph) {
     const uint32_t n = graph.numNodes();
 
-    // coordinates: a graph without them gets a spring layout, or a circle when it is too big for that
+    // coordinates: a graph without them is laid out flat, with the layout that suits its shape
     const auto& cm = graph.coords();
     _coords.resize(n);
     const bool have_coords = static_cast<uint32_t>(cm.rows()) == n;
     Eigen::MatrixXd laid_out;
-    if (!have_coords && n > 0) {
-        constexpr uint32_t kMaxSpringNodes = 3000;  // the spring layout costs O(n^2) per iteration
-        laid_out = n <= kMaxSpringNodes ? layout::Spring().setDim(2).compute(graph) : layout::Circular().setDim(2).compute(n, {});
-    }
+    if (!have_coords && n > 0) laid_out = layout::Auto().setDim(2).compute(graph);
     for (uint32_t i = 0; i < n; ++i) {
         if (have_coords) {
             _coords[i] = {cm(i, 0), cm(i, 1), cm(i, 2)};

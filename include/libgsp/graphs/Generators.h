@@ -27,7 +27,7 @@
 //   - Nodes are numbered 0 .. num_nodes - 1; the numbering of each family is documented on its class.
 //   - Every generator sets the vertex coordinates (x, y, z).  The families that have a natural layout use it; the
 //     others (ErdosRenyi, BarabasiAlbert, RandomRegular, StochasticBlockModel, RandomTree) get the layout that suits
-//     them, the choice of gsp::layout::Auto(): Spring, ForceAtlas2 or Radial.  That is the default, up to 3000 nodes
+//     them, the choice of gsp::layout::Auto(): Spring, ForceAtlas2 or Radial.  That is the default, up to 10000 nodes
 //     (above that these families build without coordinates, because the layout costs too much for a default; a plot
 //     lays such a graph out itself).  The layout is computed once per build(), from the seed of the generator.
 //     setLayout(...) replaces it with any gsp::layout; setLayout(Auto()) only sets the dimension or the seed of the

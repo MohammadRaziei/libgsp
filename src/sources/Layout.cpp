@@ -8,9 +8,11 @@
 #include <tuple>
 #include <utility>
 
+#include "LayoutBarnesHut.h"
 #include "LayoutDetail.h"
 #include "libgsp/BaseGraph.h"
 #include "libgsp/utils/Constants.h"
+#include "libgsp/utils/Parallel.h"
 #include "libgsp/utils/Random.h"
 
 namespace gsp::layout {
@@ -112,7 +114,7 @@ constexpr double kMinDistance = 0.01;
 // Fruchterman-Reingold on `positions` (n x D, row-major, changed in place).
 template <int D>
 void fruchtermanReingold(std::vector<double>& pos, std::uint32_t n, const std::vector<Edge>& edges,
-                         const std::vector<char>& fixed, double k, int iterations, double threshold) {
+                         const std::vector<char>& fixed, double k, int iterations, double threshold, double theta) {
     const double k2 = k * k;
     std::vector<double> disp(static_cast<std::size_t>(n) * D);
 
@@ -129,11 +131,21 @@ void fruchtermanReingold(std::vector<double>& pos, std::uint32_t n, const std::v
     double t = extent * 0.1;
     const double dt = t / (iterations + 1);
 
+    const std::vector<double> mass(theta > 0.0 ? n : 0, 1.0);
+    detail::Tree<D> tree;
+
     for (int it = 0; it < iterations; ++it) {
         std::fill(disp.begin(), disp.end(), 0.0);
 
-        // repulsion between every pair of nodes
-        for (std::uint32_t i = 0; i < n; ++i) {
+        // repulsion: with Barnes-Hut, or between every pair of nodes (theta = 0)
+        if (theta > 0.0) {
+            tree.build(pos, mass);
+            // every node only reads the tree and writes its own force: the result does not depend on the threads
+            utils::parallel_for(n, detail::kBarnesHutNsPerNode, [&](std::size_t begin, std::size_t end) {
+                for (std::size_t i = begin; i < end; ++i) tree.repulsion(static_cast<int>(i), k2, theta, &disp[i * D], kMinDistance);
+            });
+        }
+        for (std::uint32_t i = 0; theta <= 0.0 && i < n; ++i) {
             for (std::uint32_t j = i + 1; j < n; ++j) {
                 double delta[D], d2 = 0.0;
                 for (int d = 0; d < D; ++d) {
@@ -194,6 +206,12 @@ Eigen::MatrixXd Layout::compute(const gsp::BaseGraph& graph) const {
 // ---------------------------------------------------------------------------------------------------------------
 Spring& Spring::setSeed(std::uint64_t seed) {
     seed_ = seed;
+    return *this;
+}
+
+Spring& Spring::setTheta(double theta) {
+    if (!(theta >= 0.0) || !std::isfinite(theta)) throw std::invalid_argument("Spring::setTheta: must be non-negative (0 = exact)");
+    theta_ = theta;
     return *this;
 }
 
@@ -271,9 +289,9 @@ Eigen::MatrixXd Spring::compute(std::uint32_t num_nodes, const EdgeList& edge_li
     if (k <= 0.0) k = (fixed_.empty() ? 1.0 : dom_size) / std::sqrt(static_cast<double>(n));
 
     if (dim == 2) {
-        fruchtermanReingold<2>(pos, n, edges, fixed, k, iterations_, threshold_);
+        fruchtermanReingold<2>(pos, n, edges, fixed, k, iterations_, threshold_, theta_);
     } else {
-        fruchtermanReingold<3>(pos, n, edges, fixed, k, iterations_, threshold_);
+        fruchtermanReingold<3>(pos, n, edges, fixed, k, iterations_, threshold_, theta_);
     }
 
     // centre on the origin and scale (not with fixed nodes: they must stay where they were put)
@@ -548,14 +566,16 @@ Eigen::MatrixXd Auto::compute(std::uint32_t num_nodes, const EdgeList& edge_list
     }
     if (tree) return Radial().setDim(dim_).compute(n, edge_list);
 
+    // big: a force-directed layout would take too long
+    if (n > maxSpringNodes()) return SparseStress().setDim(dim_).setSeed(seed_).compute(n, edge_list);
+
     // hubs: the most connected node has at least 10 neighbours and 5 times the mean degree
     std::uint32_t max_degree = 0;
     for (std::uint32_t v = 0; v < n; ++v) max_degree = std::max(max_degree, adj.degree(v));
     const double mean_degree = n > 0 ? 2.0 * static_cast<double>(edges.size()) / n : 0.0;
     if (max_degree >= 10 && max_degree >= 5.0 * mean_degree) return ForceAtlas2().setDim(dim_).setSeed(seed_).compute(n, edge_list);
 
-    if (n <= maxSpringNodes()) return Spring().setDim(dim_).setSeed(seed_).compute(n, edge_list);
-    return Circular().setDim(dim_).compute(n, edge_list);
+    return Spring().setDim(dim_).setSeed(seed_).compute(n, edge_list);
 }
 
 }  // namespace gsp::layout

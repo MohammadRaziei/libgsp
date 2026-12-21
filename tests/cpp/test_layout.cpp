@@ -9,6 +9,7 @@
 
 #include "libgsp/graphs/Generators.h"
 #include "libgsp/layout/Layout.h"
+#include "libgsp/utils/Parallel.h"
 
 namespace {
 
@@ -524,7 +525,7 @@ TEST(LayoutAuto, StandaloneItGuessesFromTheShapeOfTheGraph) {
     EXPECT_EQ(gl::Auto().setDim(2).compute(ring), gl::Spring().setDim(2).compute(ring));
 
     const auto bigring = gg::Ring(gl::Auto::maxSpringNodes() + 1).clearLayout().build();
-    EXPECT_EQ(gl::Auto().compute(bigring), gl::Circular().compute(bigring));
+    EXPECT_EQ(gl::Auto().setDim(2).compute(bigring), gl::SparseStress().setDim(2).compute(bigring));
 
     const Eigen::MatrixXd empty = gl::Auto().compute(0, {});
     EXPECT_EQ(empty.rows(), 0);
@@ -591,6 +592,44 @@ TEST(LayoutSparseStress, HandlesSmallDisconnectedAndBigGraphs) {
     EXPECT_THROW(gl::SparseStress().setPivots(-1), std::invalid_argument);
     EXPECT_THROW(gl::SparseStress().setIterations(-1), std::invalid_argument);
     EXPECT_THROW(gl::SparseStress().setScale(0.0), std::invalid_argument);
+}
+
+// --- Spring with Barnes-Hut ------------------------------------------------------------------------------------
+
+TEST(LayoutSpringTheta, TheDefaultApproximationIsAsGoodAsTheExactRepulsion) {
+    EXPECT_EQ(gl::Spring().theta(), 1.2);
+    const auto grid = gg::Grid2d(20, 20).build();
+    const double exact = fullStress(grid, gl::Spring().setDim(2).setTheta(0).compute(grid));
+    const double fast = fullStress(grid, gl::Spring().setDim(2).compute(grid));
+    EXPECT_LT(fast, 1.2 * exact + 0.01);
+}
+
+TEST(LayoutSpringTheta, IsDeterministicAndValidated) {
+    const auto edges = pathEdges(300);
+    for (int dim : {2, 3}) EXPECT_EQ(gl::Spring().setDim(dim).compute(300, edges), gl::Spring().setDim(dim).compute(300, edges));
+    EXPECT_TRUE(gl::Spring().setTheta(0.5).compute(300, {}).allFinite());
+    EXPECT_THROW(gl::Spring().setTheta(-1.0), std::invalid_argument);
+}
+
+TEST(LayoutThreads, TheCoordinatesDoNotDependOnTheNumberOfThreads) {
+    const auto g = gg::BarabasiAlbert(1500, 2).setSeed(1).clearLayout().build();
+    const auto check = [&](const gl::Layout& layout) {
+        Eigen::MatrixXd one, four;
+        {
+            gsp::thread_scope scope(1);
+            one = layout.compute(g);
+        }
+        const auto runs = gsp::detail::parallel_runs();
+        {
+            gsp::thread_scope scope(4);
+            four = layout.compute(g);
+        }
+        EXPECT_GT(gsp::detail::parallel_runs(), runs);  // it did use threads
+        EXPECT_EQ(one, four);
+    };
+    check(gl::Spring().setDim(2).setIterations(10));
+    check(gl::Spring().setDim(3).setIterations(10));
+    check(gl::ForceAtlas2().setDim(2).setIterations(10));
 }
 
 }  // namespace

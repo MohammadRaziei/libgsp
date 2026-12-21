@@ -18,7 +18,7 @@
 //
 // Layouts                      cost per layout (n nodes, m edges)
 //   Spring       Fruchterman-Reingold force-directed layout, as networkx.spring_layout (the default of nx.draw).
-//                                O(iterations * (n^2 + m))
+//                                O(iterations * (n log n + m)) with Barnes-Hut
 //   Stress       stress majorization: Euclidean distances follow the shortest-path distances.  Tidy and nearly
 //                independent of the seed; good for trees and sparse graphs.   O(n^2) memory, O(n (n + m)) + O(iterations * n^2) time
 //   SparseStress stress majorization over the edges and k pivots only, for big graphs.
@@ -42,6 +42,9 @@
 //     or the standard library.  (The force iterations are floating-point sums, so the final coordinates can differ
 //     in the last digits between compilers.)
 //   - Invalid arguments throw std::invalid_argument, from the setter that received them or from compute().
+//
+// Threads: the Barnes-Hut repulsion of Spring and ForceAtlas2 uses several threads for big graphs (see
+// libgsp/utils/Threads.h); the coordinates do not depend on how many.
 //
 // The algorithms live in src/sources/Layout.cpp.
 
@@ -103,7 +106,8 @@ public:
 
 /// Fruchterman-Reingold: every pair of nodes repels with the force k^2 / d, every edge attracts with w * d^2 / k.
 /// The nodes move in the direction of their net force by at most the "temperature", which falls linearly to zero
-/// over the iterations.  Cost: O(iterations * (n^2 + edges)) time, O(n + edges) memory.
+/// over the iterations.  The repulsion uses a Barnes-Hut tree (see setTheta).  Cost: O(iterations * (n log n + edges))
+/// time, O(n + edges) memory.
 class GSP_API Spring final : public Dimensional<Spring> {
 public:
     /// Seed of the random start positions (default 0).
@@ -123,9 +127,14 @@ public:
     /// Nodes that do not move.  Needs setInitial().
     Spring& setFixed(std::vector<std::uint32_t> nodes);
 
+    /// Barnes-Hut opening angle (default 1.2): a group of nodes repels as one when size / distance < theta.
+    /// Larger is faster and coarser; 0 = exact repulsion, O(n^2) per iteration.
+    Spring& setTheta(double theta);
+
     using Layout::compute;
     [[nodiscard]] Eigen::MatrixXd compute(std::uint32_t num_nodes, const EdgeList& edges) const override;
 
+    [[nodiscard]] double theta() const { return theta_; }
     [[nodiscard]] std::uint64_t seed() const { return seed_; }
     [[nodiscard]] int iterations() const { return iterations_; }
     [[nodiscard]] double k() const { return k_; }
@@ -138,6 +147,7 @@ private:
     double k_ = 0.0;
     double scale_ = 1.0;
     double threshold_ = 1e-4;
+    double theta_ = 1.2;
     Eigen::MatrixXd initial_;
     std::vector<std::uint32_t> fixed_;
 };
@@ -347,9 +357,9 @@ private:
 ///     Families that have a natural layout (Complete, Grid2d, Torus, WattsStrogatz, Sensor, ...) keep it -- Auto does
 ///     not change their dimension.  The others get Spring (ErdosRenyi, RandomRegular, StochasticBlockModel),
 ///     ForceAtlas2 (BarabasiAlbert) or Radial (RandomTree).
-///   - given to compute(): a guess from the shape of the graph -- Radial for a tree, ForceAtlas2 when a few hubs have
-///     far more neighbours than average, otherwise Spring (Circular above maxSpringNodes() nodes, where the O(n^2)
-///     cost of Spring gets too high).
+///   - given to compute(): a guess from the shape of the graph -- Radial for a tree; SparseStress above
+///     maxSpringNodes() nodes (it ignores the edge weights); otherwise ForceAtlas2 when a few hubs have far more
+///     neighbours than average, and Spring for the rest.  GraphPlot uses this for a graph without coordinates.
 /// The seed is the one of setSeed(); when it is not set, a generator uses its own seed, so that the graph and its
 /// layout are reproducible together, and compute() uses 0.
 class GSP_API Auto final : public Dimensional<Auto> {
@@ -371,7 +381,7 @@ public:
 
     /// Largest graph for which the choice of compute() is Spring, and up to which a generator that was not given
     /// setLayout() lays its graph out.
-    [[nodiscard]] static constexpr std::uint32_t maxSpringNodes() { return 3000; }
+    [[nodiscard]] static constexpr std::uint32_t maxSpringNodes() { return 10000; }
 
 private:
     std::uint64_t seed_ = 0;
