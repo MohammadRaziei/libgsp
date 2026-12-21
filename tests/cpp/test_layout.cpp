@@ -408,7 +408,7 @@ TEST(LayoutForceAtlas2, OptionsChangeTheResultAndBadOnesThrow) {
 // --- generators ------------------------------------------------------------------------------------------------
 
 TEST(LayoutGenerators, SetLayoutGivesAGeneratorWithoutCoordinatesTheLayout) {
-    const auto plain = gg::ErdosRenyi(80, 0.05).setSeed(2).build();
+    const auto plain = gg::ErdosRenyi(80, 0.05).setSeed(2).clearLayout().build();
     EXPECT_NE(plain.coords().rows(), 80);  // no natural layout
 
     const auto g = gg::ErdosRenyi(80, 0.05).setSeed(2).setLayout(gl::Spring().setDim(2).setSeed(4)).build();
@@ -448,6 +448,100 @@ TEST(LayoutGenerators, ALayoutSurvivesCopyingTheGeneratorAndDenseBuilds) {
     gg::ErdosRenyi b = a;
     EXPECT_EQ(Eigen::MatrixXd(a.build().coords()), Eigen::MatrixXd(b.build().coords()));
     EXPECT_EQ(b.buildDense().coords().rows(), 50);
+}
+
+// --- Auto ------------------------------------------------------------------------------------------------------
+
+TEST(LayoutAuto, GeneratorsWithoutANaturalLayoutChooseOneByDefault) {
+    // the layout is computed with the seed of the generator, in 3D (automatic dimension)
+    const auto er = gg::ErdosRenyi(80, 0.05).setSeed(2).build();
+    ASSERT_EQ(er.coords().rows(), 80);
+    ASSERT_EQ(er.coords().cols(), 3);
+    EXPECT_EQ(Eigen::MatrixXd(er.coords()), gl::Spring().setSeed(2).compute(er));
+
+    const auto rr = gg::RandomRegular(60, 4).setSeed(3).build();
+    EXPECT_EQ(Eigen::MatrixXd(rr.coords()), gl::Spring().setSeed(3).compute(rr));
+
+    const auto sbm = gg::StochasticBlockModel(60, 3, 0.4, 0.02).setSeed(5).build();
+    EXPECT_EQ(Eigen::MatrixXd(sbm.coords()), gl::Spring().setSeed(5).compute(sbm));
+
+    const auto ba = gg::BarabasiAlbert(100, 2).setSeed(4).build();
+    EXPECT_EQ(Eigen::MatrixXd(ba.coords()), gl::ForceAtlas2().setSeed(4).compute(ba));
+
+    const auto tree = gg::RandomTree(50).setSeed(1).build();
+    EXPECT_EQ(Eigen::MatrixXd(tree.coords()), gl::Radial().compute(tree));
+}
+
+TEST(LayoutAuto, SetLayoutAutoSetsTheDimensionAndTheSeed) {
+    const auto flat = gg::ErdosRenyi(80, 0.05).setSeed(2).setLayout(gl::Auto().setDim(2)).build();
+    ASSERT_EQ(flat.coords().rows(), 80);
+    EXPECT_EQ(flat.coords().col(2).norm(), 0.0);
+    EXPECT_EQ(Eigen::MatrixXd(flat.coords()), gl::Spring().setDim(2).setSeed(2).compute(flat));
+
+    const auto seeded = gg::ErdosRenyi(80, 0.05).setSeed(2).setLayout(gl::Auto().setDim(2).setSeed(9)).build();
+    EXPECT_EQ(Eigen::MatrixXd(seeded.coords()), gl::Spring().setDim(2).setSeed(9).compute(seeded));
+    EXPECT_NE(Eigen::MatrixXd(seeded.coords()), Eigen::MatrixXd(flat.coords()));
+
+    // the same graph, whatever the layout seed
+    EXPECT_EQ(Eigen::MatrixXd(seeded.weights()), Eigen::MatrixXd(flat.weights()));
+}
+
+TEST(LayoutAuto, FamiliesWithANaturalLayoutKeepIt) {
+    const Eigen::MatrixXd natural = gg::Grid2d(4, 5).build().coords();
+    ASSERT_EQ(natural.rows(), 20);
+    EXPECT_EQ(Eigen::MatrixXd(gg::Grid2d(4, 5).setLayout(gl::Auto().setDim(3)).build().coords()), natural);
+    EXPECT_EQ(Eigen::MatrixXd(gg::WattsStrogatz(30, 4, 0.1).setSeed(1).build().coords()),
+              Eigen::MatrixXd(gg::WattsStrogatz(30, 4, 0.1).setSeed(1).setLayout(gl::Auto()).build().coords()));
+}
+
+TEST(LayoutAuto, ClearLayoutDropsItAndSetLayoutAutoBringsItBack) {
+    EXPECT_NE(gg::ErdosRenyi(40, 0.1).clearLayout().build().coords().rows(), 40);
+    EXPECT_EQ(gg::ErdosRenyi(40, 0.1).clearLayout().setLayout(gl::Auto()).build().coords().rows(), 40);
+    EXPECT_NE(gg::ErdosRenyi(40, 0.1).setLayout(gl::Auto()).clearLayout().build().coords().rows(), 40);
+    // Auto after another layout replaces it
+    const auto g = gg::ErdosRenyi(40, 0.1).setLayout(gl::Circular().setDim(2)).setLayout(gl::Auto().setDim(2)).build();
+    EXPECT_EQ(Eigen::MatrixXd(g.coords()), gl::Spring().setDim(2).compute(g));
+}
+
+TEST(LayoutAuto, ABigGraphHasNoDefaultLayoutButAnExplicitAutoStillLaysItOut) {
+    constexpr std::uint32_t limit = gl::Auto::maxSpringNodes();
+    const auto big = static_cast<Eigen::Index>(limit + 1);
+    EXPECT_NE(gg::RandomTree(limit + 1).setSeed(1).build().coords().rows(), big);
+    EXPECT_EQ(gg::RandomTree(limit + 1).setSeed(1).setLayout(gl::Auto()).build().coords().rows(), big);
+    EXPECT_EQ(gg::RandomTree(limit).setSeed(1).build().coords().rows(), static_cast<Eigen::Index>(limit));
+}
+
+TEST(LayoutAuto, StandaloneItGuessesFromTheShapeOfTheGraph) {
+    const auto tree = gg::RandomTree(60).setSeed(2).clearLayout().build();
+    EXPECT_EQ(gl::Auto().compute(tree), gl::Radial().compute(tree));
+
+    const auto hubs = gg::BarabasiAlbert(200, 2).setSeed(3).clearLayout().build();
+    EXPECT_EQ(gl::Auto().setSeed(7).compute(hubs), gl::ForceAtlas2().setSeed(7).compute(hubs));
+
+    const auto ring = gg::Ring(50).clearLayout().build();
+    EXPECT_EQ(gl::Auto().setDim(2).compute(ring), gl::Spring().setDim(2).compute(ring));
+
+    const auto bigring = gg::Ring(gl::Auto::maxSpringNodes() + 1).clearLayout().build();
+    EXPECT_EQ(gl::Auto().compute(bigring), gl::Circular().compute(bigring));
+
+    const Eigen::MatrixXd empty = gl::Auto().compute(0, {});
+    EXPECT_EQ(empty.rows(), 0);
+    const Eigen::MatrixXd one = gl::Auto().compute(1, {});
+    EXPECT_EQ(one.rows(), 1);
+    EXPECT_TRUE(one.allFinite());
+}
+
+TEST(LayoutAuto, DimensionsAndSettersFollowTheOtherLayouts) {
+    EXPECT_EQ(gl::Auto().dim(), 0);
+    EXPECT_EQ(gl::Auto().effectiveDim(), 3);
+    EXPECT_THROW(gl::Auto().setDim(1), std::invalid_argument);
+    EXPECT_FALSE(gl::Auto().hasSeed());
+    EXPECT_EQ(gl::Auto().seedOr(5), 5u);
+    EXPECT_EQ(gl::Auto().setSeed(0).seedOr(5), 0u);
+    const auto edges = pathEdges(40);
+    const Eigen::MatrixXd flat = gl::Auto().setDim(2).compute(40, edges);
+    EXPECT_TRUE(flat.allFinite());
+    EXPECT_EQ(flat.col(2).norm(), 0.0);
 }
 
 }  // namespace

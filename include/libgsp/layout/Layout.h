@@ -27,6 +27,8 @@
 //   Shell        concentric rings by degree: hubs in the middle.  O(n log n + m)
 //   Circular     the nodes on the unit circle, in index order (networkx.circular_layout).  O(n)
 //   Random       uniform random positions in [0, 1)^dim (networkx.random_layout).  O(n)
+//   Auto         chooses one of the layouts above from the structure of the graph (see below).  A generator
+//                (gsp::graphs) chooses by the family of the graph it builds instead.
 //
 // Conventions
 //   - Dimensions: setDim(2) gives a flat layout (z = 0), setDim(3) a 3D one, setDim(0) -- the default -- lets the
@@ -300,6 +302,44 @@ public:
 private:
     int shells_ = 0;
     double radius_ = 1.0;
+};
+
+/// Chooses the layout for you.  It only holds the settings that every layout has (setDim, setSeed); what it computes
+/// depends on where it is used:
+///   - given to a generator (gsp::graphs::...::setLayout(Auto())), or left to the generator, which behaves as
+///     Auto() when setLayout() and clearLayout() are not called: the generator picks the layout that suits its family.
+///     Families that have a natural layout (Complete, Grid2d, Torus, WattsStrogatz, Sensor, ...) keep it -- Auto does
+///     not change their dimension.  The others get Spring (ErdosRenyi, RandomRegular, StochasticBlockModel),
+///     ForceAtlas2 (BarabasiAlbert) or Radial (RandomTree).
+///   - given to compute(): a guess from the shape of the graph -- Radial for a tree, ForceAtlas2 when a few hubs have
+///     far more neighbours than average, otherwise Spring (Circular above maxSpringNodes() nodes, where the O(n^2)
+///     cost of Spring gets too high).
+/// The seed is the one of setSeed(); when it is not set, a generator uses its own seed, so that the graph and its
+/// layout are reproducible together, and compute() uses 0.
+class GSP_API Auto final : public Dimensional<Auto> {
+public:
+    /// Seed of the layout that is chosen (see above).
+    Auto& setSeed(std::uint64_t seed) {
+        seed_ = seed;
+        has_seed_ = true;
+        return *this;
+    }
+
+    using Layout::compute;
+    [[nodiscard]] Eigen::MatrixXd compute(std::uint32_t num_nodes, const EdgeList& edges) const override;
+
+    [[nodiscard]] bool hasSeed() const { return has_seed_; }
+    [[nodiscard]] std::uint64_t seed() const { return seed_; }
+    /// The seed of setSeed() if there is one, `fallback` otherwise.
+    [[nodiscard]] std::uint64_t seedOr(std::uint64_t fallback) const { return has_seed_ ? seed_ : fallback; }
+
+    /// Largest graph for which the choice of compute() is Spring, and up to which a generator that was not given
+    /// setLayout() lays its graph out.
+    [[nodiscard]] static constexpr std::uint32_t maxSpringNodes() { return 3000; }
+
+private:
+    std::uint64_t seed_ = 0;
+    bool has_seed_ = false;
 };
 
 }  // namespace gsp::layout

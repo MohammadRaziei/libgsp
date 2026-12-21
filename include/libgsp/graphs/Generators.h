@@ -25,9 +25,16 @@
 //   - Graphs are undirected, without self loops, and every edge has weight 1 -- except the point-cloud graphs,
 //     whose weights come from a Gaussian kernel (see setSigma and setWeighted).
 //   - Nodes are numbered 0 .. num_nodes - 1; the numbering of each family is documented on its class.
-//   - Generators that have a natural layout also set the vertex coordinates (x, y, z).  setLayout(...) replaces it
-//     with any gsp::layout (and gives the other generators coordinates); clearLayout() builds without coordinates:
+//   - Every generator sets the vertex coordinates (x, y, z).  The families that have a natural layout use it; the
+//     others (ErdosRenyi, BarabasiAlbert, RandomRegular, StochasticBlockModel, RandomTree) get the layout that suits
+//     them, the choice of gsp::layout::Auto(): Spring, ForceAtlas2 or Radial.  That is the default, up to 3000 nodes
+//     (above that these families build without coordinates, because the layout costs too much for a default; a plot
+//     lays such a graph out itself).  The layout is computed once per build(), from the seed of the generator.
+//     setLayout(...) replaces it with any gsp::layout; setLayout(Auto()) only sets the dimension or the seed of the
+//     automatic choice (and has no size limit); clearLayout() builds without coordinates:
 //         gsp::graphs::ErdosRenyi(1000, 0.01).setSeed(1).setLayout(gsp::layout::Spring().setSeed(1)).build();
+//         gsp::graphs::BarabasiAlbert(300, 2).setSeed(1).setLayout(gsp::layout::Auto().setDim(2)).build();
+//         gsp::graphs::ErdosRenyi(1000, 0.01).clearLayout().build();
 //     Call setLayout last: it returns the common base class, so the setters of the generator cannot follow it.
 //   - Random generators have a seed (default 0) and are reproducible: the same parameters and seed give the same
 //     graph on every platform and standard library (they use gsp::DeterministicRandom, not <random>).
@@ -123,7 +130,13 @@ public:
     template <class L>
     GraphGenerator& setLayout(const L& layout) {
         static_assert(std::is_base_of_v<gsp::layout::Layout, L>, "setLayout: the argument must be a gsp::layout::Layout");
-        layout_ = std::make_shared<const L>(layout);
+        if constexpr (std::is_same_v<L, gsp::layout::Auto>) {
+            auto_ = layout;
+            auto_explicit_ = true;
+            layout_.reset();
+        } else {
+            layout_ = std::make_shared<const L>(layout);
+        }
         drop_coords_ = false;
         return *this;
     }
@@ -131,6 +144,8 @@ public:
     /// Builds graphs without vertex coordinates, even for the families that have a natural layout.
     GraphGenerator& clearLayout() {
         layout_.reset();
+        auto_ = gsp::layout::Auto();
+        auto_explicit_ = false;
         drop_coords_ = true;
         return *this;
     }
@@ -145,6 +160,14 @@ protected:
 
     [[nodiscard]] virtual detail::Topology topology() const = 0;
 
+    /// The layout that Auto() stands for in this family, for a graph of `num_nodes` nodes.  nullptr (default) = the
+    /// family has a natural layout, which is kept.  The families without one override it.
+    [[nodiscard]] virtual std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const {
+        (void)options;
+        (void)num_nodes;
+        return nullptr;
+    }
+
 private:
     /// topology() with the coordinates chosen by setLayout() / clearLayout().
     [[nodiscard]] detail::Topology laidOutTopology() const {
@@ -153,11 +176,17 @@ private:
             t.coords = layout_->compute(t.num_nodes, t.edges);
         } else if (drop_coords_) {
             t.coords.resize(0, 0);
+        } else if (t.num_nodes > 0 && !(t.coords.cols() == 3 && t.coords.rows() == static_cast<Eigen::Index>(t.num_nodes)) &&
+                   (auto_explicit_ || t.num_nodes <= gsp::layout::Auto::maxSpringNodes())) {
+            // no natural layout: the automatic one (the default, unless the graph is big and Auto() was not asked for)
+            if (const auto chosen = autoLayout(auto_, t.num_nodes)) t.coords = chosen->compute(t.num_nodes, t.edges);
         }
         return t;
     }
 
-    std::shared_ptr<const gsp::layout::Layout> layout_;
+    std::shared_ptr<const gsp::layout::Layout> layout_;  // set by setLayout(L) for every layout but Auto
+    gsp::layout::Auto auto_;                              // the settings of the automatic choice
+    bool auto_explicit_ = false;                          // setLayout(Auto()) was called
     bool drop_coords_ = false;
 };
 
@@ -458,6 +487,7 @@ public:
 
 protected:
     [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -473,6 +503,7 @@ public:
 
 protected:
     [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
     std::uint32_t num_nodes_, attach_;
@@ -486,6 +517,7 @@ public:
 
 protected:
     [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
     std::uint32_t num_nodes_, degree_;
@@ -503,6 +535,7 @@ public:
 
 protected:
     [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
     std::vector<std::uint32_t> block_sizes_;
@@ -549,6 +582,7 @@ public:
 
 protected:
     [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
     std::uint32_t num_nodes_;

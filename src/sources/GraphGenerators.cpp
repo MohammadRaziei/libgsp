@@ -9,6 +9,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -1040,5 +1041,47 @@ detail::Topology RandomGeometric::topology() const {
     }
     return finish(n, std::move(edges), std::move(coords));
 }
+
+// ===============================================================================================================
+// Automatic layouts of the families without a natural one (what gsp::layout::Auto stands for)
+// ===============================================================================================================
+
+namespace {
+
+// A layout of type L with the dimension of `options`, seeded by the seed of `options` or else by the generator's.
+template <class L>
+std::unique_ptr<gsp::layout::Layout> seededLayout(const gsp::layout::Auto& options, std::uint64_t generator_seed) {
+    L layout;
+    layout.setDim(options.dim()).setSeed(options.seedOr(generator_seed));
+    return std::make_unique<L>(std::move(layout));
+}
+
+}  // namespace
+
+// Random graphs without strong structure: Spring.  (The blocks of a stochastic block model come out apart.)
+std::unique_ptr<gsp::layout::Layout> ErdosRenyi::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+    return seededLayout<gsp::layout::Spring>(options, seed_);
+}
+
+std::unique_ptr<gsp::layout::Layout> RandomRegular::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+    return seededLayout<gsp::layout::Spring>(options, seed_);
+}
+
+std::unique_ptr<gsp::layout::Layout> StochasticBlockModel::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+    return seededLayout<gsp::layout::Spring>(options, seed_);
+}
+
+// Scale-free graph with hubs: ForceAtlas2.
+std::unique_ptr<gsp::layout::Layout> BarabasiAlbert::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+    return seededLayout<gsp::layout::ForceAtlas2>(options, seed_);
+}
+
+// Tree: rings around the node with the most neighbours.
+std::unique_ptr<gsp::layout::Layout> RandomTree::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+    gsp::layout::Radial layout;
+    layout.setDim(options.dim());
+    return std::make_unique<gsp::layout::Radial>(std::move(layout));
+}
+
 
 }  // namespace gsp::graphs

@@ -521,4 +521,41 @@ Eigen::MatrixXd Shell::compute(std::uint32_t num_nodes, const EdgeList& edge_lis
     return result;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+Eigen::MatrixXd Auto::compute(std::uint32_t num_nodes, const EdgeList& edge_list) const {
+    const std::uint32_t n = num_nodes;
+    const auto edges = detail::normalizedEdges(n, edge_list);
+    const auto adj = detail::buildAdjacency(n, edges);
+
+    // a tree: connected with n - 1 edges
+    bool tree = false;
+    if (n >= 2 && edges.size() == static_cast<std::size_t>(n) - 1) {
+        std::vector<std::uint32_t> parent(n);
+        std::iota(parent.begin(), parent.end(), 0u);
+        auto find = [&](std::uint32_t v) {
+            while (parent[v] != v) v = parent[v] = parent[parent[v]];
+            return v;
+        };
+        std::size_t joined = 0;
+        for (const auto& e : edges) {
+            const std::uint32_t a = find(e.a), b = find(e.b);
+            if (a != b) {
+                parent[a] = b;
+                ++joined;
+            }
+        }
+        tree = joined == edges.size();
+    }
+    if (tree) return Radial().setDim(dim_).compute(n, edge_list);
+
+    // hubs: the most connected node has at least 10 neighbours and 5 times the mean degree
+    std::uint32_t max_degree = 0;
+    for (std::uint32_t v = 0; v < n; ++v) max_degree = std::max(max_degree, adj.degree(v));
+    const double mean_degree = n > 0 ? 2.0 * static_cast<double>(edges.size()) / n : 0.0;
+    if (max_degree >= 10 && max_degree >= 5.0 * mean_degree) return ForceAtlas2().setDim(dim_).setSeed(seed_).compute(n, edge_list);
+
+    if (n <= maxSpringNodes()) return Spring().setDim(dim_).setSeed(seed_).compute(n, edge_list);
+    return Circular().setDim(dim_).compute(n, edge_list);
+}
+
 }  // namespace gsp::layout
