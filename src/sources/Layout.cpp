@@ -573,7 +573,10 @@ Eigen::MatrixXd Auto::compute(std::uint32_t num_nodes, const EdgeList& edge_list
     std::uint32_t max_degree = 0;
     for (std::uint32_t v = 0; v < n; ++v) max_degree = std::max(max_degree, adj.degree(v));
     const double mean_degree = n > 0 ? 2.0 * static_cast<double>(edges.size()) / n : 0.0;
-    if (max_degree >= 10 && max_degree >= 5.0 * mean_degree) return ForceAtlas2().setDim(dim_).setSeed(seed_).compute(n, edge_list);
+    if (max_degree >= 10 && max_degree >= 5.0 * mean_degree) {
+        if (n > maxForceAtlasNodes()) return SparseStress().setDim(dim_).setSeed(seed_).compute(n, edge_list);
+        return ForceAtlas2().setDim(dim_).setSeed(seed_).compute(n, edge_list);
+    }
 
     return Spring().setDim(dim_).setSeed(seed_).compute(n, edge_list);
 }

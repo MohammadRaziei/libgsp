@@ -358,8 +358,9 @@ private:
 ///     not change their dimension.  The others get Spring (ErdosRenyi, RandomRegular, StochasticBlockModel),
 ///     ForceAtlas2 (BarabasiAlbert) or Radial (RandomTree).
 ///   - given to compute(): a guess from the shape of the graph -- Radial for a tree; SparseStress above
-///     maxSpringNodes() nodes (it ignores the edge weights); otherwise ForceAtlas2 when a few hubs have far more
-///     neighbours than average, and Spring for the rest.  GraphPlot uses this for a graph without coordinates.
+///     maxSpringNodes() nodes (it ignores the edge weights); when a few hubs have far more neighbours than average,
+///     ForceAtlas2 (SparseStress above maxForceAtlasNodes()); Spring for the rest.
+/// A generator follows the same size limits.  GraphPlot uses this for a graph without coordinates.
 /// The seed is the one of setSeed(); when it is not set, a generator uses its own seed, so that the graph and its
 /// layout are reproducible together, and compute() uses 0.
 class GSP_API Auto final : public Dimensional<Auto> {
@@ -382,6 +383,8 @@ public:
     /// Largest graph for which the choice of compute() is Spring, and up to which a generator that was not given
     /// setLayout() lays its graph out.
     [[nodiscard]] static constexpr std::uint32_t maxSpringNodes() { return 10000; }
+    /// The same for ForceAtlas2, which costs several times more per node: above it, graphs with hubs get SparseStress.
+    [[nodiscard]] static constexpr std::uint32_t maxForceAtlasNodes() { return 3000; }
 
 private:
     std::uint64_t seed_ = 0;

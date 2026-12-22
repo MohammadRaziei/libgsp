@@ -18,6 +18,7 @@ from .graph import (
     GraphFourierTransform,
     ShiftType,
     SparseGraphFourier,
+    pagerank,
 )
 
 __all__ = [
@@ -27,4 +28,5 @@ __all__ = [
     "GraphFourierTransform",
     "ShiftType",
     "SparseGraphFourier",
+    "pagerank",
 ]

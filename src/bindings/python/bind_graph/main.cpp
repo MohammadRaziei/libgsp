@@ -10,6 +10,8 @@ namespace nb = nanobind;
 void bind_graphs(nb::module_& m);
 void bind_signals(nb::module_& m);
 void bind_spectral(nb::module_& m);
+void bind_layouts(nb::module_& m);
+void bind_plots(nb::module_& m);
 
 NB_MODULE(graph, m) {
     m.doc() = "libgsp graph library";
@@ -17,6 +19,8 @@ NB_MODULE(graph, m) {
     bind_graphs(m);
     bind_signals(m);
     bind_spectral(m);  // after the signals: the transforms take Signals and GraphSignals
+    bind_layouts(m);
+    bind_plots(m);
 
     // IO functions
     // m.def("readFile", &gsp::io::readFile, "filename"_a);

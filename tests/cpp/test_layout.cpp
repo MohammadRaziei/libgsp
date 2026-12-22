@@ -632,4 +632,11 @@ TEST(LayoutThreads, TheCoordinatesDoNotDependOnTheNumberOfThreads) {
     check(gl::ForceAtlas2().setDim(2).setIterations(10));
 }
 
+TEST(LayoutAuto, BigGraphsGetSparseStressFromGeneratorsAndStandalone) {
+    const std::uint32_t n = gl::Auto::maxForceAtlasNodes() + 1;
+    const auto ba = gg::BarabasiAlbert(n, 2).setSeed(4).setLayout(gl::Auto().setDim(2)).build();
+    EXPECT_EQ(Eigen::MatrixXd(ba.coords()), gl::SparseStress().setDim(2).setSeed(4).compute(ba));
+    EXPECT_EQ(gl::Auto().setDim(2).setSeed(4).compute(ba), Eigen::MatrixXd(ba.coords()));
+}
+
 }  // namespace

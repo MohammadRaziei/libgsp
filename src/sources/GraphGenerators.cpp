@@ -1059,20 +1059,24 @@ std::unique_ptr<gsp::layout::Layout> seededLayout(const gsp::layout::Auto& optio
 }  // namespace
 
 // Random graphs without strong structure: Spring.  (The blocks of a stochastic block model come out apart.)
-std::unique_ptr<gsp::layout::Layout> ErdosRenyi::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+std::unique_ptr<gsp::layout::Layout> ErdosRenyi::autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const {
+    if (num_nodes > gsp::layout::Auto::maxSpringNodes()) return seededLayout<gsp::layout::SparseStress>(options, seed_);
     return seededLayout<gsp::layout::Spring>(options, seed_);
 }
 
-std::unique_ptr<gsp::layout::Layout> RandomRegular::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+std::unique_ptr<gsp::layout::Layout> RandomRegular::autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const {
+    if (num_nodes > gsp::layout::Auto::maxSpringNodes()) return seededLayout<gsp::layout::SparseStress>(options, seed_);
     return seededLayout<gsp::layout::Spring>(options, seed_);
 }
 
-std::unique_ptr<gsp::layout::Layout> StochasticBlockModel::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+std::unique_ptr<gsp::layout::Layout> StochasticBlockModel::autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const {
+    if (num_nodes > gsp::layout::Auto::maxSpringNodes()) return seededLayout<gsp::layout::SparseStress>(options, seed_);
     return seededLayout<gsp::layout::Spring>(options, seed_);
 }
 
 // Scale-free graph with hubs: ForceAtlas2.
-std::unique_ptr<gsp::layout::Layout> BarabasiAlbert::autoLayout(const gsp::layout::Auto& options, std::uint32_t) const {
+std::unique_ptr<gsp::layout::Layout> BarabasiAlbert::autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const {
+    if (num_nodes > gsp::layout::Auto::maxForceAtlasNodes()) return seededLayout<gsp::layout::SparseStress>(options, seed_);
     return seededLayout<gsp::layout::ForceAtlas2>(options, seed_);
 }
 

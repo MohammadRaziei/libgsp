@@ -31,6 +31,7 @@
 #include "buffers.hpp"
 #include "libgsp/GraphSignal.h"
 #include "libgsp/spectral/GraphFourier.h"
+#include "libgsp/spectral/PageRank.h"
 #include "signal_kinds.hpp"
 
 namespace nb = nanobind;
@@ -189,6 +190,10 @@ void def_setter(nb::class_<gsp::SparseGraphFourier, Transform>& cls, const char*
 }  // namespace
 
 void bind_spectral(nb::module_& m) {
+    m.def("pagerank", [](gsp::SparseGraph& g, double damping) { return to_array(gsp::PageRank<gsp::sparsematrix>(g, damping).run()); },
+          "graph"_a, "damping"_a = 0.85, "PageRank of the nodes (sums to 1).");
+    m.def("pagerank", [](gsp::DenseGraph& g, double damping) { return to_array(gsp::PageRank<gsp::densematrix>(g, damping).run()); },
+          "graph"_a, "damping"_a = 0.85);
 
     nb::enum_<gsp::ShiftType>(m, "ShiftType", "The matrix of a graph that is diagonalized.")
         .value("weights", gsp::ShiftType::Weights)

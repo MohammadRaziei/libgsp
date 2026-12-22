@@ -1,0 +1,92 @@
+// Figures and graph plots for Python; `libgsp.plot` names them.
+//     fig = plot.Figure("title")
+//     gp = plot.GraphPlot(graph).set_node_size(spectral.pagerank(graph), range=(3, 14))
+//     fig.subplot(0).set_view("webgl").plot(gp)
+//     fig.save_html("graph.html")
+// A channel (set_node_size, set_node_color) takes a list, a float64 buffer, a Signal or a function of the node.
+
+#include <nanobind/nanobind.h>
+#include <nanobind/stl/pair.h>
+#include <nanobind/stl/optional.h>
+#include <nanobind/stl/shared_ptr.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/vector.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "buffers.hpp"
+#include "graph_kinds.hpp"
+#include "libgsp/plotting/Axis.h"
+#include "libgsp/plotting/Figure.h"
+#include "libgsp/plotting/GraphPlot.h"
+
+namespace nb = nanobind;
+using namespace nb::literals;
+
+namespace {
+
+using Range = std::optional<std::pair<double, double>>;
+
+gsp::Channel channel_of(const nb::object& values, const Range& range, const std::optional<std::string>& scale) {
+    auto make = [&]() -> gsp::Channel {
+        gsp::Signal<double>* signal = nullptr;
+        if (nb::try_cast(values, signal, /*convert=*/false) && signal) return gsp::Channel(*signal);
+        if (PyCallable_Check(values.ptr())) {
+            return gsp::Channel([values](std::uint32_t i) { return nb::cast<double>(values(i)); });
+        }
+        if (gsp_py::is_seq(values)) return gsp::Channel(gsp_py::vector_of_list<double>(values));
+        gsp_py::vec_view<double> view;
+        if (nb::try_cast(values, view, /*convert=*/false)) return gsp::Channel(gsp_py::vector_of<double>(view));
+        throw nb::type_error("values is a list, a float64 buffer, a Signal or a function of the node");
+    };
+    gsp::Channel channel = make();
+    if (range) channel.range(range->first, range->second);
+    if (scale) {
+        if (*scale == "linear") channel.scale(gsp::ChannelScale::Linear);
+        else if (*scale == "sqrt") channel.scale(gsp::ChannelScale::Sqrt);
+        else if (*scale == "log") channel.scale(gsp::ChannelScale::Log);
+        else throw std::invalid_argument("unknown scale \"" + *scale + "\": use linear, sqrt or log");
+    }
+    return channel;
+}
+
+}  // namespace
+
+void bind_plots(nb::module_& m) {
+    using gsp::GraphPlot;
+    nb::class_<GraphPlot>(m, "GraphPlot")
+        .def(nb::new_([](const gsp::SparseGraph& g) { return std::make_shared<GraphPlot>(g); }), "graph"_a)
+        .def(nb::new_([](const gsp::DenseGraph& g) { return std::make_shared<GraphPlot>(g); }), "graph"_a)
+        .def("set_node_size", [](GraphPlot& p, nb::object v, Range range, std::optional<std::string> scale) -> GraphPlot& {
+            return p.setNodeSize(channel_of(v, range, scale));
+        }, "values"_a, "range"_a = nb::none(), "scale"_a = nb::none(), nb::rv_policy::reference)
+        .def("set_node_color", [](GraphPlot& p, nb::object v, std::optional<std::string> scale) -> GraphPlot& {
+            return p.setNodeColor(channel_of(v, std::nullopt, scale));
+        }, "values"_a, "scale"_a = nb::none(), nb::rv_policy::reference)
+        .def("set_edge_width", [](GraphPlot& p, nb::callable fn, double low, double high) -> GraphPlot& {
+            return p.setEdgeWidth([fn](uint32_t u, uint32_t v, double w) { return nb::cast<double>(fn(u, v, w)); }, low, high);
+        }, "value"_a, "low"_a = 0.5, "high"_a = 4.0, nb::rv_policy::reference)
+        .def("set_edge_width_by_weight", &GraphPlot::setEdgeWidthByWeight, "low"_a = 0.5, "high"_a = 4.0, nb::rv_policy::reference)
+        .def("set_node_labels", &GraphPlot::setNodeLabels, "labels"_a, nb::rv_policy::reference);
+
+    nb::class_<gsp::Axis>(m, "Axis")
+        .def("set_view", [](gsp::Axis& a, const std::string& view) -> gsp::Axis& {
+            a.setView(view);
+            return a;
+        }, "view"_a, nb::rv_policy::reference)
+        .def("plot", [](gsp::Axis& a, std::shared_ptr<GraphPlot> p) -> gsp::Axis& {
+            a.plot(std::move(p));
+            return a;
+        }, "plot"_a, nb::rv_policy::reference);
+
+    nb::class_<gsp::Figure>(m, "Figure")
+        .def(nb::init<const std::string&>(), "title"_a = "")
+        .def("subplot", [](gsp::Figure& f, std::uint32_t i) -> gsp::Axis& { return f.subplot(i); }, "index"_a = 0,
+             nb::rv_policy::reference_internal)
+        .def("render", [](const gsp::Figure& f) { return f.render(); })
+        .def("save_html", &gsp::Figure::saveHtml, "path"_a);
+}
