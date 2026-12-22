@@ -151,7 +151,6 @@ target_include_directories(gsp PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src/third_party/nanoflann/include>
         $<INSTALL_INTERFACE:${GSP_SDK_INCLUDEDIR}/libgsp/third_party>
 )
-target_include_directories(gsp PRIVATE src/third_party/bin2text/include)
 target_include_directories(gsp PRIVATE src/third_party/tomlplusplus/include)
 # logging and the figure server: httpp is a shared library, see above. The shared libraries themselves (httpp::httpp_core, httpp::httpp_utils),
 # not the short wrappers httpp::core / httpp::utils: an installed libgsp finds only the former in the httpp package it installs with it. Its headers

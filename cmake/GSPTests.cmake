@@ -24,7 +24,6 @@ if (TEST_SOURCES)
     gsp_copy_runtime_dlls(gsp_tests)
     target_include_directories(gsp_tests PRIVATE "${GSP_TESTS_DIR}/cpp")
     target_include_directories(gsp_tests PRIVATE src/third_party/tomlplusplus/include)
-    target_include_directories(gsp_tests PRIVATE src/third_party/bin2text/include)   # test_base64.cpp tests the vendored base64.h directly
 
     add_test(NAME gsp_tests COMMAND gsp_tests)
 
