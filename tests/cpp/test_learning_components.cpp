@@ -1,6 +1,6 @@
 // tests/cpp/test_learning_components.cpp
 //
-// Unit tests of the building blocks of graph learning: EdgeSet (incidence operator and matrix
+// Unit tests of the building blocks of graph learning: EdgeTopology (incidence operator), CostEdges (matrix
 // adapter), the free theta-selection functions, and properties of the solver/facade that the
 // golden-reference tests do not cover (step-size safety, triangle handling, input validation).
 
@@ -16,14 +16,18 @@
 #include "libgsp/learning/GraphLearningLogDegrees.h"
 #include "libgsp/learning/GraphLearningUtils.h"
 #include "libgsp/learning/ThetaSelection.h"
-#include "libgsp/learning/detail/EdgeSet.h"
+#include "libgsp/EdgeTopology.h"
+#include "libgsp/learning/detail/CostEdges.h"
 #include "learning_test_data.h"
 
 namespace {
 
 using Dense  = Eigen::MatrixXd;
 using Sparse = Eigen::SparseMatrix<double>;
-using gsp::learning::detail::EdgeSet;
+using gsp::EdgeTopology;
+using gsp::learning::detail::edgesFromCost;
+using gsp::learning::detail::gatherOnEdges;
+using gsp::learning::detail::matrixFromEdges;
 using gsp::learning::detail::Vec;
 using gsp_test::readCsv;
 
@@ -54,13 +58,13 @@ Dense squaredDistances(const Dense& X) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// EdgeSet
+// EdgeTopology and the cost-matrix adapters
 // ---------------------------------------------------------------------------
 
-TEST(EdgeSet, IncidenceOperatorsAreAdjoint) {
+TEST(EdgeTopology, IncidenceOperatorsAreAdjoint) {
     const Sparse Z = randomSymmetric(40, 0.2, 1);
     Vec<double> cost;
-    const EdgeSet edges = EdgeSet::fromCost(Z, cost);
+    const EdgeTopology edges = edgesFromCost(Z, cost);
     ASSERT_GT(edges.size(), 0);
 
     std::mt19937 rng(2);
@@ -75,8 +79,8 @@ TEST(EdgeSet, IncidenceOperatorsAreAdjoint) {
     EXPECT_NEAR(Sw.dot(v), w.dot(Stv), 1e-10);   // <S w, v> = <w, S' v>
 }
 
-TEST(EdgeSet, OperatorNormBoundIsExactForRegularGraphsAndAnUpperBoundOtherwise) {
-    auto trueNorm = [](const EdgeSet& e) {
+TEST(EdgeTopology, OperatorNormBoundIsExactForRegularGraphsAndAnUpperBoundOtherwise) {
+    auto trueNorm = [](const EdgeTopology& e) {
         Dense S = Dense::Zero(e.nodes(), e.size());
         for (Eigen::Index k = 0; k < e.size(); ++k) { S(e.row(k), k) = 1; S(e.col(k), k) = 1; }
         return Eigen::JacobiSVD<Dense>(S).singularValues()(0);
@@ -85,7 +89,7 @@ TEST(EdgeSet, OperatorNormBoundIsExactForRegularGraphsAndAnUpperBoundOtherwise) 
     // complete graph: sqrt(2 (n - 1)), the value GSPBox uses
     const int n = 12;
     Vec<double> cost;
-    const EdgeSet complete = EdgeSet::fromCost(Dense(Dense::Ones(n, n)), cost);
+    const EdgeTopology complete = edgesFromCost(Dense(Dense::Ones(n, n)), cost);
     EXPECT_NEAR(complete.operatorNormBound(), std::sqrt(2.0 * (n - 1)), 1e-12);
     EXPECT_NEAR(trueNorm(complete), complete.operatorNormBound(), 1e-9);
 
@@ -94,21 +98,21 @@ TEST(EdgeSet, OperatorNormBoundIsExactForRegularGraphsAndAnUpperBoundOtherwise) 
     for (int i = 0; i < n; ++i) { t.emplace_back(i, (i + 1) % n, 1.0); t.emplace_back((i + 1) % n, i, 1.0); }
     Sparse C(n, n);
     C.setFromTriplets(t.begin(), t.end());
-    const EdgeSet cycle = EdgeSet::fromCost(C, cost);
+    const EdgeTopology cycle = edgesFromCost(C, cost);
     EXPECT_NEAR(cycle.operatorNormBound(), trueNorm(cycle), 1e-9);
 
     // irregular random graphs: a guaranteed upper bound
     for (unsigned seed = 1; seed <= 5; ++seed) {
-        const EdgeSet e = EdgeSet::fromCost(randomSymmetric(30, 0.15, seed), cost);
+        const EdgeTopology e = edgesFromCost(randomSymmetric(30, 0.15, seed), cost);
         EXPECT_GE(e.operatorNormBound(), trueNorm(e) - 1e-9) << "seed " << seed;
     }
 }
 
-TEST(EdgeSet, FromCostGivesTheSameEdgesWhicheverTriangleIsStored) {
+TEST(CostEdges, FromCostGivesTheSameEdgesWhicheverTriangleIsStored) {
     Vec<double> c_full, c_up, c_low;
-    const EdgeSet full = EdgeSet::fromCost(randomSymmetric(30, 0.2, 3), c_full);
-    const EdgeSet up   = EdgeSet::fromCost(randomSymmetric(30, 0.2, 3, /*upper_only=*/true), c_up);
-    const EdgeSet low  = EdgeSet::fromCost(randomSymmetric(30, 0.2, 3, false, /*lower_only=*/true), c_low);
+    const EdgeTopology full = edgesFromCost(randomSymmetric(30, 0.2, 3), c_full);
+    const EdgeTopology up   = edgesFromCost(randomSymmetric(30, 0.2, 3, /*upper_only=*/true), c_up);
+    const EdgeTopology low  = edgesFromCost(randomSymmetric(30, 0.2, 3, false, /*lower_only=*/true), c_low);
 
     ASSERT_EQ(full.size(), up.size());
     ASSERT_EQ(full.size(), low.size());
@@ -120,41 +124,41 @@ TEST(EdgeSet, FromCostGivesTheSameEdgesWhicheverTriangleIsStored) {
     EXPECT_EQ(c_full, c_low);
 }
 
-TEST(EdgeSet, FromCostIgnoresTheDiagonalAndRejectsAsymmetricOrNaNInput) {
+TEST(CostEdges, FromCostIgnoresTheDiagonalAndRejectsAsymmetricOrNaNInput) {
     Vec<double> cost;
     Dense Z = squaredDistances(readCsv("demo_X.csv").topRows(10));
     Z.diagonal().setConstant(123.0);   // the diagonal must be ignored
-    EXPECT_EQ(EdgeSet::fromCost(Z, cost).size(), 45);
+    EXPECT_EQ(edgesFromCost(Z, cost).size(), 45);
 
     Dense asym = Z;  asym(2, 5) += 1.0;
-    EXPECT_THROW(EdgeSet::fromCost(asym, cost), std::invalid_argument);
+    EXPECT_THROW(edgesFromCost(asym, cost), std::invalid_argument);
 
     Dense nan = Z;  nan(1, 3) = nan(3, 1) = std::nan("");
-    EXPECT_THROW(EdgeSet::fromCost(nan, cost), std::invalid_argument);
+    EXPECT_THROW(edgesFromCost(nan, cost), std::invalid_argument);
 
     Sparse S = randomSymmetric(10, 0.5, 4);
     S.coeffRef(0, 1) = 1.0;  S.coeffRef(1, 0) = 5.0;   // same pair, different values
-    EXPECT_THROW(EdgeSet::fromCost(S, cost), std::invalid_argument);
+    EXPECT_THROW(edgesFromCost(S, cost), std::invalid_argument);
 
-    EXPECT_THROW(EdgeSet::fromCost(Dense(Dense::Ones(3, 4)), cost), std::invalid_argument);
+    EXPECT_THROW(edgesFromCost(Dense(Dense::Ones(3, 4)), cost), std::invalid_argument);
 }
 
-TEST(EdgeSet, GatherAndToMatrixRoundTrip) {
+TEST(CostEdges, GatherAndToMatrixRoundTrip) {
     Vec<double> cost;
     const Sparse Z = randomSymmetric(25, 0.25, 5);
-    const EdgeSet edges = EdgeSet::fromCost(Z, cost);
+    const EdgeTopology edges = edgesFromCost(Z, cost);
 
     // sparse: pattern is exactly the edge set (both triangles), values survive the round trip
-    const Sparse W = edges.toMatrix<Sparse>(cost);
+    const Sparse W = matrixFromEdges<Sparse>(edges, cost);
     EXPECT_EQ(W.nonZeros(), 2 * edges.size());
     EXPECT_EQ(Dense(W), Dense(Z));
-    EXPECT_EQ(edges.gather<double>(W), cost);
+    EXPECT_EQ(gatherOnEdges<double>(edges, W), cost);
 
     // dense: same values, zeros elsewhere
-    const Dense Wd = edges.toMatrix<Dense>(cost);
+    const Dense Wd = matrixFromEdges<Dense>(edges, cost);
     EXPECT_EQ(Wd, Dense(Z));
-    EXPECT_EQ(edges.gather<double>(Wd), cost);
-    EXPECT_EQ(edges.gather<double>(Sparse(W.triangularView<Eigen::StrictlyLower>())), cost) << "lower triangle only";
+    EXPECT_EQ(gatherOnEdges<double>(edges, Wd), cost);
+    EXPECT_EQ(gatherOnEdges<double>(edges, Sparse(W.triangularView<Eigen::StrictlyLower>())), cost) << "lower triangle only";
 }
 
 // ---------------------------------------------------------------------------

@@ -98,30 +98,24 @@ TEST_F(GraphDuplicationTest, TypePreservationWithClone) {
     EXPECT_DOUBLE_EQ(cloned_dense.coord(1).x(), 1.0);  // Unchanged
 }
 
-// Test that internal caches are properly invalidated in clones
-TEST_F(GraphDuplicationTest, CacheInvalidationInClone) {
-    // Access some computed properties to potentially populate caches
-    auto& laplacian = original_graph->laplacian();
+// A clone has derived matrices of its own: changing the original afterwards does not change them
+TEST_F(GraphDuplicationTest, DerivedMatricesOfAClonePartWaysFromTheOriginal) {
+    const auto laplacian = original_graph->laplacian();
     EXPECT_EQ(laplacian.rows(), 3);
     EXPECT_EQ(laplacian.cols(), 3);
 
-    // Clone the graph - this should not copy any cached values
     auto cloned_graph = original_graph->clone();
+    const auto cloned_laplacian = cloned_graph.laplacian();
+    EXPECT_EQ(cloned_laplacian, laplacian);
 
-    // The cloned graph should compute its own laplacian independently
-    auto& cloned_laplacian = cloned_graph.laplacian();
-    EXPECT_EQ(cloned_laplacian.rows(), 3);
-    EXPECT_EQ(cloned_laplacian.cols(), 3);
-
-    // Verify independence by modifying original and checking clone is unaffected
+    // Modify the original and check that the clone is unaffected
     std::vector<gsp::Edge> new_edges = {{0, 2, 3.0}};
     original_graph->setEdges(new_edges, false);
-    
-    auto& modified_laplacian = original_graph->laplacian();
-    
-    // The cloned laplacian should still be based on the original edges, not the new ones
-    // This verifies that the cache was properly invalidated/separated
-    EXPECT_NE(&cloned_laplacian, &modified_laplacian);  // Different objects
+
+    const auto modified_laplacian = original_graph->laplacian();
+    EXPECT_NE(modified_laplacian, cloned_laplacian);
+    EXPECT_EQ(cloned_graph.laplacian(), cloned_laplacian);  // the clone still has the original edges' laplacian
+    EXPECT_DOUBLE_EQ(modified_laplacian(0, 2), -3.0);
     EXPECT_EQ(cloned_graph.edges().size(), 2);  // Should have original 2 edges
     EXPECT_EQ(original_graph->edges().size(), 1);  // Should have new 1 edge
 }

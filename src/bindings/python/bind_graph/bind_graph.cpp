@@ -104,7 +104,6 @@ nb::class_<gsp::Graph<Matrix>, gsp::BaseGraph> bind_graph_class(nb::module_& m, 
              "matrix"_a, "directed"_a = GSP_IS_DIRECTED_DEFAULT)
         .def("iter_edges", nb::overload_cast<double>(&G::iterEdges, nb::const_), "thresh"_a = 0.0)
         .def("iter_edges", nb::overload_cast<double>(&G::iterEdges), "thresh"_a = 0.0)
-        .def("invalidate_cache", &G::invalidateCache)
         .def("__add__", [](const G& a, const G& b) { return a + b; }, nb::is_operator())
         .def("__mul__", [](const G& a, const G& b) { return a * b; }, nb::is_operator())
         .def("__iadd__", [](G& a, const G& b) -> G& { a += b; return a; }, nb::is_operator(), nb::rv_policy::none)

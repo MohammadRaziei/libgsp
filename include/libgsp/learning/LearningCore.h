@@ -11,7 +11,7 @@
 #include "libgsp/learning/GraphLearningLogDegrees.h"
 #include "libgsp/learning/GraphLearningUtils.h"
 #include "libgsp/learning/ThetaSelection.h"
-#include "libgsp/learning/LearnGraph.h"
+#include "libgsp/learning/GraphLearner.h"
 
 
 #endif //LIBGSP_LEARNINGCORE_H

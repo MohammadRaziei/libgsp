@@ -9,6 +9,7 @@
 
 #include <optional>
 #include <memory>
+#include <type_traits>
 
 #include "VertexGraph.h"
 
@@ -22,6 +23,7 @@ namespace gsp {
     class Edge;
     class BaseGraph;
     class EdgeRef;
+    template <class Matrix> class Graph;
 }
 
 // An edge as a plain value: source, target and weight. It does not touch any graph.
@@ -100,6 +102,21 @@ class gsp::BaseGraph : public gsp::VertexGraph {
     virtual gsp::EdgeGenerator iterEdges(double thresh = 0.0) = 0;
 
     virtual std::vector<gsp::Edge> edges(double thresh = 0.0) const;
+
+    // The same graph as a graph of another type, whatever the type of this one: Target is the graph type
+    // (to<gsp::DenseGraph>(), to<gsp::EdgeGraph>()) or the matrix type of a Graph<Matrix>. The vertex data is
+    // copied and the edges with |weight| <= thresh are left out, so by default those of weight 0. The result is
+    // directed as this graph is; an EdgeGraph is undirected and has no self-loops, so converting a directed
+    // graph, or one with self-loops, to one throws std::invalid_argument.
+    // The header of the target type (Graph.h, EdgeGraph.h) has to be included where this is called.
+    template <class Target>
+    auto to(double thresh = 0.0) const {
+        using Result = std::conditional_t<std::is_base_of_v<gsp::BaseGraph, Target>, Target, gsp::Graph<Target>>;
+        Result graph(static_cast<const gsp::VertexGraph*>(this));
+        auto edges = this->iterEdges(thresh);
+        graph.setEdges(edges, this->isDirected());
+        return graph;
+    }
 
     bool isDirected() const;
     void setIsDirectedUnsafe(bool);

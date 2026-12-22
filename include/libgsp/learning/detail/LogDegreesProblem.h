@@ -9,7 +9,7 @@
 //           - alpha sum_i log((S w)_i)             g(K w): log barrier on the degrees, K = S
 //           + beta ||w||^2 [+ c ||w - w0||^2]       h: smooth quadratic (+ prior)
 //
-// over the edge weights w (see EdgeSet). The class only knows the MODEL: its gradient and proximal
+// over the edge weights w (see EdgeTopology). The class only knows the MODEL: its gradient and proximal
 // operators. The algorithm lives in PrimalDualSolver. A new model (for example the l2-degrees one)
 // is a new class with the same interface:
 //
@@ -20,7 +20,7 @@
 //     void applyK(w, out) const;   void applyKt(v, out) const;
 //     Terms evaluate(w, Kw) const;
 
-#include "libgsp/learning/detail/EdgeSet.h"
+#include "libgsp/EdgeTopology.h"
 
 #include <Eigen/Dense>
 
@@ -41,7 +41,7 @@ template <class ScalarT>
 class LogDegreesProblem {
 public:
     using Scalar = ScalarT;
-    using Vector = Vec<Scalar>;
+    using Vector = gsp::EdgeTopology::Vector<Scalar>;
 
     // Objective terms at one iterate, as defined by GSPBox (info.f_eval, g_eval, h_eval, ...).
     struct Terms {
@@ -54,7 +54,7 @@ public:
 
     // `cost` is z (cost of each edge); `prior` is w0 (nullptr: no prior) with weight `prior_c`.
     // The problem keeps references: the arguments must outlive it.
-    LogDegreesProblem(const EdgeSet& edges, const Vector& cost, Scalar alpha, Scalar beta,
+    LogDegreesProblem(const gsp::EdgeTopology& edges, const Vector& cost, Scalar alpha, Scalar beta,
                       Scalar max_weight, const Vector* prior, Scalar prior_c)
         : edges_(edges), z_(cost), alpha_(alpha), beta_(beta), max_w_(max_weight),
           w0_(prior), c_(prior != nullptr ? prior_c : Scalar(0)), norm_k_(edges.operatorNormBound()) {}
@@ -98,7 +98,7 @@ public:
     }
 
 private:
-    const EdgeSet& edges_;
+    const gsp::EdgeTopology& edges_;
     const Vector& z_;
     Scalar alpha_, beta_, max_w_;
     const Vector* w0_;

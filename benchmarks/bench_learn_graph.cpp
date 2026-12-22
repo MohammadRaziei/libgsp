@@ -1,9 +1,9 @@
-// Benchmark of gsp::learnGraph on uniform random points in the unit square.
+// Benchmark of gsp::GraphLearner on uniform random points in the unit square.
 //   bench_learn_graph <dense|knn> <n> [k=4] [max_iterations=200] [knn=2k]
 // Prints one line: mode n k knn iterations seconds(solver) seconds(total) avg_degree
 // Run under `/usr/bin/time -v` for peak memory. The iteration count is capped so runs are
 // comparable across implementations; use a large cap and the default tolerance to time a full solve.
-#include "libgsp/learning/LearnGraph.h"
+#include "libgsp/learning/GraphLearner.h"
 
 #include <chrono>
 #include <cstdio>
@@ -25,12 +25,12 @@ int main(int argc, char** argv) {
     Eigen::MatrixXd X(n, 2);
     for (int i = 0; i < n; ++i) { X(i, 0) = u(rng); X(i, 1) = u(rng); }
 
-    gsp::LearnGraphOptions o;
-    o.k = k; o.knn = knn; o.max_iterations = maxit; o.tolerance = 1e-5;
+    gsp::GraphLearner learner;
+    learner.setK(k).setKnn(knn).setMaxIterations(maxit).setTolerance(1e-5);
 
     gsp::LearnGraphInfo info;
     const auto t0 = std::chrono::steady_clock::now();
-    const auto g = gsp::learnGraph(X, o, &info);
+    const auto g = learner.learn(X, &info);
     const double total = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("%s n=%d k=%d knn=%d iterations=%d solver_s=%.3f total_s=%.3f avg_degree=%.3f nodes=%zu\n",
                 argv[1], n, k, knn, info.iterations, info.seconds, total, info.average_degree, g.numNodes());

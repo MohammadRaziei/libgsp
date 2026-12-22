@@ -10,7 +10,7 @@
 // model of Kalofolias (port of GSPBox's gsp_learn_graph_log_degrees).
 //
 // This class is the public facade. The work is split in independent parts:
-//   detail/EdgeSet.h             matrix <-> edge-vector adapter and the incidence operator
+//   detail/CostEdges.h           cost matrix <-> edge vector (the incidence operator is gsp::EdgeTopology)
 //   detail/LogDegreesProblem.h   the model (gradient and proximal operators)
 //   detail/PrimalDualSolver.h    the algorithm (forward-backward-forward splitting)
 //   ThetaSelection.h             choice of the scale theta for a target number of neighbours
@@ -20,7 +20,7 @@
 #include "libgsp/utils/Matrix.h"
 #include "libgsp/utils/Logging.h"
 #include "libgsp/learning/ThetaSelection.h"
-#include "libgsp/learning/detail/EdgeSet.h"
+#include "libgsp/learning/detail/CostEdges.h"
 #include "libgsp/learning/detail/LogDegreesProblem.h"
 #include "libgsp/learning/detail/PrimalDualSolver.h"
 
@@ -230,16 +230,16 @@ namespace gsp {
 
         // 1. matrix -> edge vector
         Vector cost;
-        const ld::EdgeSet edges = ld::EdgeSet::fromCost(Z_input, cost);
-        const Vector w_prior = has_prior_ ? edges.template gather<Scalar>(W0_) : Vector();
-        Vector w_start = has_init_ ? edges.template gather<Scalar>(W_init_) : Vector(Vector::Zero(edges.size()));
+        const gsp::EdgeTopology edges = ld::edgesFromCost(Z_input, cost);
+        const Vector w_prior = has_prior_ ? ld::gatherOnEdges<Scalar>(edges, W0_) : Vector();
+        Vector w_start = has_init_ ? ld::gatherOnEdges<Scalar>(edges, W_init_) : Vector(Vector::Zero(edges.size()));
 
         stats_ = Stats();
         if (verbosity_ > 1) {
             GSP_LOG(logger_, info) << "Starting optimization... Nodes: " << edges.nodes() << ", edges: " << edges.size();
         }
         if (edges.size() == 0) {   // nothing to learn
-            return edges.template toMatrix<MatrixType>(w_start);
+            return ld::matrixFromEdges<MatrixType>(edges, w_start);
         }
 
         // 2. solve
@@ -277,7 +277,7 @@ namespace gsp {
         }
 
         // 4. edge vector -> matrix
-        return edges.template toMatrix<MatrixType>(result.w);
+        return ld::matrixFromEdges<MatrixType>(edges, result.w);
     }
 
     template<typename MatrixType>

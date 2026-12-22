@@ -6,6 +6,7 @@
 #define LIBGSP_DISTANCE_H
 #pragma once
 
+#include "libgsp/utils/Parallel.h"
 #include "libgsp/utils/Types.h"
 #include "libgsp/learning/GraphLearningUtils.h"
 
@@ -633,49 +634,46 @@ namespace gsp {
                 detail::normalizeRowsInplace(x_work);
             }
 
-            std::vector<Eigen::Triplet<ScalarF>> triplets;
-            triplets.reserve(static_cast<size_t>(n) * static_cast<size_t>(k));
-
             using index_t = typename Index::IndexType;
-            std::vector<index_t> nn_index(static_cast<size_t>(k));
-            std::vector<ScalarF>  nn_dist2(static_cast<size_t>(k));
+            const size_t slots = static_cast<size_t>(k);
 
-            for (int i = 0; i < n; ++i) {
-                const ScalarF* query = nullptr;
-                std::vector<ScalarF> query_vec; // Keep in outer scope
-                
-                // Check if matrix storage is row-major
-                if (x_work.IsRowMajor) {
-                    // Row-major: row(i).data() is contiguous
-                    query = x_work.row(i).data();
-                } else {
-                    // Column-major: need to copy row to contiguous buffer
-                    query_vec.resize(d);
-                    for (int dim = 0; dim < d; ++dim) {
-                        query_vec[dim] = x_work(i, dim);
+            // The queries are independent (knnSearch is const) and each has a slot of k results of its own, so they run on
+            // several threads when there are enough of them; the triplets below are then made in query order, so
+            // the matrix is the same whatever the number of threads.
+            std::vector<index_t> nn_index(static_cast<size_t>(n) * slots);
+            std::vector<ScalarF> nn_dist2(static_cast<size_t>(n) * slots);
+            std::vector<size_t> found(static_cast<size_t>(n), 0);
+
+            constexpr double kNsPerQuery = 1000.0;   // measured on one core: 2.5 us per query for 2 coordinates, 29 us for 6
+            gsp::utils::parallel_for(static_cast<size_t>(n), kNsPerQuery, [&](size_t begin, size_t end) {
+                std::vector<ScalarF> query_vec;   // a contiguous copy of the query, if X is column-major
+                for (size_t qi = begin; qi < end; ++qi) {
+                    const int i = static_cast<int>(qi);
+                    const ScalarF* query = nullptr;
+                    if (x_work.IsRowMajor) {
+                        query = x_work.row(i).data();   // row-major: the row is contiguous
+                    } else {
+                        query_vec.resize(static_cast<size_t>(d));
+                        for (int dim = 0; dim < d; ++dim) query_vec[dim] = x_work(i, dim);
+                        query = query_vec.data();
                     }
-                    query = query_vec.data();
+                    found[qi] = index_->knnSearch(query, slots, nn_index.data() + qi * slots, nn_dist2.data() + qi * slots);
                 }
+            });
 
-                const size_t found = index_->knnSearch(
-                        query,
-                        static_cast<size_t>(k),
-                        nn_index.data(),
-                        nn_dist2.data()
-                );
+            std::vector<Eigen::Triplet<ScalarF>> triplets;
+            triplets.reserve(static_cast<size_t>(n) * slots);
+            for (int i = 0; i < n; ++i) {
+                const size_t base = static_cast<size_t>(i) * slots;
+                for (size_t t = 0; t < found[static_cast<size_t>(i)]; ++t) {
+                    const int j = static_cast<int>(nn_index[base + t]);
 
-                for (size_t t = 0; t < found; ++t) {
-                    const int j = static_cast<int>(nn_index[t]);
-
-                    ScalarF value = std::max<Scalar>(Scalar(0), nn_dist2[t]);
+                    ScalarF value = std::max<Scalar>(Scalar(0), nn_dist2[base + t]);
                     if (metric_ == DistanceMetric::L2Distance) {
                         value = std::sqrt(value);
                     } else if (metric_ == DistanceMetric::ChordalDistance) {
                         // cosine distance = 1 - cos = 0.5 * ||x-y||^2 for normalized vectors
                         value *= ScalarF(0.5);
-//                        if (metric_ == DistanceMetric::CosineSimilarity) {
-//                            value = ScalarF(1) - value;
-//                        }
                     }
 
                     triplets.emplace_back(i, j, value);
