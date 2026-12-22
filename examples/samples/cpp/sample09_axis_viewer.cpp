@@ -81,9 +81,9 @@ int main() {
     }
 
     auto& manager = gsp::FigureManager::instance();
-    manager.addFigure(graph_fig);
-    manager.addFigure(line_fig);
-    manager.addFigure(plain_fig);
+    manager.addFigure(std::make_shared<gsp::Figure>(std::move(graph_fig)));
+    manager.addFigure(std::make_shared<gsp::Figure>(std::move(line_fig)));
+    manager.addFigure(std::make_shared<gsp::Figure>(std::move(plain_fig)));
     std::cout << "serving on http://localhost:8085\n";
     manager.serve(8085);
     return 0;
