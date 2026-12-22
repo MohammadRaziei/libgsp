@@ -1,14 +1,6 @@
-[submodule "src/third_party/nanobind"]
-	path = src/third_party/nanobind
-	url = https://github.com/wjakob/nanobind
-
 [submodule "src/third_party/eigen"]
 	path = src/third_party/eigen
 	url = https://github.com/MohammadRaziei/eigen
-
-[submodule "src/third_party/alglib"]
-	path = src/third_party/alglib
-	url = https://github.com/mohammadraziei/alglib
 
 [submodule "src/third_party/pugixml"]
 	path = src/third_party/pugixml
@@ -36,9 +28,6 @@
 [submodule "src/third_party/bin2text"]
 	path = src/third_party/bin2text
 	url = https://github.com/mohammadraziei/bin2text.git
-[submodule "src/third_party/matplotlib-cpp"]
-	path = src/third_party/matplotlib-cpp
-	url = https://github.com/lava/matplotlib-cpp
 [submodule "src/third_party/nanoflann"]
 	path = src/third_party/nanoflann
 	url = https://github.com/jlblancoc/nanoflann.git
