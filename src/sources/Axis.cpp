@@ -24,16 +24,10 @@ namespace {
 
 const std::string kDefaultView = SvgRenderer::kKey;
 
-struct Parts {
-    std::string head;
-    std::string body;
-    Fragment frag;  // frag.html == head + body
-};
-
 struct Snapshot {
     AxisSpec spec;
     bool grid_set = false, aspect_set = false;  // chosen by the caller
-    std::string width, height, body_html, view;
+    std::string width, height, view;
     std::optional<Isolation> isolation;
     std::vector<std::shared_ptr<Plot>> plots;
     uint64_t version = 0;
@@ -60,11 +54,6 @@ Built buildModel(const Snapshot& s, const std::string& requested_view, const Ren
     Built b;
     b.view_used = requested_view;
     b.renderer = ViewRegistry::global().get(b.view_used);
-    if (!b.renderer) {
-        b.warnings.push_back("unknown view '" + requested_view + "'; using '" + kDefaultView + "'");
-        b.view_used = kDefaultView;
-        b.renderer = ViewRegistry::global().get(b.view_used);
-    }
     const RendererCaps caps = b.renderer->caps();
     b.model.spec = s.spec;
 
@@ -173,7 +162,7 @@ std::string iframeHtml(const std::string& content, const Fragment& f, const Rend
     return "<iframe class=\"gsp-iframe\" style=\"width:100%;height:100%;border:0\" srcdoc=\"" + escapeHtml(doc) + "\"></iframe>";
 }
 
-Parts build(const Snapshot& s, const RenderContext& ctx) {
+Fragment build(const Snapshot& s, const RenderContext& ctx) {
     Built b = buildModel(s, s.view, ctx);
 
     Fragment inner;
@@ -186,7 +175,7 @@ Parts build(const Snapshot& s, const RenderContext& ctx) {
         }
     }
     Fragment content;
-    content.html = s.body_html + inner.html;
+    content.html = inner.html;
     content.assets = inner.assets;
     content.init_js = inner.init_js;
     for (const auto& r : b.raws) {
@@ -203,24 +192,23 @@ Parts build(const Snapshot& s, const RenderContext& ctx) {
         content.warnings.push_back("Isolation::ShadowDom needs gsp.js (not available yet); using Module isolation");
     }
 
-    Parts parts;
-    parts.head = renderHeadHtml(s.spec.title);
+    const std::string head = renderHeadHtml(s.spec.title);
 
     Fragment out;
     out.warnings = content.warnings;
+    std::string body;
     if (iso == Isolation::Iframe) {
-        parts.body = renderBodyHtml(s.width, s.height, iframeHtml(content.html, content, ctx, out.warnings));
+        body = renderBodyHtml(s.width, s.height, iframeHtml(content.html, content, ctx, out.warnings));
     } else {
-        parts.body = renderBodyHtml(s.width, s.height, content.html);
+        body = renderBodyHtml(s.width, s.height, content.html);
         out.assets = content.assets;
         out.init_js = content.init_js;
     }
-    out.html = parts.head + parts.body;
-    parts.frag = std::move(out);
+    out.html = head + body;
 
     auto& log = gsp::logging::getLogger("Axis");
-    for (const auto& w : parts.frag.warnings) GSP_LOG(log, warning) << "axis '" << ctx.axis_id << "': " << w;
-    return parts;
+    for (const auto& w : out.warnings) GSP_LOG(log, warning) << "axis '" << ctx.axis_id << "': " << w;
+    return out;
 }
 
 }  // namespace
@@ -235,13 +223,13 @@ struct Axis::Impl {
         AssetMode mode;
         Theme theme;
         Isolation isolation;
-        Parts parts;
+        Fragment fragment;
     };
 
     mutable std::mutex m;
     AxisSpec spec;
     bool grid_set = false, aspect_set = false;
-    std::string width = "100%", height = "400px", body_html, view = kDefaultView;
+    std::string width = "100%", height = "400px", view = kDefaultView;
     std::optional<Isolation> isolation;
     bool hold = true;
     std::vector<std::shared_ptr<Plot>> plots;
@@ -270,7 +258,6 @@ struct Axis::Impl {
         s.aspect_set = aspect_set;
         s.width = width;
         s.height = height;
-        s.body_html = body_html;
         s.view = view;
         s.isolation = isolation;
         s.plots = plots;
@@ -278,17 +265,17 @@ struct Axis::Impl {
         return s;
     }
 
-    Parts parts(const RenderContext& ctx) const {
+    Fragment rendered(const RenderContext& ctx) const {
         const Snapshot s = snapshot();
         const Isolation iso = s.isolation.value_or(ctx.isolation);
         {
             std::lock_guard<std::mutex> g(m);
             if (cache && cache->version == s.version && cache->axis_id == ctx.axis_id && cache->mode == ctx.assetMode &&
                 cache->theme == ctx.theme && cache->isolation == iso) {
-                return cache->parts;
+                return cache->fragment;
             }
         }
-        Parts p = build(s, ctx);  // rendering runs without the lock: plots may be changed meanwhile
+        Fragment p = build(s, ctx);  // rendering runs without the lock: plots may be changed meanwhile
         {
             std::lock_guard<std::mutex> g(m);
             cache = Cache{s.version, ctx.axis_id, ctx.assetMode, ctx.theme, iso, p};
@@ -359,20 +346,8 @@ std::string Axis::height() const {
     return _impl->height;
 }
 
-Axis& Axis::setBodyHtml(const std::string& html) {
-    std::lock_guard<std::mutex> g(_impl->m);
-    _impl->body_html = html;
-    _impl->bump();
-    return *this;
-}
-
-std::string Axis::bodyHtml() const {
-    std::lock_guard<std::mutex> g(_impl->m);
-    return _impl->body_html;
-}
-
 Axis& Axis::setView(const std::string& key) {
-    if (key.empty()) throw std::invalid_argument("Axis::setView: empty view key");
+    if (!ViewRegistry::global().has(key)) throw std::invalid_argument("Axis::setView: unknown view '" + key + "'");
     std::lock_guard<std::mutex> g(_impl->m);
     _impl->view = key;
     _impl->bump();
@@ -465,7 +440,7 @@ Axis& Axis::setGrid(bool on) GSP_AXIS_SPEC_SETTER(setGrid, spec_.grid = on; _imp
 Axis& Axis::setEqualAspect(bool on) GSP_AXIS_SPEC_SETTER(setEqualAspect, spec_.equalAspect = on; _impl->aspect_set = true)
 Axis& Axis::setCamera(double az, double el) GSP_AXIS_SPEC_SETTER(setCamera, spec_.azimuth = az; spec_.elevation = el)
 Axis& Axis::setView(View v) {
-    return setView(std::string(v == View::WebGL ? WebGLRenderer::kKey : v == View::Hybrid ? HybridRenderer::kKey : SvgRenderer::kKey));
+    return setView(std::string(v == View::WebGL ? WebGLRenderer::kKey : SvgRenderer::kKey));
 }
 Axis& Axis::setTheme(Theme t) GSP_AXIS_SPEC_SETTER(setTheme, spec_.theme = t)
 Axis& Axis::setToolbar(bool on) GSP_AXIS_SPEC_SETTER(setToolbar, spec_.toolbar = on)
@@ -501,13 +476,7 @@ void Axis::invalidate() {
     _impl->bump();
 }
 
-Fragment Axis::render(const RenderContext& ctx) const { return _impl->parts(ctx).frag; }
-
-std::string Axis::render() const { return _impl->parts(RenderContext{}).frag.html; }
-
-std::string Axis::renderHead() const { return _impl->parts(RenderContext{}).head; }
-
-std::string Axis::renderBody() const { return _impl->parts(RenderContext{}).body; }
+Fragment Axis::render(const RenderContext& ctx) const { return _impl->rendered(ctx); }
 
 void Axis::saveSvg(const std::string& path) const {
     const Snapshot s = _impl->snapshot();

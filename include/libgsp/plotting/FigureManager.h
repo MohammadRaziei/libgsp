@@ -36,9 +36,6 @@ class GSP_API FigureManager {
     // save() and serve().
     std::shared_ptr<Figure> figure(const std::string& title = "");
     size_t addFigure(std::shared_ptr<Figure> f);  // returns the new count
-    // Legacy: stores a COPY of `f` (title and layout changes made to `f` afterwards are not seen;
-    // axes are shared). Prefer figure() or addFigure(shared_ptr).
-    size_t addFigure(const gsp::Figure& f);
     std::shared_ptr<Figure> getFigure(size_t i) const;  // std::out_of_range if i >= count()
 
     size_t count() const;

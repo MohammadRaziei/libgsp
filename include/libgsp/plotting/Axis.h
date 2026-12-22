@@ -4,7 +4,7 @@
 // Axis = one cell of a Figure = a coordinate system (like matplotlib's Axes):
 //   AxisSpec   title, labels, limits, grid, theme        (backend independent)
 //   Plots      data layers, "hold on" by default          (backend independent)
-//   View       key of the renderer that draws it          ("svg2d", ...)
+//   View       key of the renderer that draws it          ("svg", "webgl", ...)
 //
 // Everything below is thread safe. Callbacks registered with on() run on the thread that calls
 // emit() (a server thread); they should change state and call invalidate(), nothing more.
@@ -25,7 +25,7 @@
 
 namespace gsp {
 
-enum class View { Svg, WebGL, Hybrid };
+enum class View { Svg, WebGL };
 
 class GSP_API Axis {
    public:
@@ -48,14 +48,10 @@ class GSP_API Axis {
     std::string width() const;
     std::string height() const;
 
-    // --- Legacy content: HTML shown above the plots (kept for old code; prefer RawHtmlPlot) ---
-    Axis& setBodyHtml(const std::string& html);
-    std::string bodyHtml() const;
-
     // --- View (backend) ---
     Axis& setView(View view);
     Axis& setCamera(double azimuth, double elevation);  // degrees; elevation 90 = top view
-    Axis& setView(const std::string& key);  // unknown key => falls back to "svg" with a warning
+    Axis& setView(const std::string& key);  // a key of the ViewRegistry; else std::invalid_argument
     std::string view() const;
     Axis& setIsolation(Isolation mode);     // Module (default) | Iframe (ShadowDom falls back to Module)
     Isolation isolation() const;
@@ -96,9 +92,6 @@ class GSP_API Axis {
 
     // --- Rendering (cached per version and context) ---
     Fragment render(const RenderContext& ctx) const;
-    std::string render() const;      // legacy: head + body of the default context
-    std::string renderHead() const;
-    std::string renderBody() const;
     void saveSvg(const std::string& path) const;  // standalone SVG of the current layers
 
    private:

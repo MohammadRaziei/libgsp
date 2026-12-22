@@ -124,6 +124,13 @@ GraphPlot& GraphPlot::setStemDirection(double x, double y, double z) {
 }
 
 std::optional<Colorbar> GraphPlot::computeColorbar() const {
+    if (!_color_at.empty()) {  // the node colour channel takes the colorbar
+        Colorbar c;
+        c.min = _color_min;
+        c.max = _color_max;
+        for (int i = 0; i < 24; ++i) c.stops.push_back(_colormap ? _colormap(i / 23.0) : viridis(i / 23.0));
+        return c;
+    }
     double max = 0;
     for (double v : _signal)
         if (std::isfinite(v)) max = std::max(max, std::fabs(v));
@@ -151,6 +158,54 @@ GraphPlot& GraphPlot::setColormap(ColorStrategy f) {
     return *this;
 }
 
+GraphPlot& GraphPlot::setNodeSize(const Channel& channel) {
+    const auto at = channel.positions(channel.values(numNodes()), ChannelScale::Sqrt);
+    const auto [low, high] = channel.rangeOr(3.0, 12.0);
+    std::vector<double> radius(at.size());
+    for (size_t i = 0; i < at.size(); ++i) radius[i] = low + at[i] * (high - low);
+    mutate([&] { _node_radius = std::move(radius); });
+    return *this;
+}
+
+GraphPlot& GraphPlot::setNodeColor(const Channel& channel) {
+    const auto values = channel.values(numNodes());
+    auto at = channel.positions(values, ChannelScale::Linear);
+    const auto [low, high] = std::minmax_element(values.begin(), values.end());
+    const double min = values.empty() ? 0.0 : *low, max = values.empty() ? 0.0 : *high;
+    mutate([&] {
+        _color_at = std::move(at);
+        _color_min = min;
+        _color_max = max;
+    });
+    return *this;
+}
+
+GraphPlot& GraphPlot::setEdgeWidth(const std::function<double(uint32_t, uint32_t, double)>& value, double low, double high) {
+    if (!value) throw std::invalid_argument("GraphPlot::setEdgeWidth: empty function");
+    const Channel channel = Channel([&](uint32_t i) {
+                                const auto& [s, t, w] = _edges[i];
+                                return value(s, t, w);
+                            }).range(low, high);
+    const auto at = channel.positions(channel.values(_edges.size()), ChannelScale::Linear);
+    std::vector<double> width(at.size());
+    for (size_t i = 0; i < at.size(); ++i) width[i] = low + at[i] * (high - low);
+    mutate([&] { _edge_width = std::move(width); });
+    return *this;
+}
+
+GraphPlot& GraphPlot::setEdgeWidthByWeight(double low, double high) {
+    return setEdgeWidth([](uint32_t, uint32_t, double w) { return w; }, low, high);
+}
+
+GraphPlot& GraphPlot::setNodeLabels(const std::vector<std::string>& labels) {
+    if (labels.size() != numNodes()) throw std::invalid_argument("GraphPlot::setNodeLabels: need one label per node");
+    mutate([&] {
+        _names = labels;
+        _show_labels = true;
+    });
+    return *this;
+}
+
 GraphPlot& GraphPlot::setTooltip(TooltipStrategy f) {
     mutate([&] { _tooltip = std::move(f); });
     return *this;
@@ -163,13 +218,14 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
     std::vector<Primitive> out;
     out.reserve(_edges.size() + _coords.size() * 2);
 
-    for (const auto& [s, t, w] : _edges) {
+    for (size_t e = 0; e < _edges.size(); ++e) {
+        const auto& [s, t, w] = _edges[e];
         (void)w;
         prim::Segment seg;
         seg.x0 = _coords[s][0]; seg.y0 = _coords[s][1]; seg.z0 = _coords[s][2];
         seg.x1 = _coords[t][0]; seg.y1 = _coords[t][1]; seg.z1 = _coords[t][2];
         // color left unset: the layer's color decides (renderers draw graph edges in the theme's edge color)
-        seg.width = 2.0;
+        seg.width = _edge_width.empty() ? 2.0 : _edge_width[e];
         out.emplace_back(std::move(seg));
     }
 
@@ -211,13 +267,17 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
             p.tint = _colormap ? _colormap(t) : coolwarm(t);
         }
         p.color = colored && p.tint ? *p.tint : Color(0x22, 0xb8, 0xd6);
-        p.size = radius;
+        if (!_color_at.empty()) {
+            p.tint = _colormap ? _colormap(_color_at[i]) : viridis(_color_at[i]);
+            p.color = *p.tint;
+        }
+        p.size = _node_radius.empty() ? radius : _node_radius[i];
         if (_tooltip) {
             p.label = _tooltip(i, v, name);
         } else {
             p.label = (name.empty() ? "node " + std::to_string(i) : name) + (has_signal ? ": " + fmtValue(v) : std::string());
         }
-        if (labelled) p.text = name.empty() ? "v" + std::to_string(i) : name;
+        if (labelled || _show_labels) p.text = name.empty() ? "v" + std::to_string(i) : name;
         out.emplace_back(std::move(p));
 
         if (has_signal && stems && std::isfinite(v)) {
@@ -229,7 +289,7 @@ std::vector<Primitive> GraphPlot::computePrimitives() const {
             st.on_z = true;
             st.color = Color(0xef, 0x44, 0x44);
             st.width = 3.0;
-            st.offset = radius;
+            st.offset = _node_radius.empty() ? radius : _node_radius[i];
             if (labelled) st.label = fmtValue(v);
             out.emplace_back(std::move(st));
         }

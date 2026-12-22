@@ -85,13 +85,13 @@
     items.sort(function (a, b) { return a.z - b.z; }).forEach(function (i) { out.push.apply(out, i.s); });
     var n0 = d.nodes[0];
     if (d.bar.length && (!d.stems.length || top || (n0 && n0.c === n0.t))) {
-      var x = W - 56, y = 130, h = 240, step = h / d.bar.length, max = Math.round(d.barMax * 1000) / 1000;
+      var x = W - 56, y = 130, h = 240, step = h / d.bar.length, max = Math.round(d.barMax * 1000) / 1000, min = Math.round(d.barMin * 1000) / 1000;
       d.bar.forEach(function (c, i) {
         var yy = y + h - (i + 1) * step;
         out.push({ k: 'poly', p: [[x, yy], [x + 12, yy], [x + 12, yy + step + 0.5], [x, yy + step + 0.5]], c: c, a: 1 });
       });
-      out.push({ k: 'text', p: [x + 6, y - 12], s: '+' + max, c: 'var(--gsp-fg)', size: 11 });
-      out.push({ k: 'text', p: [x + 6, y + h + 12], s: '-' + max, c: 'var(--gsp-fg)', size: 11 });
+      out.push({ k: 'text', p: [x + 6, y - 12], s: (d.barMin === -d.barMax ? '+' : '') + max, c: 'var(--gsp-fg)', size: 11 });
+      out.push({ k: 'text', p: [x + 6, y + h + 12], s: '' + min, c: 'var(--gsp-fg)', size: 11 });
     }
     return out;
   }
@@ -458,7 +458,6 @@
       current = name;
       svg.style.display = name === 'svg' ? 'block' : 'none';
       if (box) box.style.display = name === 'webgl' ? 'block' : 'none';
-      Object.keys(tabs).forEach(function (k) { tabs[k].style.fontWeight = k === name ? '700' : '400'; });
       if (save) { save.title = name === 'svg' ? 'Save SVG' : 'Save PNG'; save.setAttribute('aria-label', save.title); }
       render();
     }
@@ -507,19 +506,11 @@
       root.insertBefore(bar, stage);
     }
 
-    // Messages and the hybrid SVG/WebGL switch sit on the stage, outside the toolbar.
+    // Messages sit on the stage, outside the toolbar.
     stage.style.position = 'relative';
     var note = document.createElement('span');
     note.style.cssText = 'position:absolute;left:8px;bottom:6px;z-index:2;font:12px system-ui,sans-serif;opacity:.7';
     stage.appendChild(note);
-    var tabs = {};
-    if (mode === 'hybrid') {
-      var sw = document.createElement('div');
-      sw.style.cssText = 'position:absolute;left:8px;top:8px;z-index:2;display:flex;gap:4px;font:12px system-ui,sans-serif';
-      tabs.svg = button(sw, 'SVG', function () { use('svg'); });
-      tabs.webgl = button(sw, 'WebGL', function () { use('webgl'); });
-      stage.appendChild(sw);
-    }
     legend(root, stage, ui, function (hidden) { d.hidden = hidden; render(); }, 'top-right');
 
     var drag = null;

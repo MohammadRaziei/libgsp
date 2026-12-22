@@ -166,11 +166,6 @@ Fragment WebGLRenderer::render(const AxisModel& model, const RenderContext& ctx)
 }
 RendererCaps WebGLRenderer::caps() const { return sceneCaps(); }
 
-Fragment HybridRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
-    return viewer(model, ctx, "hybrid", SvgRenderer::svg(model, ctx, false), scene::json(model));
-}
-RendererCaps HybridRenderer::caps() const { return sceneCaps(); }
-
 std::string SvgRenderer::svg(const AxisModel& model, const RenderContext& ctx, bool standalone) {
     const std::string id = cssIdent(ctx.axis_id);
     const std::string cls = "gsp-ax-" + id;

@@ -1,6 +1,6 @@
 //
 // Registries: look things up by name so that extensions, TOML and Python can add to them.
-// The built-ins are registered through the same API (ViewRegistry: "svg2d";
+// The built-ins are registered through the same API (ViewRegistry: "svg", "webgl";
 // PlotRegistry: "scatter", "line", "stem", "raw_html").
 //
 

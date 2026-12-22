@@ -218,10 +218,6 @@ size_t FigureManager::addFigure(std::shared_ptr<Figure> f) {
     return _figures.size();
 }
 
-size_t FigureManager::addFigure(const Figure& f) {
-    return addFigure(std::make_shared<Figure>(f));
-}
-
 std::shared_ptr<Figure> FigureManager::getFigure(size_t i) const {
     std::lock_guard<std::mutex> lock(_mtx);
     return _figures.at(i);

@@ -113,7 +113,7 @@ class GSP_API PrimitivePlot : public Plot {
     std::vector<Primitive> _prims;
 };
 
-// HTML that is shown as it is in every view (backward compatible with Axis::setBodyHtml).
+// HTML that is shown as it is in every view.
 class GSP_API RawHtmlPlot : public Plot {
    public:
     explicit RawHtmlPlot(std::string html = {});

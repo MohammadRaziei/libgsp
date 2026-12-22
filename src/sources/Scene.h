@@ -1,4 +1,4 @@
-// Private: the view-independent 3D scene of a graph axis, shared by the SVG, WebGL and hybrid renderers.
+// Private: the view-independent 3D scene of a graph axis, shared by the SVG and WebGL renderers.
 // The projection and drawing rules here are mirrored in src/templates/gsp.js.
 #pragma once
 #include <array>

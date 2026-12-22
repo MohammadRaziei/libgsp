@@ -43,7 +43,6 @@ int main() {
         gsp::Axis& ax = graph_fig.subplot(0);
         ax.plot(plot);
         ax.setView("webgl");  // 3D viewer (drag = rotate, wheel = zoom)
-        // ax.setView("hybrid");  // SVG <-> WebGL switch in the corner of the plot
     }
 
     // --- 2. 2D plot with two plots (2D viewer) ---

@@ -49,9 +49,7 @@ Fragment RenderPipeline::run(Fragment f, const RenderContext& ctx) const {
 ViewRegistry::ViewRegistry() {
     // built-ins use the public API like any extension
     _map[SvgRenderer::kKey] = std::make_shared<SvgRenderer>();
-    _map["svg2d"] = _map[SvgRenderer::kKey];  // previous name
     _map[WebGLRenderer::kKey] = std::make_shared<WebGLRenderer>();
-    _map[HybridRenderer::kKey] = std::make_shared<HybridRenderer>();
 }
 
 ViewRegistry& ViewRegistry::global() {

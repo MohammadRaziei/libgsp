@@ -159,7 +159,8 @@ struct Asset {
 };
 
 struct Colorbar {
-    double max = 0;                  // the bar spans [-max, max]
+    double max = 0;                  // the bar spans [-max, max], or [*min, max]
+    std::optional<double> min;
     std::vector<Color> stops;        // low to high
 };
 

@@ -5,12 +5,13 @@
 #ifndef LIBGSP_PAGERANK_H
 #define LIBGSP_PAGERANK_H
 
-#include <complex>
+#include <Eigen/LU>
+#include <stdexcept>
+#include <algorithm>
+#include <vector>
 #include <limits>
 
-//#include <Eigen/>
 #include <Spectra/GenEigsSolver.h>
-#include <Spectra/MatOp/SparseGenMatProd.h>
 
 #include "libgsp/Graph.h"
 #include "libgsp/utils/Matrix.h"
@@ -19,82 +20,88 @@
 
 namespace gsp {
 
+// PageRank of the random walk on the graph: with probability p it follows an edge of the current node (in proportion
+// to the weights), otherwise -- and always from a node without outgoing edges -- it jumps to any node.  The result
+// sums to 1.  The jump is applied implicitly, so a sparse matrix stays sparse.
 template <class Matrix>
 class PageRankBase {
 public:
+    using Vector = gsp::types::densevector_m<Matrix>;
+    using Scalar = typename Matrix::Scalar;
+
     explicit PageRankBase(Graph<Matrix>& graph, double p) : PageRankBase(graph, p, "PageRankBase") {}
+    virtual ~PageRankBase() = default;
 
     [[nodiscard]] std::string method() const { return method_; }
 
-    virtual gsp::types::densevector_m<Matrix> run() {
-        gsp::types::densevector_m<Matrix> eigs;
-        int8_t sign = 0;
-        auto todouble = [&sign](const std::complex<gsp::types::elem_t<Matrix>> &x) {
-            const gsp::types::elem_t<Matrix> y = std::real(x);
-            if (sign == 0) { sign = y >= 0 ? 1 : -1; }
-            return sign > 0 ? y : -y;
-        };
-        if constexpr (gsp::types::is_eigen_dense<Matrix>::value) {
-            Eigen::EigenSolver<Matrix> solver(matrix_);
-            if (solver.info() == Eigen::Success)
-                eigs = solver.eigenvectors().col(0).unaryExpr(todouble);
-        } else {
-            using MatrixD = Eigen::MatrixX<gsp::types::elem_t<Matrix>>;
-            MatrixD m = matrix_;
-            Eigen::EigenSolver<MatrixD> solver(m);
-            if (solver.info() == Eigen::Success)
-                eigs = solver.eigenvectors().col(0).unaryExpr(todouble);
-        }
-        return eigs;
+    // Solves (I - p M) x = v with a dense factorisation: exact, O(n^3); for small graphs.
+    virtual Vector run() {
+        using Dense = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>;
+        const Eigen::Index n = matrix_.rows();
+        if (n == 0) return Vector(0);
+        Dense g = Dense(matrix_) * static_cast<Scalar>(p_);
+        for (Eigen::Index j = 0; j < n; ++j)
+            if (dangling_[j]) g.col(j).setConstant(static_cast<Scalar>(p_ / n));
+        g.array() += static_cast<Scalar>((1.0 - p_) / n);
+        // (G - I) x = 0 with sum(x) = 1: the last equation is replaced by the sum
+        g.diagonal().array() -= Scalar(1);
+        g.row(n - 1).setOnes();
+        Dense rhs = Dense::Zero(n, 1);
+        rhs(n - 1, 0) = Scalar(1);
+        const Dense x = g.fullPivLu().solve(rhs);
+        return Vector(x.col(0));
     }
 
 protected:
     explicit PageRankBase(Graph<Matrix>& graph, double p, std::string method) :
-            matrix_ (std::move(graph.asymmetricNormalizedWeight())), is_directed_(graph.isDirected()), num_nodes_(graph.numNodes()),
-            p_(p), method_(method), logger_(gsp::logging::getLogger(method)) {
-        reformMatrix();
-    }
-
-    void reformMatrix() {
+            matrix_(graph.asymmetricNormalizedWeight()), num_nodes_(graph.numNodes()),
+            method_(method), logger_(gsp::logging::getLogger(method)), p_(p) {
+        if (!(p >= 0.0 && p <= 1.0)) throw std::invalid_argument("PageRank: p must be in [0, 1]");
+        // M(i, j) = probability of the step j -> i; a column of zeros is a node without outgoing edges
         gsp::matrix::transposeInplace(matrix_);
-        if (p_ == 1 ) return;
-        // Every stored entry w becomes q + p * w (a sparse matrix has only its stored entries).
-        using Scalar = typename Matrix::Scalar;
-        const Scalar p = static_cast<Scalar>(p_);
-        const Scalar q = static_cast<Scalar>((1 - p_) / matrix_.rows());
-        if constexpr (gsp::types::is_eigen_sparse<Matrix>::value) {
-            for (int k = 0; k < matrix_.outerSize(); ++k)
-                for (typename Matrix::InnerIterator it(matrix_, k); it; ++it) it.valueRef() = q + p * it.value();
-        } else {
-            matrix_ = (p * matrix_.array() + q).matrix();
-        }
+        dangling_.assign(num_nodes_, 1);
+        const Vector ones = Vector::Ones(num_nodes_);
+        const Vector sums = matrix_.transpose() * ones;
+        for (uint32_t j = 0; j < num_nodes_; ++j) dangling_[j] = !(sums[j] > Scalar(0));
     }
 
+    // y = G x for a vector x that sums to 1.
+    [[nodiscard]] Vector step(const Vector& x) const {
+        double lost = 0.0;
+        for (uint32_t j = 0; j < num_nodes_; ++j)
+            if (dangling_[j]) lost += static_cast<double>(x[j]);
+        Vector y = matrix_ * x;
+        y *= static_cast<Scalar>(p_);
+        y.array() += static_cast<Scalar>((p_ * lost + (1.0 - p_)) / num_nodes_);
+        y /= y.sum();
+        return y;
+    }
 
     Matrix matrix_;
+    std::vector<char> dangling_;
     uint32_t num_nodes_;
-    bool is_directed_;
     std::string method_;
     gsp::logging::Logger logger_;
-private:
     double p_ = 0.85;
 };
 
 template <class Matrix>
 class PageRankPowerMethod : public PageRankBase<Matrix> {
 public:
+    using Vector = typename PageRankBase<Matrix>::Vector;
+    using Scalar = typename PageRankBase<Matrix>::Scalar;
+
     explicit PageRankPowerMethod(Graph<Matrix>& graph, double p=0.85) : PageRankBase<Matrix>(graph, p, "PageRankPowerMethod") {
     }
-    virtual gsp::types::densevector_m<Matrix> run() override {
-        gsp::types::densevector_m<Matrix> x { Eigen::MatrixXd::Random(this->num_nodes_, 1) }, y;
+    Vector run() override {
+        Vector x = Vector::Constant(this->num_nodes_, static_cast<Scalar>(1.0 / std::max<uint32_t>(this->num_nodes_, 1)));
         error = INFINITY;
         iter_count = 0;
 
-        while (error > eps && iter_count < max_number_iter) {
+        while (this->num_nodes_ > 0 && error > eps && iter_count < max_number_iter) {
             ++iter_count;
-            y = this->matrix_ * x;
-            y /= y.norm();
-            error = (y-x).norm();
+            const Vector y = this->step(x);
+            error = (y - x).template lpNorm<1>();
             x = y;
         }
         GSP_LOG(this->logger_, debug) << "stop after " << iter_count << " iteration with error: " << error;
@@ -102,60 +109,64 @@ public:
         return x;
     }
     double eps = 1e-10;
-    uint32_t max_number_iter = std::numeric_limits<uint32_t>::max();
+    // (p = 1 on a bipartite graph never settles, hence the limit)
+    uint32_t max_number_iter = 10000;
 
     double error = INFINITY;
     uint32_t iter_count = 0;
 };
 
-
-
+// The same matrix G, applied implicitly, given to Spectra's Arnoldi iteration.
 template <typename Matrix>
 class PageRankSpectra : public PageRankBase<Matrix> {
 public:
+    using Vector = typename PageRankBase<Matrix>::Vector;
 
-    using MatProd = std::conditional_t<types::is_eigen_dense<Matrix>::value,
-        Spectra::DenseGenMatProd<typename types::is_eigen_dense<Matrix>::scalar, types::is_eigen_dense<Matrix>::options>,
-            std::conditional_t<types::is_eigen_sparse<Matrix>::value,
-                Spectra::SparseGenMatProd<typename types::is_eigen_sparse<Matrix>::scalar, types::is_eigen_sparse<Matrix>::options>,
-                    void>>;
+    class Operator {
+    public:
+        using Scalar = typename Matrix::Scalar;
+        explicit Operator(const PageRankSpectra* owner) : owner_(owner) {}
+        [[nodiscard]] Eigen::Index rows() const { return owner_->num_nodes_; }
+        [[nodiscard]] Eigen::Index cols() const { return owner_->num_nodes_; }
+        void perform_op(const Scalar* in, Scalar* out) const { owner_->apply(in, out); }
 
-    explicit PageRankSpectra(Graph<Matrix>& graph, double p, int ncov) :
-            PageRankBase<Matrix>(graph, p, "PageRankSpectra"),
-            op_(this->matrix_), ncov_(ncov)  {
-        solver_ = std::make_shared<Spectra::GenEigsSolver<MatProd>>(op_, 1, ncov_);
-        solver_->init();
+    private:
+        const PageRankSpectra* owner_;
+    };
+
+    explicit PageRankSpectra(Graph<Matrix>& graph, double p, int ncv) :
+            PageRankBase<Matrix>(graph, p, "PageRankSpectra"), ncv_(ncv) {}
+
+    explicit PageRankSpectra(Graph<Matrix>& graph, double p=0.85) : PageRankSpectra(graph, p, 20) {}
+
+    Vector run() override {
+        const int n = static_cast<int>(this->num_nodes_);
+        if (n < 4) return PageRankBase<Matrix>::run();  // too small for Arnoldi
+        Operator op(this);
+        Spectra::GenEigsSolver<Operator> solver(op, 1, std::min(std::max(ncv_, 3), n));
+        solver.init();
+        solver.compute(Spectra::SortRule::LargestReal, 1000, 1e-12);
+        if (solver.info() != Spectra::CompInfo::Successful) return Vector();
+        Vector x = solver.eigenvectors().col(0).real();
+        x /= x.sum();  // also fixes the sign
+        return x;
     }
 
-    explicit PageRankSpectra(Graph<Matrix>& graph, double p=0.85) : PageRankSpectra(graph, p, 3) {
-///             Parameter that controls the convergence speed of the algorithm.
-///             Typically a larger `ncv` means faster convergence, but it may
-///             also result in greater memory use and more matrix operations
-///             in each iteration. This parameter must satisfy \f$nev+2 \le ncv \le n\f$,
-///             and is advised to take \f$ncv \ge 2\cdot nev + 1\f$.
+private:
+    // G x for any x (Arnoldi vectors do not sum to 1)
+    void apply(const typename Matrix::Scalar* in, typename Matrix::Scalar* out) const {
+        using Scalar = typename Matrix::Scalar;
+        const Eigen::Map<const Vector> x(in, this->num_nodes_);
+        double lost = 0.0;
+        for (uint32_t j = 0; j < this->num_nodes_; ++j)
+            if (this->dangling_[j]) lost += static_cast<double>(x[j]);
+        Eigen::Map<Vector> y(out, this->num_nodes_);
+        y = this->matrix_ * x;
+        y *= static_cast<Scalar>(this->p_);
+        y.array() += static_cast<Scalar>((this->p_ * lost + (1.0 - this->p_) * static_cast<double>(x.sum())) / this->num_nodes_);
     }
 
-    virtual gsp::types::densevector_m<Matrix> run() override {
-        gsp::types::densevector_m<Matrix> eigs;
-        int8_t sign = 0;
-        auto todouble = [&sign](const std::complex<gsp::types::elem_t<Matrix>> &x) {
-            const gsp::types::elem_t<Matrix> y = std::real(x);
-            if (sign == 0) { sign = y >= 0 ? 1 : -1; }
-            return sign > 0 ? y : -y;
-        };
-
-        solver_->compute(Spectra::SortRule::LargestReal);
-
-        if(solver_->info() == Spectra::CompInfo::Successful) {
-            eigs = solver_->eigenvectors().unaryExpr(todouble);
-        }
-        return eigs;
-    }
-
-protected:
-    MatProd op_;
-    std::shared_ptr<Spectra::GenEigsSolver<MatProd>> solver_;
-    int ncov_;
+    int ncv_;
 };
 
 

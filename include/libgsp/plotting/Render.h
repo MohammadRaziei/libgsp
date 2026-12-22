@@ -1,7 +1,7 @@
 //
 // Rendering layer.
 //
-//   Axis --(Layers of Primitives)--> AxisRenderer (a "View": svg2d, three3d, ...) --> Fragment
+//   Axis --(Layers of Primitives)--> AxisRenderer (a "View": svg, webgl, ...) --> Fragment
 //   Fragment --> RenderPipeline (onion middleware: theme, watermark, minify, ...) --> Fragment
 //
 // The render pipeline is deliberately independent of HTTP: save(), Jupyter and the server all use it.
@@ -56,20 +56,11 @@ class GSP_API SvgRenderer : public AxisRenderer {
 
     static std::string svg(const AxisModel& model, const RenderContext& ctx, bool standalone = false);
 };
-using Svg2DRenderer = SvgRenderer;  // previous name
 
 // GPU view of the same scene, for large graphs.
 class GSP_API WebGLRenderer : public AxisRenderer {
    public:
     static constexpr const char* kKey = "webgl";
-    Fragment render(const AxisModel& model, const RenderContext& ctx) const override;
-    RendererCaps caps() const override;
-};
-
-// SVG first, with a switch to WebGL that keeps the camera.
-class GSP_API HybridRenderer : public AxisRenderer {
-   public:
-    static constexpr const char* kKey = "hybrid";
     Fragment render(const AxisModel& model, const RenderContext& ctx) const override;
     RendererCaps caps() const override;
 };

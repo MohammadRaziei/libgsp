@@ -31,7 +31,7 @@ struct Scene {
     std::vector<Edge> edges;
     std::vector<Stem> stems;
     std::vector<Color> bar;  // colormap samples, low to high
-    double barMax = 0, az = 0, el = 90;
+    double barMax = 0, barMin = 0, az = 0, el = 90;
     bool planar = false;
 };
 
@@ -41,7 +41,7 @@ Scene build(const AxisModel& m) {
         const Layer& l = m.layers[li];
         const int layer = static_cast<int>(li);
         if (!l.prims) continue;
-        if (l.colorbar) { s.bar = l.colorbar->stops; s.barMax = l.colorbar->max; }
+        if (l.colorbar) { s.bar = l.colorbar->stops; s.barMax = l.colorbar->max; s.barMin = l.colorbar->min.value_or(-l.colorbar->max); }
         for (const Primitive& p : *l.prims) {
             if (const auto* n = std::get_if<prim::Point>(&p)) {
                 const Color c = n->color.value_or(Color(0x22, 0xb8, 0xd6));
@@ -184,7 +184,7 @@ std::string json(const AxisModel& model) {
         o << (i ? "," : "") << "{\"p\":" << vec(t.p) << ",\"q\":" << vec(t.q) << ",\"c\":" << quote(t.color.toHex())
           << ",\"s\":" << quote(t.label) << ",\"r\":" << num(t.r) << ",\"l\":" << t.layer << '}';
     }
-    o << "],\"barMax\":" << num(s.barMax) << ",\"bar\":[";
+    o << "],\"barMax\":" << num(s.barMax) << ",\"barMin\":" << num(s.barMin) << ",\"bar\":[";
     for (size_t i = 0; i < s.bar.size(); ++i) o << (i ? "," : "") << quote(s.bar[i].toHex());
     o << "],\"ui\":{\"toolbar\":\"" << (model.spec.toolbar ? (*model.spec.toolbar ? "on" : "off") : "auto") << "\",\"legend\":" << (model.spec.legend ? "true" : "false")
       << ",\"legendPos\":\"" << toString(model.spec.legendPosition) << "\",\"entries\":" << legendJson(model, true) << "}}";
@@ -266,8 +266,8 @@ std::string svgBody(const AxisModel& model) {
             o << "<rect x=\"" << num(x) << "\" y=\"" << num(y + h - (i + 1) * step) << "\" width=\"12\" height=\"" << num(step + 0.5)
               << "\" style=\"fill:" << s.bar[i].toHex() << "\"/>\n";
         const char* fg = "var(--gsp-fg)";
-        o << text(x + 6, y - 12, "+" + num(std::round(s.barMax * 1000) / 1000), fg, 11)
-          << text(x + 6, y + h + 12, "-" + num(std::round(s.barMax * 1000) / 1000), fg, 11);
+        o << text(x + 6, y - 12, (s.barMin == -s.barMax ? "+" : "") + num(std::round(s.barMax * 1000) / 1000), fg, 11)
+          << text(x + 6, y + h + 12, num(std::round(s.barMin * 1000) / 1000), fg, 11);
     }
     return o.str();
 }
