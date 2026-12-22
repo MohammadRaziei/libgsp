@@ -10,7 +10,7 @@
 // model of Kalofolias (port of GSPBox's gsp_learn_graph_log_degrees).
 //
 // This class is the public facade. The work is split in independent parts:
-//   detail/CostEdges.h           cost matrix <-> edge vector (the incidence operator is gsp::EdgeTopology)
+//   detail/CostEdges.h           cost matrix <-> edge vector (the incidence operator is gsp::EdgeSet)
 //   detail/LogDegreesProblem.h   the model (gradient and proximal operators)
 //   detail/PrimalDualSolver.h    the algorithm (forward-backward-forward splitting)
 //   ThetaSelection.h             choice of the scale theta for a target number of neighbours
@@ -230,7 +230,7 @@ namespace gsp {
 
         // 1. matrix -> edge vector
         Vector cost;
-        const gsp::EdgeTopology edges = ld::edgesFromCost(Z_input, cost);
+        const gsp::EdgeSet edges = ld::edgesFromCost(Z_input, cost);
         const Vector w_prior = has_prior_ ? ld::gatherOnEdges<Scalar>(edges, W0_) : Vector();
         Vector w_start = has_init_ ? ld::gatherOnEdges<Scalar>(edges, W_init_) : Vector(Vector::Zero(edges.size()));
 

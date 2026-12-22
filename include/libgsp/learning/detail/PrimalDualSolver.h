@@ -10,7 +10,7 @@
 // is a `Problem` (see LogDegreesProblem for the interface); progress is reported through an
 // optional observer, called as observer(IterationInfo).
 
-#include "libgsp/EdgeTopology.h"
+#include "libgsp/EdgeSet.h"
 
 #include <Eigen/Dense>
 
@@ -41,8 +41,8 @@ struct NoObserver {
 template <class Problem>
 struct SolverResult {
     using Scalar = typename Problem::Scalar;
-    gsp::EdgeTopology::Vector<Scalar> w;                              // primal solution (edge weights)
-    gsp::EdgeTopology::Vector<Scalar> v;                              // dual variable (one entry per node)
+    gsp::EdgeSet::Vector<Scalar> w;                              // primal solution (edge weights)
+    gsp::EdgeSet::Vector<Scalar> v;                              // dual variable (one entry per node)
     int iterations = 0;
     bool converged = false;
     double seconds = 0.0;
@@ -50,10 +50,10 @@ struct SolverResult {
 };
 
 template <class Problem, class Observer = NoObserver>
-SolverResult<Problem> solvePrimalDual(const Problem& problem, gsp::EdgeTopology::Vector<typename Problem::Scalar> w,
+SolverResult<Problem> solvePrimalDual(const Problem& problem, gsp::EdgeSet::Vector<typename Problem::Scalar> w,
                                       const SolverOptions& options, Observer&& observer = Observer()) {
     using Scalar = typename Problem::Scalar;
-    using Vector = gsp::EdgeTopology::Vector<Scalar>;
+    using Vector = gsp::EdgeSet::Vector<Scalar>;
     const auto start = std::chrono::steady_clock::now();
 
     // The step must satisfy gamma < 1 / mu, mu = Lipschitz(grad h) + ||K||. GSPBox maps

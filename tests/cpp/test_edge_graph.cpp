@@ -1,6 +1,6 @@
 // tests/cpp/test_edge_graph.cpp
 //
-// EdgeTopology (the edges and the incidence operator) and EdgeGraph (the topology plus a weight per edge,
+// EdgeSet (the edges and the incidence operator) and EdgeGraph (the topology plus a weight per edge,
 // as a BaseGraph).
 
 #include <gtest/gtest.h>
@@ -34,20 +34,20 @@ Eigen::MatrixXd pathMatrix() {
 
 } // namespace
 
-// --- EdgeTopology ------------------------------------------------------------------------------------
+// --- EdgeSet ------------------------------------------------------------------------------------
 
-TEST(EdgeTopology, ConstructorChecksTheEdgeList) {
-    EXPECT_NO_THROW(gsp::EdgeTopology(4, {0, 0, 2}, {1, 3, 3}));
-    EXPECT_THROW(gsp::EdgeTopology(4, {0, 0}, {1}), std::invalid_argument) << "sizes differ";
-    EXPECT_THROW(gsp::EdgeTopology(4, {1}, {1}), std::invalid_argument) << "self-loop";
-    EXPECT_THROW(gsp::EdgeTopology(4, {2}, {1}), std::invalid_argument) << "i > j";
-    EXPECT_THROW(gsp::EdgeTopology(4, {0}, {4}), std::invalid_argument) << "out of range";
-    EXPECT_THROW(gsp::EdgeTopology(4, {1, 0}, {2, 3}), std::invalid_argument) << "unsorted";
-    EXPECT_THROW(gsp::EdgeTopology(4, {0, 0}, {1, 1}), std::invalid_argument) << "duplicate";
+TEST(EdgeSet, ConstructorChecksTheEdgeList) {
+    EXPECT_NO_THROW(gsp::EdgeSet(4, {0, 0, 2}, {1, 3, 3}));
+    EXPECT_THROW(gsp::EdgeSet(4, {0, 0}, {1}), std::invalid_argument) << "sizes differ";
+    EXPECT_THROW(gsp::EdgeSet(4, {1}, {1}), std::invalid_argument) << "self-loop";
+    EXPECT_THROW(gsp::EdgeSet(4, {2}, {1}), std::invalid_argument) << "i > j";
+    EXPECT_THROW(gsp::EdgeSet(4, {0}, {4}), std::invalid_argument) << "out of range";
+    EXPECT_THROW(gsp::EdgeSet(4, {1, 0}, {2, 3}), std::invalid_argument) << "unsorted";
+    EXPECT_THROW(gsp::EdgeSet(4, {0, 0}, {1, 1}), std::invalid_argument) << "duplicate";
 }
 
-TEST(EdgeTopology, FindLooksAtTheEdgeInEitherOrder) {
-    const gsp::EdgeTopology t(5, {0, 0, 1, 3}, {2, 4, 2, 4});
+TEST(EdgeSet, FindLooksAtTheEdgeInEitherOrder) {
+    const gsp::EdgeSet t(5, {0, 0, 1, 3}, {2, 4, 2, 4});
     EXPECT_EQ(t.find(0, 2), 0);
     EXPECT_EQ(t.find(4, 0), 1);
     EXPECT_EQ(t.find(2, 1), 2);
@@ -55,11 +55,11 @@ TEST(EdgeTopology, FindLooksAtTheEdgeInEitherOrder) {
     EXPECT_FALSE(t.find(0, 1).has_value());
     EXPECT_FALSE(t.find(2, 2).has_value());
     EXPECT_FALSE(t.find(4, 9).has_value());
-    EXPECT_FALSE(gsp::EdgeTopology().find(0, 1).has_value());
+    EXPECT_FALSE(gsp::EdgeSet().find(0, 1).has_value());
 }
 
-TEST(EdgeTopology, DegreesAndSpreadOnAPath) {
-    const gsp::EdgeTopology t(4, {0, 1, 2}, {1, 2, 3});
+TEST(EdgeSet, DegreesAndSpreadOnAPath) {
+    const gsp::EdgeSet t(4, {0, 1, 2}, {1, 2, 3});
     Eigen::VectorXd w(3), d, s;
     w << 2.0, 1.0, 3.0;
     t.degrees(w, d);
@@ -79,7 +79,7 @@ TEST(EdgeGraph, SetEdgesSortsNormalisesAndMergesRepeatedEdges) {
     edges.emplace_back(3, 2, 3.0);   // and reversed
     g.setEdges(edges, false);
 
-    const auto& t = g.topology();
+    const auto& t = g.edgeSet();
     ASSERT_EQ(t.size(), 3);
     EXPECT_EQ(g.numEdges(), 3u);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 1.0, 3.0}));
@@ -101,7 +101,7 @@ TEST(EdgeGraph, ARejectedSetEdgesLeavesTheGraphAsItWas) {
     auto g = pathGraph();
     EXPECT_THROW(g.setEdges({gsp::Edge(0, 3, 5.0), gsp::Edge(3, 0, 6.0)}, false), std::invalid_argument);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 1.0, 3.0}));
-    EXPECT_EQ(g.topology().size(), 3);
+    EXPECT_EQ(g.edgeSet().size(), 3);
 }
 
 TEST(EdgeGraph, SetEdgesReplacesTheEdgesAndKeepsZeroWeights) {
@@ -112,7 +112,7 @@ TEST(EdgeGraph, SetEdgesReplacesTheEdgesAndKeepsZeroWeights) {
 }
 
 TEST(EdgeGraph, ConstructorFromTopologyAndWeights) {
-    const gsp::EdgeTopology t(4, {0, 1, 2}, {1, 2, 3});
+    const gsp::EdgeSet t(4, {0, 1, 2}, {1, 2, 3});
     const gsp::EdgeGraph g(t, {2.0, 1.0, 3.0});
     EXPECT_EQ(g.numNodes(), 4u);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 1.0, 3.0}));

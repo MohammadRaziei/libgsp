@@ -124,7 +124,7 @@ public:
 
         // 1. the edges and the cost of each: squared distance times theta
         Vector cost;
-        gsp::EdgeTopology edges;
+        gsp::EdgeSet edges;
         double theta = 0.0;
         if (knn_ == 0) {
             const Eigen::MatrixXd Z = detail::squaredDistances(points);
@@ -180,7 +180,7 @@ public:
             weights.push_back(result.w[e]);
         }
         const std::size_t kept = weights.size();
-        gsp::EdgeGraph graph(gsp::EdgeTopology(n, std::move(rows), std::move(cols)), std::move(weights));
+        gsp::EdgeGraph graph(gsp::EdgeSet(n, std::move(rows), std::move(cols)), std::move(weights));
 
         if (points.cols() <= 3) {
             Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(n, 3);

@@ -16,13 +16,13 @@ public:
     void reset() override { next_ = 0; }
 
     std::optional<gsp::Edge> nextValue() override {
-        const auto& topology = graph_->topology();
+        const auto& edge_set = graph_->edgeSet();
         const auto& weights = graph_->edgeWeights();
         while (next_ < weights.size()) {
             const std::size_t e = next_++;
             if (std::abs(weights[e]) <= thresh_) continue;
             const auto index = static_cast<Eigen::Index>(e);
-            return gsp::Edge(static_cast<uint32_t>(topology.row(index)), static_cast<uint32_t>(topology.col(index)), weights[e]);
+            return gsp::Edge(static_cast<uint32_t>(edge_set.row(index)), static_cast<uint32_t>(edge_set.col(index)), weights[e]);
         }
         return std::nullopt;
     }
@@ -35,26 +35,26 @@ private:
 
 } // namespace
 
-gsp::EdgeGraph::EdgeGraph(uint32_t num_nodes) : gsp::BaseGraph(num_nodes), topology_(num_nodes, {}, {}) {
+gsp::EdgeGraph::EdgeGraph(uint32_t num_nodes) : gsp::BaseGraph(num_nodes), edge_set_(num_nodes, {}, {}) {
     is_directed_ = false;
 }
 
-gsp::EdgeGraph::EdgeGraph(gsp::EdgeTopology topology, std::vector<double> weights)
-    : gsp::BaseGraph(static_cast<uint32_t>(topology.nodes())), topology_(std::move(topology)), weights_(std::move(weights)) {
-    if (static_cast<Eigen::Index>(weights_.size()) != topology_.size()) {
+gsp::EdgeGraph::EdgeGraph(gsp::EdgeSet edge_set, std::vector<double> weights)
+    : gsp::BaseGraph(static_cast<uint32_t>(edge_set.nodes())), edge_set_(std::move(edge_set)), weights_(std::move(weights)) {
+    if (static_cast<Eigen::Index>(weights_.size()) != edge_set_.size()) {
         throw std::invalid_argument("EdgeGraph: there must be one weight per edge");
     }
     is_directed_ = false;
 }
 
 gsp::EdgeGraph::EdgeGraph(const gsp::VertexGraph* vertices)
-    : gsp::BaseGraph(vertices), topology_(static_cast<Eigen::Index>(vertices->numNodes()), {}, {}) {
+    : gsp::BaseGraph(vertices), edge_set_(static_cast<Eigen::Index>(vertices->numNodes()), {}, {}) {
     is_directed_ = false;
 }
 
 gsp::EdgeGraph gsp::EdgeGraph::clone() const {
     gsp::EdgeGraph copy(dynamic_cast<const gsp::VertexGraph*>(this));
-    copy.topology_ = topology_;
+    copy.edge_set_ = edge_set_;
     copy.weights_ = weights_;
     return copy;
 }
@@ -89,7 +89,7 @@ void gsp::EdgeGraph::setEdges(const std::vector<gsp::Edge>& edges, bool is_direc
     }
     std::vector<double> weights(sorted.valuePtr(), sorted.valuePtr() + m);
 
-    topology_ = gsp::EdgeTopology(static_cast<Eigen::Index>(n), std::move(rows), std::move(cols));
+    edge_set_ = gsp::EdgeSet(static_cast<Eigen::Index>(n), std::move(rows), std::move(cols));
     weights_ = std::move(weights);
 }
 
@@ -100,7 +100,7 @@ void gsp::EdgeGraph::setEdges(gsp::ConstEdgeGenerator& generator, bool is_direct
 }
 
 void gsp::EdgeGraph::setEdgeWeight(uint32_t source, uint32_t target, double weight) {
-    const auto e = topology_.find(static_cast<int>(source), static_cast<int>(target));
+    const auto e = edge_set_.find(static_cast<int>(source), static_cast<int>(target));
     if (source == target || !e) throw std::invalid_argument("EdgeGraph::setEdgeWeight: the pair is not an edge of the graph.");
     weights_[static_cast<std::size_t>(*e)] = weight;
 }
@@ -116,10 +116,10 @@ gsp::EdgeGenerator gsp::EdgeGraph::iterEdges(double thresh) {
 gsp::DenseGraph gsp::EdgeGraph::toDense(double thresh) const {
     const auto n = static_cast<Eigen::Index>(numNodes());
     gsp::densematrix weights = gsp::densematrix::Zero(n, n);
-    for (Eigen::Index e = 0; e < topology_.size(); ++e) {
+    for (Eigen::Index e = 0; e < edge_set_.size(); ++e) {
         const double w = weights_[static_cast<std::size_t>(e)];
         if (std::abs(w) <= thresh) continue;
-        weights(topology_.row(e), topology_.col(e)) = weights(topology_.col(e), topology_.row(e)) = static_cast<gsp::densematrix::Scalar>(w);
+        weights(edge_set_.row(e), edge_set_.col(e)) = weights(edge_set_.col(e), edge_set_.row(e)) = static_cast<gsp::densematrix::Scalar>(w);
     }
     gsp::DenseGraph graph(static_cast<const gsp::VertexGraph*>(this));
     graph.setWeights(weights, false);
@@ -128,6 +128,6 @@ gsp::DenseGraph gsp::EdgeGraph::toDense(double thresh) const {
 
 Eigen::VectorXd gsp::EdgeGraph::degrees() const {
     Eigen::VectorXd out;
-    topology_.degrees(Eigen::Map<const Eigen::VectorXd>(weights_.data(), static_cast<Eigen::Index>(weights_.size())), out);
+    edge_set_.degrees(Eigen::Map<const Eigen::VectorXd>(weights_.data(), static_cast<Eigen::Index>(weights_.size())), out);
     return out;
 }

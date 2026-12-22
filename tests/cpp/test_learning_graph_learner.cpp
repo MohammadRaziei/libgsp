@@ -88,7 +88,7 @@ TEST(GraphLearner, TheEdgeGraphIsTheListOfTheLearnedEdges) {
     ASSERT_GT(g.numEdges(), 0u);
     EXPECT_EQ(info.average_degree, 2.0 * static_cast<double>(g.numEdges()) / static_cast<double>(X.rows()));
     for (double w : g.edgeWeights()) EXPECT_GE(w, 1e-4) << "every weight is at least the threshold";
-    EXPECT_EQ(g.topology().nodes(), X.rows());
+    EXPECT_EQ(g.edgeSet().nodes(), X.rows());
 }
 
 TEST(GraphLearner, SparseAndDenseGraphsHoldTheSameWeights) {
@@ -128,10 +128,10 @@ TEST(GraphLearner, TheGraphDoesNotDependOnTheNumberOfThreads) {
             const auto parallel = tightLearner(4, knn).learn(X);
             EXPECT_GT(gsp::detail::parallel_runs(), runs_before) << "knn=" << knn << ": threads were used";
             EXPECT_EQ(parallel.edgeWeights(), serial.edgeWeights()) << "knn=" << knn;
-            ASSERT_EQ(parallel.topology().size(), serial.topology().size());
-            for (Eigen::Index e = 0; e < serial.topology().size(); ++e) {
-                ASSERT_EQ(parallel.topology().row(e), serial.topology().row(e));
-                ASSERT_EQ(parallel.topology().col(e), serial.topology().col(e));
+            ASSERT_EQ(parallel.edgeSet().size(), serial.edgeSet().size());
+            for (Eigen::Index e = 0; e < serial.edgeSet().size(); ++e) {
+                ASSERT_EQ(parallel.edgeSet().row(e), serial.edgeSet().row(e));
+                ASSERT_EQ(parallel.edgeSet().col(e), serial.edgeSet().col(e));
             }
         }
     }

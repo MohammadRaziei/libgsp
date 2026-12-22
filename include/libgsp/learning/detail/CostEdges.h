@@ -4,14 +4,14 @@
 
 #pragma once
 
-// The matrix side of graph learning. The solvers work on an EdgeTopology and a vector with one entry per
+// The matrix side of graph learning. The solvers work on an EdgeSet and a vector with one entry per
 // edge; these functions move between that and the Eigen matrices a caller has:
 //
 //   edgesFromCost   the edges of a symmetric cost matrix, and the cost of each edge
 //   gatherOnEdges   the values of a matrix on the edges (a prior, a starting point)
 //   matrixFromEdges the symmetric n x n matrix holding an edge vector
 
-#include "libgsp/EdgeTopology.h"
+#include "libgsp/EdgeSet.h"
 
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
@@ -27,7 +27,7 @@ namespace learning {
 namespace detail {
 
 template <class Scalar>
-using Vec = gsp::EdgeTopology::Vector<Scalar>;
+using Vec = gsp::EdgeSet::Vector<Scalar>;
 
 template <class M>
 inline constexpr bool is_sparse_matrix_v = std::is_base_of<Eigen::SparseMatrixBase<M>, M>::value;
@@ -48,7 +48,7 @@ inline void requireSame(double a, double b) {
 // A pair given twice must have the same value (relative 1e-6), otherwise Z is not symmetric and
 // std::invalid_argument is thrown, as it is for NaN.
 template <class Derived, class Scalar>
-gsp::EdgeTopology edgesFromCost(const Eigen::MatrixBase<Derived>& Z, Vec<Scalar>& cost) {
+gsp::EdgeSet edgesFromCost(const Eigen::MatrixBase<Derived>& Z, Vec<Scalar>& cost) {
     requireSquare(Z.rows(), Z.cols());
     const Eigen::Index n = Z.rows();
     const Eigen::Index m = n * (n - 1) / 2;
@@ -66,11 +66,11 @@ gsp::EdgeTopology edgesFromCost(const Eigen::MatrixBase<Derived>& Z, Vec<Scalar>
             cost[e++] = a;
         }
     }
-    return gsp::EdgeTopology(n, std::move(rows), std::move(cols));
+    return gsp::EdgeSet(n, std::move(rows), std::move(cols));
 }
 
 template <class Scalar, int Options, class StorageIndex, class CostScalar>
-gsp::EdgeTopology edgesFromCost(const Eigen::SparseMatrix<Scalar, Options, StorageIndex>& Z, Vec<CostScalar>& cost) {
+gsp::EdgeSet edgesFromCost(const Eigen::SparseMatrix<Scalar, Options, StorageIndex>& Z, Vec<CostScalar>& cost) {
     using Sparse = Eigen::SparseMatrix<Scalar, Options, StorageIndex>;
     requireSquare(Z.rows(), Z.cols());
     std::vector<Eigen::Triplet<double>> triplets;
@@ -103,13 +103,13 @@ gsp::EdgeTopology edgesFromCost(const Eigen::SparseMatrix<Scalar, Options, Stora
     }
     cost.resize(static_cast<Eigen::Index>(m));
     for (size_t e = 0; e < m; ++e) cost[static_cast<Eigen::Index>(e)] = static_cast<CostScalar>(upper.valuePtr()[e]);
-    return gsp::EdgeTopology(Z.rows(), std::move(rows), std::move(cols));
+    return gsp::EdgeSet(Z.rows(), std::move(rows), std::move(cols));
 }
 
 // Values of M on the edges (taken from the upper triangle; for sparse M a value stored only in the
 // lower triangle is used as well). Entries that are not stored read as 0.
 template <class Scalar, class Derived>
-Vec<Scalar> gatherOnEdges(const gsp::EdgeTopology& edges, const Eigen::MatrixBase<Derived>& M) {
+Vec<Scalar> gatherOnEdges(const gsp::EdgeSet& edges, const Eigen::MatrixBase<Derived>& M) {
     requireSquare(M.rows(), M.cols());
     if (M.rows() != edges.nodes()) throw std::invalid_argument("graph learning: matrix size does not match the cost matrix");
     Vec<Scalar> out(edges.size());
@@ -118,7 +118,7 @@ Vec<Scalar> gatherOnEdges(const gsp::EdgeTopology& edges, const Eigen::MatrixBas
 }
 
 template <class Scalar, class S2, int Options, class StorageIndex>
-Vec<Scalar> gatherOnEdges(const gsp::EdgeTopology& edges, const Eigen::SparseMatrix<S2, Options, StorageIndex>& M) {
+Vec<Scalar> gatherOnEdges(const gsp::EdgeSet& edges, const Eigen::SparseMatrix<S2, Options, StorageIndex>& M) {
     requireSquare(M.rows(), M.cols());
     if (M.rows() != edges.nodes()) throw std::invalid_argument("graph learning: matrix size does not match the cost matrix");
     Vec<Scalar> out(edges.size());
@@ -133,7 +133,7 @@ Vec<Scalar> gatherOnEdges(const gsp::EdgeTopology& edges, const Eigen::SparseMat
 // The symmetric n x n matrix holding w on the edges (dense: zeros elsewhere; sparse: the pattern is
 // exactly the edge set, both triangles, explicit zeros included).
 template <class Matrix, class Scalar>
-Matrix matrixFromEdges(const gsp::EdgeTopology& edges, const Vec<Scalar>& w) {
+Matrix matrixFromEdges(const gsp::EdgeSet& edges, const Vec<Scalar>& w) {
     using Out = typename Matrix::Scalar;
     const Eigen::Index n = edges.nodes();
     if constexpr (is_sparse_matrix_v<Matrix>) {

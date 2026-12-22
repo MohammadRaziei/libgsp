@@ -20,7 +20,7 @@ auto sparse = graph.toSparse();   // when a matrix is needed: Laplacian, spectra
 |---|---|---|
 | `GraphLearner` | `GraphLearner.h` | the pipeline: kNN, symmetrize, theta, learn, threshold, `EdgeGraph` |
 | `GraphLearningLogDegrees` | `GraphLearningLogDegrees.h` | facade of the log-degrees model; matrices in, matrices out |
-| `EdgeTopology` | `libgsp/EdgeTopology.h` | the edges (`i < j`) and the incidence operator `S` (shared with `EdgeGraph`) |
+| `EdgeSet` | `libgsp/EdgeSet.h` | the edges (`i < j`) and the incidence operator `S` (shared with `EdgeGraph`) |
 | `edgesFromCost`, ... | `detail/CostEdges.h` | cost matrix <-> edge vector (dense and sparse) |
 | `LogDegreesProblem` | `detail/LogDegreesProblem.h` | the *model*: gradient and proximal operators |
 | `solvePrimalDual` | `detail/PrimalDualSolver.h` | the *algorithm*: forward-backward-forward splitting |
@@ -38,7 +38,7 @@ solver's observer.
 * `theta` is derived for `alpha = beta = 1`: the number of neighbours depends only on
   `theta / sqrt(alpha * beta)`. `autoCompute` therefore solves with 1/1.
 * The step of the solver is `step_size / mu` with `mu = 2 (beta + c) + ||K||`. `||K||` is bounded
-  by `EdgeTopology::operatorNormBound()`; any `step_size` in `(0, 1]` converges.
+  by `EdgeSet::operatorNormBound()`; any `step_size` in `(0, 1]` converges.
 * A cost matrix must be symmetric. A sparse matrix may store one or both triangles.
 
 ## Adding a model

@@ -1,5 +1,5 @@
 //
-// gsp::EdgeGraph: an undirected graph stored as its list of edges (EdgeTopology) and one weight per edge.
+// gsp::EdgeGraph: an undirected graph stored as its list of edges (EdgeSet) and one weight per edge.
 //
 // Next to Graph<Matrix> it is the third way to hold a graph, for graphs that are an edge list by nature
 // (the result of graph learning, kNN graphs): memory is E weights and 2E indices, with no n x n matrix and
@@ -25,7 +25,7 @@
 #include <Eigen/Core>
 
 #include "libgsp/BaseGraph.h"
-#include "libgsp/EdgeTopology.h"
+#include "libgsp/EdgeSet.h"
 #include "libgsp/Graph.h"
 
 namespace gsp {
@@ -34,8 +34,8 @@ class EdgeGraph : public gsp::BaseGraph {
 public:
     // A graph without edges.
     explicit EdgeGraph(uint32_t num_nodes);
-    // The edges of `topology` with weights[e] on edge e (std::invalid_argument if the sizes differ).
-    EdgeGraph(gsp::EdgeTopology topology, std::vector<double> weights);
+    // The edges of `edge_set` with weights[e] on edge e (std::invalid_argument if the sizes differ).
+    EdgeGraph(gsp::EdgeSet edge_set, std::vector<double> weights);
     // No edges; the vertex data (coordinates, names) is copied.
     explicit EdgeGraph(const gsp::VertexGraph* vertices);
 
@@ -57,7 +57,7 @@ public:
     gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
     gsp::EdgeGenerator iterEdges(double thresh = 0.0) override;
 
-    const gsp::EdgeTopology& topology() const { return topology_; }
+    const gsp::EdgeSet& edgeSet() const { return edge_set_; }
     const std::vector<double>& edgeWeights() const { return weights_; }
     std::size_t numEdges() const { return weights_.size(); }
 
@@ -71,7 +71,7 @@ public:
     gsp::DenseGraph toDense(double thresh = 0.0) const;
 
 private:
-    gsp::EdgeTopology topology_;
+    gsp::EdgeSet edge_set_;
     std::vector<double> weights_;
 };
 

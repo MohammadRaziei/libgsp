@@ -1,6 +1,6 @@
 //
-// gsp::EdgeTopology: which pairs of nodes are the edges of an undirected graph, and the node-edge
-// incidence operator on them. It holds no weights.
+// gsp::EdgeSet: the edges of an undirected graph, without weights, and the node-edge incidence operator on them.
+// (A gsp::Edge is one edge with its weight; an EdgeSet is all the edges and holds no weights.)
 //
 // The edges are the pairs (i, j) with i < j, listed in strictly increasing (i, j) order, so an edge
 // is found by binary search and a row of edges is contiguous. With edge weights w (one per edge):
@@ -8,12 +8,12 @@
 //     S w : (S w)_i = sum of the weights of the edges incident to node i      ("degrees")
 //     S' v: (S' v)_e = v_i + v_j for the edge e = (i, j)                      ("spread")
 //
-// EdgeGraph is this topology plus the weights; graph-learning solvers work on the topology and a
-// plain weight vector, which is why it is a class of its own.
+// EdgeGraph is an EdgeSet plus the weights; graph-learning solvers work on an EdgeSet and a plain weight
+// vector, which is why it is a class of its own.
 //
 
-#ifndef LIBGSP_EDGETOPOLOGY_H
-#define LIBGSP_EDGETOPOLOGY_H
+#ifndef LIBGSP_EDGESET_H
+#define LIBGSP_EDGESET_H
 #pragma once
 
 #include <Eigen/Core>
@@ -28,24 +28,24 @@
 
 namespace gsp {
 
-class EdgeTopology {
+class EdgeSet {
 public:
     using Index = Eigen::Index;
     template <class Scalar>
     using Vector = Eigen::Matrix<Scalar, Eigen::Dynamic, 1>;
 
-    EdgeTopology() = default;
+    EdgeSet() = default;
 
     // Edge e joins rows[e] and cols[e]. Requires rows[e] < cols[e] < nodes and strictly increasing (row, col)
     // order, otherwise std::invalid_argument is thrown.
-    EdgeTopology(Index nodes, std::vector<int> rows, std::vector<int> cols)
+    EdgeSet(Index nodes, std::vector<int> rows, std::vector<int> cols)
         : n_(nodes), rows_(std::move(rows)), cols_(std::move(cols)) {
-        if (rows_.size() != cols_.size()) throw std::invalid_argument("EdgeTopology: rows and cols differ in size");
+        if (rows_.size() != cols_.size()) throw std::invalid_argument("EdgeSet: rows and cols differ in size");
         for (std::size_t e = 0; e < rows_.size(); ++e) {
             const int i = rows_[e], j = cols_[e];
-            if (!(0 <= i && i < j && j < n_)) throw std::invalid_argument("EdgeTopology: an edge needs 0 <= i < j < nodes");
+            if (!(0 <= i && i < j && j < n_)) throw std::invalid_argument("EdgeSet: an edge needs 0 <= i < j < nodes");
             if (e > 0 && !(rows_[e - 1] < i || (rows_[e - 1] == i && cols_[e - 1] < j))) {
-                throw std::invalid_argument("EdgeTopology: edges must be sorted by (i, j) and unique");
+                throw std::invalid_argument("EdgeSet: edges must be sorted by (i, j) and unique");
             }
         }
     }
@@ -113,4 +113,4 @@ private:
 
 } // namespace gsp
 
-#endif // LIBGSP_EDGETOPOLOGY_H
+#endif // LIBGSP_EDGESET_H
