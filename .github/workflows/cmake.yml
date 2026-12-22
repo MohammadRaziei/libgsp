@@ -28,11 +28,11 @@
          uses: threeal/cmake-action@v2.0.0
          with:
            options: |
-             BUILD_PYTHON_BINDINGS=ON
-             BUILD_MEX_BINDINGS=ON
+             GSP_BUILD_PYTHON=ON
+             GSP_BUILD_MEX=ON
              CMAKE_BUILD_TYPE=Release
-             BUILD_EXAMPLES=ON
-             BUILD_TESTING=ON
+             GSP_BUILD_EXAMPLES=ON
+             GSP_BUILD_TESTS=ON
 
        - name: Install python test dependencies
          run: pip install numpy

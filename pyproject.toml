@@ -2,7 +2,7 @@
 requires = [
     "scikit-build-core>=1.0.0",
     "nanobind>=2.11.0",   # nb::ndarray without a framework (the graphs need no numpy), as libstb
-    "polybind>=0.10.0",   # def_dispatch over both graph kinds (polybind::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependency below (httpp) and writes libgsp/polybind_runtime
+    "polybind>=0.10.1",   # def_dispatch over both graph kinds (polybind::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp, libstb, novasvg) and writes libgsp/polybind_runtime
 ]
 build-backend = "scikit_build_core.build"
 
@@ -27,7 +27,7 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
 ]
-dynamic = ["dependencies"]   # from [tool.polybind.deps]: the httpp wheel (logging + HTTP server)
+dynamic = ["dependencies"]   # from [tool.polybind.deps]: the httpp wheel (logging + HTTP server) and the libstb wheel (images, zlib, fonts)
 
 [project.optional-dependencies]
 test = [
@@ -48,29 +48,30 @@ test-extras = ["test"]
 test-skip = ["*universal2:arm64"]
 #build-verbosity = 1
 
-# httpp (libhttpp, libhttpp_utils, liburlparser) comes from the httpp wheel, which the module's runpath points at: the repair step
-# must neither look for it nor copy it in, or every wheel would carry a second logger registry (see novasvg/libstb).
+# httpp (libhttpp, libhttpp_utils, liburlparser) and libstb come from their wheels, which the runpath of the modules and of libgsp points at:
+# the repair step must neither look for them nor copy them in, or every wheel would carry a second logger registry (see novasvg/libstb).
 [tool.cibuildwheel.linux]
-repair-wheel-command = "auditwheel repair --exclude libhttpp.so --exclude libhttpp_utils.so --exclude liburlparser.so.2 -w {dest_dir} {wheel}"
+repair-wheel-command = "auditwheel repair --exclude libhttpp.so --exclude libhttpp_utils.so --exclude liburlparser.so.2 --exclude libstb.so -w {dest_dir} {wheel}"
 
 [tool.cibuildwheel.windows]
 # `import libgsp` finds the DLLs because libgsp/polybind_runtime imports httpp first (a Windows wheel has no rpath).
-repair-wheel-command = "delvewheel repair --exclude libhttpp.dll --exclude libhttpp_utils.dll --exclude liburlparser.dll -w {dest_dir} -v {wheel}"
+repair-wheel-command = "delvewheel repair --exclude libhttpp.dll --exclude libhttpp_utils.dll --exclude liburlparser.dll --exclude stb.dll -w {dest_dir} -v {wheel}"
 
 [tool.cibuildwheel.macos]
-repair-wheel-command = "delocate-wheel --require-archs {delocate_archs} --exclude libhttpp --exclude libhttpp_utils --exclude liburlparser --ignore-missing-dependencies -w {dest_dir} -v {wheel}"
+repair-wheel-command = "delocate-wheel --require-archs {delocate_archs} --exclude libhttpp --exclude libhttpp_utils --exclude liburlparser --exclude libstb --ignore-missing-dependencies -w {dest_dir} -v {wheel}"
 
 [tool.scikit-build]
 build.verbose = true
 
 [tool.scikit-build.cmake.define]
-BUILD_SHARED_LIBS = "OFF"  # Build static library
-BUILD_TESTING = "OFF"      # Disable building tests
-BUILD_EXAMPLES = "OFF"     # Disable building examples
-BUILD_BENCHMARKS = "OFF"   # Disable building benchmarks
-BUILD_PYTHON_BINDINGS = "ON"  # Build Python bindings
+GSP_BUILD_SHARED_LIBS = "ON"  # libgsp is installed as <package>/sdk/lib/libgsp.so
+GSP_BUILD_TESTS = "OFF"      # Disable building tests
+GSP_BUILD_EXAMPLES = "OFF"     # Disable building examples
+GSP_BUILD_BENCHMARKS = "OFF"   # Disable building benchmarks
+GSP_ENABLE_UML = "OFF"        # The wheel has no UML diagrams
+GSP_BUILD_PYTHON = "ON"  # Build Python bindings
 CMAKE_BUILD_TYPE = "Release"  # Set build type to Release
-CMAKE_POSITION_INDEPENDENT_CODE = "ON"  # Required for shared libraries
+CMAKE_POSITION_INDEPENDENT_CODE = "ON"  # novasvg is a static library, linked into the shared libgsp
 #
 #[tool.scikit-build]
 #cmake.args = ["-DSOME_DEFINE=ON", "-DOTHER=OFF"]
@@ -89,13 +90,38 @@ schema = 1
 [tool.polybind.deps.httpp]
 description  = "logging and HTTP server (shared library)"
 version-spec = "~=0.11.1"
-targets      = ["httpp::core", "httpp::utils"]
+targets      = ["httpp::httpp_core", "httpp::httpp_utils", "httpp::urlparser"]   # the shared libraries themselves: httpp::core / httpp::utils are INTERFACE wrappers around them
 runtime      = true
 buildtime    = true
 python.package = "httpp"
 python.commands.cmake-dir = "<PYTHON> -m httpp py --cmake-dir"
 fetch.url    = "https://github.com/mohammadraziei/httpp.git"
 fetch.build-options = { HTTPP_BUILD_SHARED_LIBS = "ON", HTTPP_BUILD_TESTS = "OFF", HTTPP_BUILD_PYTHON = "OFF", HTTPP_BUILD_CLI = "OFF" }
+
+# libstb: images, zlib and fonts. A shared library, exactly as in novasvg: the wheel depends on the libstb wheel (runtime) and the
+# build uses the very same one (buildtime), so what libgsp is compiled against is what it loads.
+[tool.polybind.deps.libstb]
+description  = "images, zlib and fonts (shared library)"
+version-spec = "~=0.12.3"
+targets      = ["libstb::libstb"]
+runtime      = true
+buildtime    = true
+python.package = "libstb"
+fetch.url    = "https://github.com/mohammadraziei/libstb.git"
+fetch.build-options = { STB_BUILD_SHARED = "ON", STB_BUILD_TESTS = "OFF", STB_BUILD_PYTHON = "OFF", STB_BUILD_EXAMPLES = "OFF", STB_BUILD_DOCS = "OFF" }
+
+# novasvg: SVG rendering. Its SDK holds static libraries (on top of the shared libstb above), so they are linked into libgsp and the
+# libgsp wheel does not need the novasvg wheel at run time (runtime = false); the build still takes the same version from it.
+[tool.polybind.deps.novasvg]
+description  = "SVG rendering (static libraries, linked into libgsp)"
+version-spec = "~=0.12.1"
+targets      = ["novasvg::novasvg"]
+runtime      = false
+buildtime    = true
+python.package = "novasvg"
+python.commands.cmake-dir = "<PYTHON> -m novasvg_cli py --cmake-dir"   # not `-m novasvg`: that imports the package, which imports libstb, and each dependency is installed apart (--no-deps)
+fetch.url    = "https://github.com/mohammadraziei/novasvg.git"
+fetch.build-options = { NOVA_BUILD_TESTS = "OFF", NOVA_BUILD_PYTHON = "OFF", NOVA_BUILD_EXAMPLES = "OFF" }
 
 [tool.pytest.ini_options]
 minversion = "6.0"

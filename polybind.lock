@@ -1,0 +1,15 @@
+# polybind.lock: written by `polybind deps record`. Do not edit by hand.
+
+schema = 1
+
+[deps.httpp]
+tag      = "v0.11.2"
+provider = "uv"
+
+[deps.libstb]
+tag      = "v0.12.3"
+provider = "uv"
+
+[deps.novasvg]
+tag      = "v0.12.1"
+provider = "uv"

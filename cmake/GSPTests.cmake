@@ -24,6 +24,7 @@ if (TEST_SOURCES)
     gsp_copy_runtime_dlls(gsp_tests)
     target_include_directories(gsp_tests PRIVATE "${GSP_TESTS_DIR}/cpp")
     target_include_directories(gsp_tests PRIVATE src/third_party/tomlplusplus/include)
+    target_include_directories(gsp_tests PRIVATE src/third_party/bin2text/include)   # test_base64.cpp tests the vendored base64.h directly
 
     add_test(NAME gsp_tests COMMAND gsp_tests)
 
@@ -32,7 +33,7 @@ if (TEST_SOURCES)
 endif()
 
 # Python tests (if any)
-if(EXISTS ${GSP_TESTS_DIR}/python AND BUILD_PYTHON_BINDINGS)
+if(EXISTS ${GSP_TESTS_DIR}/python AND GSP_BUILD_PYTHON)
     # The package as built (build/libgsp: __init__.py and the extension modules) is what the tests import.
     add_test(NAME python_tests
         COMMAND ${Python_EXECUTABLE} -m pytest -q ${GSP_TESTS_DIR}/python
