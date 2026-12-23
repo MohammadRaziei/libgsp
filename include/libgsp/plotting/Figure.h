@@ -8,14 +8,12 @@
 
 #include <cstdint>
 #include <memory>
-#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "libgsp/plotting/Types.h"
 #include "libgsp/utils/Export.h"
-#include "libgsp/utils/Logging.h"
 
 namespace gsp {
 
@@ -31,13 +29,15 @@ struct FigureLayout {
 };
 
 // A page: a rows x cols grid of Axis cells (a cell block can be merged with subplot({..})).
+// A cheap handle: copies refer to the same figure.
 // Thread safe: layout changes and render() may run on different threads.
 class GSP_API Figure {
    public:
     // Constructor: creates a 1x1 figure by default
     explicit Figure(const std::string& title = "");
-    Figure(const Figure& other);              // axes are shared with `other` (shallow)
-    Figure& operator=(const Figure& other);
+    // no move operations on purpose: a moved-from handle stays usable
+    Figure(const Figure&) = default;
+    Figure& operator=(const Figure&) = default;
 
     // --- Title ---
     Figure& setTitle(const std::string& t);
@@ -73,24 +73,11 @@ class GSP_API Figure {
 
     uint32_t numSubplots() const;  // number of distinct axes (merged blocks count once)
 
-    uint64_t uid() const { return _uid; }
+    uint64_t uid() const;
 
    private:
-    Figure& resizeLocked(uint32_t r, uint32_t c);
-    void remakeLocked();
-    uint32_t idxLocked(uint32_t r, uint32_t c) const;
-
-   private:
-    mutable std::mutex _mtx;
-    uint64_t _uid;
-    std::string _title;
-    Theme _theme = Theme::Auto;
-    FigureLayout _layout;
-
-    // Managed collection of subplots
-    std::vector<std::shared_ptr<Axis>> _axes;
-
-    gsp::logging::Logger _logger;
+    struct Impl;
+    std::shared_ptr<Impl> _impl;
 };
 
 }  // namespace gsp

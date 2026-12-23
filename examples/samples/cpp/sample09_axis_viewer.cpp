@@ -7,7 +7,6 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
-#include <memory>
 #include <vector>
 
 #include "libgsp/Graph.h"
@@ -38,10 +37,8 @@ int main() {
 
     gsp::Figure graph_fig("graph");
     {
-        auto plot = std::make_shared<gsp::GraphPlot>(graph);
-        plot->setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
         gsp::Axis& ax = graph_fig.subplot(0);
-        ax.plot(plot);
+        ax.graph(graph).setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
         ax.setView("webgl");  // 3D viewer (drag = rotate, wheel = zoom)
     }
 
@@ -52,15 +49,11 @@ int main() {
         y.push_back(3.0 * std::sin(i * 0.25) + 1.0);
     }
     auto make_2d = [&](gsp::Axis& ax) {
-        auto line = std::make_shared<gsp::LinePlot>(x, y);
-        line->setLabel("3 sin(x) + 1");
-        auto dots = std::make_shared<gsp::ScatterPlot>(std::vector<double>{1, 4, 7}, std::vector<double>{3, -1, 3});
-        dots->setLabel("samples");
         ax.setTitle("sin");
         ax.setXLabel("x");
         ax.setYLabel("y");
-        ax.plot(line);
-        ax.plot(dots);
+        ax.line(x, y).setLabel("3 sin(x) + 1");
+        ax.scatter({1, 4, 7}, {3, -1, 3}).setLabel("samples");
     };
     gsp::Figure line_fig("line 2D");
     make_2d(line_fig.subplot(0));
@@ -80,11 +73,7 @@ int main() {
         std::cout << "wrote " << out << "\n";
     }
 
-    auto& manager = gsp::FigureManager::instance();
-    manager.addFigure(std::make_shared<gsp::Figure>(std::move(graph_fig)));
-    manager.addFigure(std::make_shared<gsp::Figure>(std::move(line_fig)));
-    manager.addFigure(std::make_shared<gsp::Figure>(std::move(plain_fig)));
     std::cout << "serving on http://localhost:8085\n";
-    manager.serve(8085);
+    gsp::serve({graph_fig, line_fig, plain_fig}, 8085);
     return 0;
 }

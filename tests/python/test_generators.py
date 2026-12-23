@@ -52,4 +52,4 @@ def test_edge_graph_has_the_edges_and_works_with_layouts_and_plots():
     assert type(edges.to_sparse()) is graph.SparseGraph
     assert type(edges.to_dense()) is graph.DenseGraph
     assert layout.Circular().compute(edges).shape == (40, 3)
-    plot.GraphPlot(edges)
+    plot.Figure().subplot(0).graph(edges)

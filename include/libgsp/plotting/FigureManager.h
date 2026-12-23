@@ -6,6 +6,7 @@
 #define LIBGSP_FIGUREMANAGER_H
 #pragma once
 
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,6 +19,9 @@
 #include "libgsp/utils/Logging.h"
 
 namespace gsp {
+
+// Serve `figures` and block, without touching any named manager.
+GSP_API void serve(std::initializer_list<Figure> figures, int port = 8080, const std::string& host = "127.0.0.1");
 
 // Registry of figures + the render pipeline and assets they share. Thread safe.
 class GSP_API FigureManager {
@@ -32,11 +36,10 @@ class GSP_API FigureManager {
     static FigureManager& instance(const std::string& name = "default");
 
     // --- figures ---
-    // Create a figure owned by (shared with) the manager: later changes to it are visible to
-    // save() and serve().
-    std::shared_ptr<Figure> figure(const std::string& title = "");
-    size_t addFigure(std::shared_ptr<Figure> f);  // returns the new count
-    std::shared_ptr<Figure> getFigure(size_t i) const;  // std::out_of_range if i >= count()
+    // Figures are handles: later changes to an added figure are visible to save() and serve().
+    Figure figure(const std::string& title = "");  // creates and adds one
+    size_t add(const Figure& figure);              // returns the new count
+    Figure get(size_t i) const;                    // std::out_of_range if i >= count()
 
     size_t count() const;
     const std::string& name() const;
@@ -60,11 +63,13 @@ class GSP_API FigureManager {
     void saveDir(const std::string& dir);
 
    private:
+    friend GSP_API void serve(std::initializer_list<Figure>, int, const std::string&);
+
     explicit FigureManager(const std::string& name);
     void writeSite(const std::string& dir, const std::string& index_name, const std::string& figure_prefix);
 
     mutable std::mutex _mtx;
-    std::vector<std::shared_ptr<Figure>> _figures;
+    std::vector<Figure> _figures;
     std::string _name;
     Theme _theme = Theme::Auto;
     RenderPipeline _pipeline;

@@ -41,7 +41,7 @@ bool anyWarningContains(const Fragment& f, const std::string& needle) {
     return false;
 }
 
-std::shared_ptr<ScatterPlot> scatter(std::vector<double> x, std::vector<double> y) {
+std::shared_ptr<ScatterPlot> scatterPlot(std::vector<double> x, std::vector<double> y) {
     return std::make_shared<ScatterPlot>(std::move(x), std::move(y));
 }
 
@@ -161,7 +161,7 @@ TEST(AxisSpecTest, TicksAndLimits) {
 // Plots
 // ---------------------------------------------------------------------------
 TEST(PlotTest, BoundsCachedAndVersioned) {
-    auto p = scatter({1, 2, 3}, {4, 5, 6});
+    auto p = scatterPlot({1, 2, 3}, {4, 5, 6});
     const uint64_t v0 = p->version();
     const auto b = p->bounds();
     EXPECT_EQ(b.xmax, 3);
@@ -188,7 +188,7 @@ TEST(PlotTest, StemIs3DWhenZGiven) {
 }
 
 TEST(PlotTest, SettersAreThreadSafeWithRenders) {
-    auto p = scatter({0}, {0});
+    auto p = scatterPlot({0}, {0});
     std::atomic<bool> stop{false};
     std::thread writer([&] {
         for (int i = 0; i < 300; ++i) p->setData({double(i)}, {double(i)});
@@ -213,8 +213,8 @@ TEST(AxisTest, HoldOnUnionsBoundsOfAllLayers) {
     auto cap = registerView("test_capture");
     Axis ax;
     ax.setView("test_capture");
-    ax.plot(scatter({0, 1}, {0, 1}));
-    ax.plot(scatter({10, 20}, {-5, 50}));
+    ax.scatter({0, 1}, {0, 1});
+    ax.scatter({10, 20}, {-5, 50});
     EXPECT_EQ(ax.plotCount(), 2u);
     ax.render(RenderContext{});
     ASSERT_EQ(cap->last.layers.size(), 2u);
@@ -226,17 +226,17 @@ TEST(AxisTest, HoldOnUnionsBoundsOfAllLayers) {
 
 TEST(AxisTest, HoldOffReplacesAndClearEmpties) {
     Axis ax;
-    ax.plot(scatter({0}, {0}));
+    ax.scatter({0}, {0});
     ax.hold(false);
-    ax.plot(scatter({1}, {1}));
-    ax.plot(scatter({2}, {2}));
+    ax.scatter({1}, {1});
+    ax.scatter({2}, {2});
     EXPECT_EQ(ax.plotCount(), 1u);
     ax.hold(true);
-    ax.plot(scatter({3}, {3}));
+    ax.scatter({3}, {3});
     EXPECT_EQ(ax.plotCount(), 2u);
     ax.clear();
     EXPECT_EQ(ax.plotCount(), 0u);
-    EXPECT_THROW(ax.plot(nullptr), std::invalid_argument);
+    EXPECT_THROW(ax.plot("nope"), std::invalid_argument);
 }
 
 TEST(AxisTest, VersionNeverDecreasesAndTracksPlots) {
@@ -247,12 +247,12 @@ TEST(AxisTest, VersionNeverDecreasesAndTracksPlots) {
         EXPECT_GT(nv, v) << what;
         v = nv;
     };
-    auto p = scatter({0}, {0});
-    ax.plot(p);                 step("plot");
-    p->setData({1}, {1});       step("plot data");
+    ScatterPlot& p = ax.scatter({0}, {0});
+                    step("plot");
+    p.setData({1}, {1});        step("plot data");
     ax.setXLabel("x");          step("spec");
     ax.hold(false);
-    ax.plot(scatter({5}, {5})); step("replace plot");   // removing p must not lower the version
+    ax.scatter({5}, {5}); step("replace plot");   // removing p must not lower the version
     ax.clear();                 step("clear");
     ax.invalidate();            step("invalidate");
 }
@@ -282,18 +282,17 @@ TEST(AxisTest, ToolbarAndLegendDefaultsAndSetters) {
 TEST(AxisTest, ToolbarAndLegendReachTheSceneViewer) {
     Axis ax;
     ax.setView("webgl").setToolbar(false).setLegend(false).setLegendPosition(LegendPosition::TopLeft);
-    ax.plot(scatter({0, 1}, {0, 1}));
+    ax.scatter({0, 1}, {0, 1});
     const std::string html = ax.render(RenderContext{}).html;
     EXPECT_NE(html.find("\"ui\":{\"toolbar\":\"off\",\"legend\":false,\"legendPos\":\"top-left\",\"entries\":"), std::string::npos);
 }
 
 TEST(AxisTest, RenderCacheFollowsChanges) {
     Axis ax;
-    auto p = scatter({0, 1}, {0, 1});
-    ax.plot(p);
+    ScatterPlot& p = ax.scatter({0, 1}, {0, 1});
     const std::string a = ax.render(RenderContext{}).html;
     EXPECT_EQ(a, ax.render(RenderContext{}).html);
-    p->setData({0, 1, 2}, {0, 1, 2});
+    p.setData({0, 1, 2}, {0, 1, 2});
     const std::string b = ax.render(RenderContext{}).html;
     EXPECT_NE(a, b);
     EXPECT_EQ(countOf(b, "<circle"), 3u);
@@ -313,7 +312,7 @@ TEST(AxisTest, SizeAndTitleReachTheHtml) {
 
 TEST(AxisTest, RawHtmlPlotShowsInEveryView) {
     Axis ax;
-    ax.plot(std::make_shared<RawHtmlPlot>("<p id=\"raw\">hi</p>"));
+    ax.add<RawHtmlPlot>("<p id=\"raw\">hi</p>");
     EXPECT_TRUE(contains(ax.render(RenderContext{}).html, "<p id=\"raw\">hi</p>"));
     registerView("test_other");
     ax.setView("test_other");
@@ -331,7 +330,7 @@ TEST(AxisTest, UnsupportedPrimitivesAreSkippedNotFatal) {
     cap->kinds = {PrimitiveKind::Point};   // cannot draw Stem
     Axis ax;
     ax.setView("test_nostem");
-    ax.plot(std::make_shared<StemPlot>(std::vector<double>{1, 2}, std::vector<double>{3, 4}));  // Stem + Point per sample
+    ax.add<StemPlot>(std::vector<double>{1, 2}, std::vector<double>{3, 4});  // Stem + Point per sample
     Fragment f;
     ASSERT_NO_THROW(f = ax.render(RenderContext{}));
     EXPECT_TRUE(anyWarningContains(f, "Stem"));
@@ -346,7 +345,7 @@ TEST(AxisTest, CustomPrimitiveNeedsDeclaredKind) {
     cap->kinds = {PrimitiveKind::Custom};
     Axis ax;
     ax.setView("test_custom");
-    ax.plot(std::make_shared<PrimitivePlot>(std::vector<Primitive>{prim::Custom{"mine", "{}", 1, 2, 0}, prim::Custom{"other", "{}", 3, 4, 0}}));
+    ax.add<PrimitivePlot>(std::vector<Primitive>{prim::Custom{"mine", "{}", 1, 2, 0}, prim::Custom{"other", "{}", 3, 4, 0}});
     Fragment f = ax.render(RenderContext{});   // caps list no custom kinds: both skipped
     EXPECT_EQ(cap->last.layers[0].prims->size(), 0u);
     EXPECT_TRUE(anyWarningContains(f, "Custom"));
@@ -357,7 +356,7 @@ TEST(AxisTest, RendererExceptionBecomesWarning) {
     cap->do_throw = true;
     Axis ax;
     ax.setView("test_throw");
-    ax.plot(scatter({0}, {0}));
+    ax.scatter({0}, {0});
     Fragment f;
     ASSERT_NO_THROW(f = ax.render(RenderContext{}));
     EXPECT_TRUE(anyWarningContains(f, "boom"));
@@ -383,7 +382,7 @@ TEST(AxisTest, EventsReachCallbacksOutsideTheLock) {
 TEST(AxisTest, IframeIsolationMovesContentIntoSrcdoc) {
     Axis ax;
     ax.setIsolation(Isolation::Iframe);
-    ax.plot(scatter({0, 1}, {0, 1}));
+    ax.scatter({0, 1}, {0, 1});
     const Fragment f = ax.render(RenderContext{});
     EXPECT_TRUE(contains(f.html, "<iframe"));
     EXPECT_TRUE(contains(f.html, "srcdoc="));
@@ -399,7 +398,7 @@ TEST(Svg2D, ScopedThemeAndEscaping) {
     ax.setTitle("<script>alert(1)</script>");
     ax.setXLabel("a & b");
     ax.setTheme(Theme::Dark);
-    ax.plot(scatter({0, 1}, {0, 1}));
+    ax.scatter({0, 1}, {0, 1});
     const std::string html = ax.render(RenderContext{}).html;
     EXPECT_FALSE(contains(html, "<script>alert"));
     EXPECT_TRUE(contains(html, "&lt;script&gt;"));
@@ -412,8 +411,8 @@ TEST(Svg2D, ScopedThemeAndEscaping) {
 
 TEST(Svg2D, TwoAxesDoNotShareIdsOrCss) {
     Axis a, b;
-    a.plot(scatter({0}, {0}));
-    b.plot(scatter({0}, {0}));
+    a.scatter({0}, {0});
+    b.scatter({0}, {0});
     RenderContext c1, c2;
     c1.axis_id = "f1a0";
     c2.axis_id = "f1a1";
@@ -426,7 +425,7 @@ TEST(Svg2D, TwoAxesDoNotShareIdsOrCss) {
 
 TEST(Svg2D, LinePlotWithNaNProducesNoNaNText) {
     Axis ax;
-    ax.plot(std::make_shared<LinePlot>(std::vector<double>{0, 1, 2}, std::vector<double>{0, std::nan(""), 2}));
+    ax.add<LinePlot>(std::vector<double>{0, 1, 2}, std::vector<double>{0, std::nan(""), 2});
     const std::string html = ax.render(RenderContext{}).html;
     EXPECT_FALSE(contains(html, "nan"));
     EXPECT_EQ(countOf(html, "class=\"gsp-seg\""), 0u);  // both segments touch the NaN
@@ -436,7 +435,7 @@ TEST(Svg2D, SegmentsShareOnePathPerStyle) {
     std::vector<double> x, y;
     for (int i = 0; i < 100; ++i) { x.push_back(i); y.push_back(i % 7); }
     Axis ax;
-    ax.plot(std::make_shared<LinePlot>(x, y));
+    ax.line(x, y);
     EXPECT_EQ(countOf(ax.render(RenderContext{}).html, "class=\"gsp-seg\""), 1u);
 }
 
@@ -445,7 +444,7 @@ TEST(Svg2D, LogScaleDropsNonPositiveSamplesWithoutNaN) {
     AxisSpec s;
     s.y.scale = Scale::Log;
     ax.setSpec(s);
-    ax.plot(scatter({0, 1, 2}, {-1, 10, 1000}));
+    ax.scatter({0, 1, 2}, {-1, 10, 1000});
     const std::string html = ax.render(RenderContext{}).html;
     EXPECT_EQ(countOf(html, "<circle"), 2u);
     EXPECT_FALSE(contains(html, "nan"));
@@ -455,7 +454,7 @@ TEST(Svg2D, SaveSvgIsStandalone) {
     const auto dir = tempDir("svg");
     Axis ax;
     ax.setTitle("t");
-    ax.plot(scatter({0, 1}, {0, 1}));
+    ax.scatter({0, 1}, {0, 1});
     ax.saveSvg((dir / "a.svg").string());
     const std::string svg = slurp(dir / "a.svg");
     EXPECT_EQ(svg.rfind("<?xml", 0), 0u);
@@ -538,7 +537,7 @@ TEST(FigureTest, AssetsAreEmittedOnceByKey) {
     fig.setSubplot(1, 3);
     for (uint32_t i = 0; i < 3; ++i) {
         fig.subplot(i).setView("test_assets");
-        fig.subplot(i).plot(scatter({0}, {0}));
+        fig.subplot(i).scatter({0}, {0});
     }
     const std::string html = fig.render();
     EXPECT_EQ(countOf(html, "src=\"/assets/three.js\""), 1u);
@@ -552,7 +551,7 @@ TEST(FigureTest, InlineModeEmbedsRegistryDataAndFallsBackForGzip) {
     reg.add("lib", "window.libLoaded=1;</script><b>", "text/javascript");
     Figure fig;
     fig.subplot(0).setView("test_inline");
-    fig.subplot(0).plot(scatter({0}, {0}));
+    fig.subplot(0).scatter({0}, {0});
 
     RenderContext ctx;
     ctx.assetMode = AssetMode::Inline;
@@ -572,7 +571,7 @@ TEST(FigureTest, InlineModeEmbedsRegistryDataAndFallsBackForGzip) {
 TEST(FigureTest, MergedCellsGetGridSpan) {
     Figure fig;
     fig.setSubplot(2, 2);
-    fig.subplot({0, 1}).plot(scatter({0}, {0}));
+    fig.subplot({0, 1}).scatter({0}, {0});
     EXPECT_EQ(fig.numSubplots(), 3u);
     const std::string html = fig.render();
     EXPECT_EQ(countOf(html, "<div class=\"axis\""), 3u);
@@ -602,15 +601,6 @@ TEST(FigureTest, AxisTitleAppearsOnce) {
     EXPECT_EQ(countOf(fig.render(), "UniqueAxisTitle"), 1u);
 }
 
-TEST(FigureTest, CopyIsIndependentContainerButSharesAxes) {
-    Figure a("A");
-    Figure b(a);
-    b.setTitle("B");
-    EXPECT_EQ(a.title(), "A");
-    a.subplot(0).setTitle("shared");
-    EXPECT_EQ(b.subplot(0).title(), "shared");
-}
-
 TEST(FigureTest, PipelineAppliesToEveryAxisFragment) {
     Figure fig;
     fig.setSubplot(1, 2);
@@ -634,13 +624,12 @@ TEST(FigureTest, PipelineAppliesToEveryAxisFragment) {
 TEST(FigureManagerTest, ManagerSharesTheFigureItCreates) {
     auto& mgr = FigureManager::instance("test_share");
     auto fig = mgr.figure("first");
-    fig->setTitle("renamed");
-    fig->subplot(0).setTitle("axis");
+    fig.setTitle("renamed");
+    fig.subplot(0).setTitle("axis");
     EXPECT_EQ(mgr.count(), 1u);
-    EXPECT_EQ(mgr.getFigure(0)->title(), "renamed");
-    EXPECT_EQ(mgr.getFigure(0), fig);
-    EXPECT_THROW(mgr.getFigure(5), std::out_of_range);
-    EXPECT_THROW(mgr.addFigure(std::shared_ptr<Figure>()), std::invalid_argument);
+    EXPECT_EQ(mgr.get(0).title(), "renamed");
+    EXPECT_EQ(mgr.get(0).uid(), fig.uid());
+    EXPECT_THROW(mgr.get(5), std::out_of_range);
 }
 
 TEST(FigureManagerTest, MiddlewareAndAssetsReachFigures) {
@@ -654,8 +643,8 @@ TEST(FigureManagerTest, MiddlewareAndAssetsReachFigures) {
     cap->asset_key = "mgrlib";
     mgr.assets().add("mgrlib", "var m=1;", "text/javascript");
     auto fig = mgr.figure("p");
-    fig->subplot(0).setView("test_mgr_assets");
-    fig->subplot(0).plot(scatter({0}, {0}));
+    fig.subplot(0).setView("test_mgr_assets");
+    fig.subplot(0).scatter({0}, {0});
 
     EXPECT_TRUE(contains(mgr.renderFigure(0), "<!--mgr-mw-->"));
     RenderContext ctx;
@@ -666,14 +655,14 @@ TEST(FigureManagerTest, MiddlewareAndAssetsReachFigures) {
 TEST(FigureManagerTest, ConcurrentAddAndRender) {
     auto& mgr = FigureManager::instance("test_concurrent");
     auto fig0 = mgr.figure("seed");
-    fig0->subplot(0).plot(scatter({0, 1}, {0, 1}));
+    fig0.subplot(0).scatter({0, 1}, {0, 1});
     std::atomic<bool> stop{false};
     std::vector<std::thread> ts;
     ts.emplace_back([&] {
         for (int i = 0; i < 100; ++i) {
             auto f = mgr.figure("f" + std::to_string(i));
-            f->setSubplot(1, 2);
-            f->subplot(0).plot(scatter({double(i)}, {1.0}));
+            f.setSubplot(1, 2);
+            f.subplot(0).scatter({double(i)}, {1.0});
         }
         stop = true;
     });
@@ -687,7 +676,7 @@ TEST(FigureManagerTest, ConcurrentAddAndRender) {
     }
     ts.emplace_back([&] {
         int i = 0;
-        while (!stop) fig0->subplot(0).plot(scatter({double(i)}, {double(i++)})), fig0->subplot(0).clear();
+        while (!stop) fig0.subplot(0).scatter({double(i)}, {double(i++)}), fig0.subplot(0).clear();
     });
     for (auto& t : ts) t.join();
     EXPECT_EQ(mgr.count(), 101u);
@@ -697,10 +686,10 @@ TEST(FigureManagerTest, SaveWorksWithoutAServer) {
     const auto dir = tempDir("save");
     FigureManager& mgr = FigureManager::instance("test_save");
     auto f1 = mgr.figure("One");
-    f1->subplot(0).plot(scatter({0, 1}, {0, 1}));
+    f1.subplot(0).scatter({0, 1}, {0, 1});
     auto f2 = mgr.figure("Two");
-    f2->setSubplot(1, 2);
-    f2->subplot(1).plot(std::make_shared<LinePlot>(std::vector<double>{0, 1}, std::vector<double>{1, 0}));
+    f2.setSubplot(1, 2);
+    f2.subplot(1).add<LinePlot>(std::vector<double>{0, 1}, std::vector<double>{1, 0});
 
     mgr.saveDir((dir / "site").string());
     ASSERT_TRUE(fs::exists(dir / "site" / "index.html"));
@@ -718,9 +707,9 @@ TEST(FigureManagerTest, SaveWorksWithoutAServer) {
     EXPECT_TRUE(fs::exists(dir / "report-figure-2.html"));
     EXPECT_TRUE(contains(slurp(dir / "report.html"), "report-figure-1.html"));
 
-    f1->saveHtml((dir / "one.html").string());
+    f1.saveHtml((dir / "one.html").string());
     EXPECT_TRUE(contains(slurp(dir / "one.html"), "<svg"));
-    EXPECT_THROW(f1->saveHtml((dir / "x" / "y" / "z.html").string()), std::runtime_error);
+    EXPECT_THROW(f1.saveHtml((dir / "x" / "y" / "z.html").string()), std::runtime_error);
 }
 
 // ---------------------------------------------------------------------------
@@ -782,9 +771,8 @@ TEST(GraphPlotTest, SignalSizeIsChecked) {
 TEST(GraphPlotTest, RendersInSvg2DWithoutWarningsAndWithTooltips) {
     SmallGraph g;
     Axis ax;
-    auto gp = std::make_shared<GraphPlot>(g.graph, g.signal);
-    gp->setTooltip([](uint32_t i, double v, const std::string&) { return "n" + std::to_string(i) + "=" + std::to_string(int(v * 100)); });
-    ax.plot(gp);
+    GraphPlot& gp = ax.graph(g.graph, g.signal);
+    gp.setTooltip([](uint32_t i, double v, const std::string&) { return "n" + std::to_string(i) + "=" + std::to_string(int(v * 100)); });
     const Fragment f = ax.render(RenderContext{});
     EXPECT_TRUE(f.warnings.empty());
     EXPECT_EQ(countOf(f.html, "<circle"), 8u);  // 4 nodes + 4 stem tips
@@ -805,7 +793,7 @@ TEST(SceneViewsTest, GraphAxisRendersInEveryView) {
     for (const char* key : {"svg", "webgl"}) {
         SmallGraph g;
         Axis ax;
-        ax.plot(std::make_shared<GraphPlot>(g.graph, g.signal));
+        ax.add<GraphPlot>(g.graph, g.signal);
         ax.setView(key);
         const Fragment f = ax.render(RenderContext{});
         EXPECT_TRUE(f.warnings.empty()) << key;
@@ -819,7 +807,7 @@ TEST(SceneViewsTest, GraphAxisRendersInEveryView) {
 
 TEST(SceneViewsTest, TwoDPlotGetsAToolbarUnlessSwitchedOff) {
     Axis on;
-    on.plot(scatter({0, 1, 2}, {0, 1, 4}));
+    on.scatter({0, 1, 2}, {0, 1, 4});
     const Fragment f = on.render(RenderContext{});
     EXPECT_TRUE(contains(f.html, "data-mode=\"svg2d\""));
     EXPECT_TRUE(contains(f.html, "data-gsp-plot2d"));  // limits and scales for the viewer
@@ -829,7 +817,7 @@ TEST(SceneViewsTest, TwoDPlotGetsAToolbarUnlessSwitchedOff) {
     EXPECT_TRUE(has_js);
 
     Axis off;
-    off.plot(scatter({0, 1, 2}, {0, 1, 4}));
+    off.scatter({0, 1, 2}, {0, 1, 4});
     off.setToolbar(false);
     const Fragment g = off.render(RenderContext{});
     EXPECT_TRUE(contains(g.html, "<svg"));
@@ -840,10 +828,8 @@ TEST(SceneViewsTest, TwoDPlotGetsAToolbarUnlessSwitchedOff) {
 
 TEST(SceneViewsTest, LegendEntriesAndSwitches) {
     Axis ax;
-    auto line = scatter({0, 1, 2}, {0, 1, 4});
-    line->setLabel("speed");
-    ax.plot(line);
-    ax.plot(scatter({0, 1}, {1, 0}));
+    ax.scatter({0, 1, 2}, {0, 1, 4}).setLabel("speed");
+    ax.scatter({0, 1}, {1, 0});
     const std::string html = ax.render(RenderContext{}).html;
     EXPECT_TRUE(contains(html, "\"legend\":true"));
     EXPECT_TRUE(contains(html, "\"label\":\"speed\""));   // the plot's own label
@@ -852,7 +838,7 @@ TEST(SceneViewsTest, LegendEntriesAndSwitches) {
     EXPECT_TRUE(contains(html, "data-i=\"1\""));
 
     Axis off;
-    off.plot(scatter({0, 1}, {0, 1}));
+    off.scatter({0, 1}, {0, 1});
     off.setLegend(false);
     EXPECT_TRUE(contains(off.render(RenderContext{}).html, "\"legend\":false"));
 }
@@ -860,7 +846,7 @@ TEST(SceneViewsTest, LegendEntriesAndSwitches) {
 TEST(SceneViewsTest, SvgViewDrawsTheSceneWithoutScript) {
     SmallGraph g;
     Axis ax;
-    ax.plot(std::make_shared<GraphPlot>(g.graph, g.signal));
+    ax.add<GraphPlot>(g.graph, g.signal);
     const std::string path = "scene_view_test.svg";
     ax.saveSvg(path);
     std::ifstream in(path);
@@ -872,15 +858,15 @@ TEST(SceneViewsTest, SvgViewDrawsTheSceneWithoutScript) {
 
 TEST(SceneViewsTest, SignalStyleColorHasNoStemsAndAColorbar) {
     SmallGraph g;
-    auto gp = std::make_shared<GraphPlot>(g.graph, g.signal);
-    gp->setSignalStyle(SignalStyle::Color);
-    EXPECT_TRUE(gp->colorbar().has_value());
+    GraphPlot gp(g.graph, g.signal);
+    gp.setSignalStyle(SignalStyle::Color);
+    EXPECT_TRUE(gp.colorbar().has_value());
     size_t stems = 0;
-    for (const auto& p : *gp->primitives()) stems += std::holds_alternative<prim::Stem>(p) ? 1 : 0;
+    for (const auto& p : *gp.primitives()) stems += std::holds_alternative<prim::Stem>(p) ? 1 : 0;
     EXPECT_EQ(stems, 0u);
-    gp->setSignalStyle(SignalStyle::Both);
+    gp.setSignalStyle(SignalStyle::Both);
     stems = 0;
-    for (const auto& p : *gp->primitives()) stems += std::holds_alternative<prim::Stem>(p) ? 1 : 0;
+    for (const auto& p : *gp.primitives()) stems += std::holds_alternative<prim::Stem>(p) ? 1 : 0;
     EXPECT_EQ(stems, 4u);
 }
 
@@ -932,20 +918,21 @@ TEST(GraphPlotChannels, BadValuesThrow) {
 
 TEST(GraphPlotChannels, NodeColorBringsItsColorbarAndEdgesGetWidths) {
     SmallGraph g;
-    auto plot = std::make_shared<gsp::GraphPlot>(g.graph);
-    const auto n = plot->numNodes();
+    Axis ax;
+    gsp::GraphPlot& plot = ax.graph(g.graph);
+    const auto n = plot.numNodes();
     std::vector<double> community(n, 2.0);
     community[0] = 5.0;
-    plot->setNodeColor(community);
-    const auto bar = plot->colorbar();
+    plot.setNodeColor(community);
+    const auto bar = plot.colorbar();
     ASSERT_TRUE(bar.has_value());
     EXPECT_EQ(bar->min.value(), 2.0);
     EXPECT_EQ(bar->max, 5.0);
-    EXPECT_EQ(pointsOf(*plot).front().color.value(), gsp::viridis(1.0));
+    EXPECT_EQ(pointsOf(plot).front().color.value(), gsp::viridis(1.0));
 
-    plot->setEdgeWidth([](std::uint32_t u, std::uint32_t v, double) { return double(u + v); }, 1.0, 3.0);
+    plot.setEdgeWidth([](std::uint32_t u, std::uint32_t v, double) { return double(u + v); }, 1.0, 3.0);
     double low = 100, high = 0;
-    for (const auto& p : *plot->primitives())
+    for (const auto& p : *plot.primitives())
         if (const auto* s = std::get_if<gsp::prim::Segment>(&p)) {
             low = std::min(low, s->width);
             high = std::max(high, s->width);
@@ -953,12 +940,35 @@ TEST(GraphPlotChannels, NodeColorBringsItsColorbarAndEdgesGetWidths) {
     EXPECT_EQ(low, 1.0);
     EXPECT_EQ(high, 3.0);
 
-    Axis ax;
-    ax.plot(plot);
     for (const char* view : {"svg", "webgl"}) {
         ax.setView(view);
         const auto f = ax.render(RenderContext{});
         EXPECT_TRUE(f.warnings.empty()) << view;
         EXPECT_TRUE(contains(f.html, "\"barMin\":2")) << view;
     }
+}
+
+TEST(PlotOwnership, FigureCopiesAndAddedFiguresShareState) {
+    Figure fig("a");
+    Figure copy = fig;
+    Figure moved = std::move(fig);
+    copy.setTitle("b");
+    EXPECT_EQ(moved.title(), "b");
+    EXPECT_EQ(fig.title(), "b");  // a moved-from handle stays usable
+    FigureManager& mgr = FigureManager::instance("handles");
+    mgr.add(copy);
+    copy.subplot(0).line({0, 1}, {1, 0});
+    EXPECT_EQ(mgr.get(0).subplot(0).plotCount(), 1u);
+}
+
+TEST(PlotOwnership, AxisCreatesEveryKindOfPlot) {
+    SmallGraph g;
+    Axis ax;
+    EXPECT_STREQ(ax.line({0}, {0}).typeName(), "line");
+    EXPECT_STREQ(ax.scatter({0}, {0}).typeName(), "scatter");
+    EXPECT_STREQ(ax.stem({0}, {0}).typeName(), "stem");
+    EXPECT_STREQ(ax.graph(g.graph).typeName(), "graph");
+    EXPECT_STREQ(ax.graph(g.graph, g.signal).typeName(), "graph");
+    EXPECT_STREQ(ax.plot("line", {{"x", "1"}, {"y", "2"}}).typeName(), "line");
+    EXPECT_EQ(ax.plotCount(), 6u);
 }

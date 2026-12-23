@@ -1,7 +1,7 @@
 // Figures and graph plots for Python; `libgsp.plot` names them.
 //     fig = plot.Figure("title")
-//     gp = plot.GraphPlot(graph).set_node_size(spectral.pagerank(graph), range=(3, 14))
-//     fig.subplot(0).set_view("webgl").plot(gp)
+//     gp = fig.subplot(0).set_view("webgl").graph(graph)
+//     gp.set_node_size(spectral.pagerank(graph), range=(3, 14))
 //     fig.save_html("graph.html")
 // A channel (set_node_size, set_node_color) takes a list, a float64 buffer, a Signal or a function of the node.
 
@@ -54,12 +54,24 @@ gsp::Channel channel_of(const nb::object& values, const Range& range, const std:
     return channel;
 }
 
+// Python keeps a plot alive on its own, also after Axis.clear().
+template <class P>
+std::shared_ptr<P> shared(P& plot) {
+    return std::static_pointer_cast<P>(plot.shared_from_this());
+}
+
 }  // namespace
 
 void bind_plots(nb::module_& m) {
     using gsp::GraphPlot;
-    nb::class_<GraphPlot>(m, "GraphPlot")
-        .def(nb::new_([](const gsp::BaseGraph& g) { return std::make_shared<GraphPlot>(g); }), "graph"_a)  // any kind
+    nb::class_<gsp::Plot>(m, "Plot")
+        .def("set_label", &gsp::Plot::setLabel, "label"_a, nb::rv_policy::reference)
+        .def("label", &gsp::Plot::label);
+    nb::class_<gsp::LinePlot, gsp::Plot>(m, "LinePlot");
+    nb::class_<gsp::ScatterPlot, gsp::Plot>(m, "ScatterPlot");
+    nb::class_<gsp::StemPlot, gsp::Plot>(m, "StemPlot");
+
+    nb::class_<GraphPlot, gsp::Plot>(m, "GraphPlot")
         .def("set_node_size", [](GraphPlot& p, nb::object v, Range range, std::optional<std::string> scale) -> GraphPlot& {
             return p.setNodeSize(channel_of(v, range, scale));
         }, "values"_a, "range"_a = nb::none(), "scale"_a = nb::none(), nb::rv_policy::reference)
@@ -72,15 +84,23 @@ void bind_plots(nb::module_& m) {
         .def("set_edge_width_by_weight", &GraphPlot::setEdgeWidthByWeight, "low"_a = 0.5, "high"_a = 4.0, nb::rv_policy::reference)
         .def("set_node_labels", &GraphPlot::setNodeLabels, "labels"_a, nb::rv_policy::reference);
 
+    using Values = std::vector<double>;
     nb::class_<gsp::Axis>(m, "Axis")
         .def("set_view", [](gsp::Axis& a, const std::string& view) -> gsp::Axis& {
             a.setView(view);
             return a;
         }, "view"_a, nb::rv_policy::reference)
-        .def("plot", [](gsp::Axis& a, std::shared_ptr<GraphPlot> p) -> gsp::Axis& {
-            a.plot(std::move(p));
-            return a;
-        }, "plot"_a, nb::rv_policy::reference);
+        .def("line", [](gsp::Axis& a, Values x, Values y, Values z) {
+            return shared(a.line(std::move(x), std::move(y), std::move(z)));
+        }, "x"_a, "y"_a, "z"_a = Values{})
+        .def("scatter", [](gsp::Axis& a, Values x, Values y, Values z) {
+            return shared(a.scatter(std::move(x), std::move(y), std::move(z)));
+        }, "x"_a, "y"_a, "z"_a = Values{})
+        .def("stem", [](gsp::Axis& a, Values x, Values y, Values z) {
+            return shared(a.stem(std::move(x), std::move(y), std::move(z)));
+        }, "x"_a, "y"_a, "z"_a = Values{})
+        .def("graph", [](gsp::Axis& a, const gsp::BaseGraph& g) { return shared(a.graph(g)); }, "graph"_a)  // any kind
+        .def("clear", &gsp::Axis::clear, nb::rv_policy::reference);
 
     nb::class_<gsp::Figure>(m, "Figure")
         .def(nb::init<const std::string&>(), "title"_a = "")

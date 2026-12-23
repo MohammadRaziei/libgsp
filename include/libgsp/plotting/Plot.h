@@ -27,7 +27,7 @@ namespace gsp {
 // How a graph signal is shown. Auto: stems for planar graphs, colour otherwise.
 enum class SignalStyle { Auto, Color, Stem, Both, None };
 
-class GSP_API Plot {
+class GSP_API Plot : public std::enable_shared_from_this<Plot> {
    public:
     Plot();
     virtual ~Plot();

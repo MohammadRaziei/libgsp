@@ -34,109 +34,121 @@ struct Cell {
 };
 }  // namespace
 
+struct Figure::Impl {
+    mutable std::mutex mtx;
+    const uint64_t uid = g_next_uid.fetch_add(1);
+    std::string title;
+    Theme theme = Theme::Auto;
+    FigureLayout layout;
+    std::vector<std::shared_ptr<Axis>> axes;
+    gsp::logging::Logger logger = gsp::logging::getLogger("Figure");
+
+    // all of these need `mtx` to be held
+    void remake() {
+        axes.clear();
+        axes.reserve(static_cast<size_t>(layout.rows) * layout.cols);
+        for (uint32_t i = 0; i < layout.rows * layout.cols; ++i) axes.push_back(std::make_shared<Axis>());
+    }
+    void resize(uint32_t r, uint32_t c) {
+        if (r == 0 || c == 0) throw std::invalid_argument("rows and cols must be at least 1");
+        layout.rows = r;
+        layout.cols = c;
+        remake();
+    }
+    uint32_t index(uint32_t r, uint32_t c) const {
+        if (r >= layout.rows || c >= layout.cols) throw std::out_of_range("subplot index (row, col) out of range");
+        return r * layout.cols + c;
+    }
+};
+
 // --- Constructor ---
-Figure::Figure(const std::string& title)
-    : _uid(g_next_uid.fetch_add(1)), _title(title), _logger(gsp::logging::getLogger("Figure")) {
-    resizeLocked(1, 1);
+Figure::Figure(const std::string& title) : _impl(std::make_shared<Impl>()) {
+    _impl->title = title;
+    _impl->resize(1, 1);
 }
 
-Figure::Figure(const Figure& other) : _uid(other._uid), _logger(other._logger) {
-    std::lock_guard<std::mutex> g(other._mtx);
-    _title = other._title;
-    _theme = other._theme;
-    _layout = other._layout;
-    _axes = other._axes;
-}
-
-Figure& Figure::operator=(const Figure& other) {
-    if (this == &other) return *this;
-    std::scoped_lock g(_mtx, other._mtx);
-    _title = other._title;
-    _theme = other._theme;
-    _layout = other._layout;
-    _axes = other._axes;
-    return *this;
-}
+uint64_t Figure::uid() const { return _impl->uid; }
 
 // --- Title ---
 Figure& Figure::setTheme(Theme t) {
-    std::lock_guard<std::mutex> g(_mtx);
-    _theme = t;
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    _impl->theme = t;
     return *this;
 }
 
 Theme Figure::theme() const {
-    std::lock_guard<std::mutex> g(_mtx);
-    return _theme;
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    return _impl->theme;
 }
 
 Figure& Figure::setTitle(const std::string& t) {
-    std::lock_guard<std::mutex> g(_mtx);
-    _title = t;
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    _impl->title = t;
     return *this;
 }
 
 std::string Figure::title() const {
-    std::lock_guard<std::mutex> g(_mtx);
-    return _title;
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    return _impl->title;
 }
 
 // --- Layout ---
 Figure& Figure::setSubplot(uint32_t r, uint32_t c) {
-    std::lock_guard<std::mutex> g(_mtx);
-    return resizeLocked(r, c);
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    _impl->resize(r, c);
+    return *this;
 }
 
 Figure& Figure::setLayout(FigureLayout l) {
     if (l.rows == 0 || l.cols == 0) throw std::invalid_argument("rows and cols must be at least 1");
-    std::lock_guard<std::mutex> g(_mtx);
-    _layout = std::move(l);
-    remakeLocked();
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    _impl->layout = std::move(l);
+    _impl->remake();
     return *this;
 }
 
 FigureLayout Figure::layout() const {
-    std::lock_guard<std::mutex> g(_mtx);
-    return _layout;
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    return _impl->layout;
 }
 
 uint32_t Figure::rows() const {
-    std::lock_guard<std::mutex> g(_mtx);
-    return _layout.rows;
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    return _impl->layout.rows;
 }
 
 uint32_t Figure::cols() const {
-    std::lock_guard<std::mutex> g(_mtx);
-    return _layout.cols;
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    return _impl->layout.cols;
 }
 
 uint32_t Figure::subplotCount() const {
-    std::lock_guard<std::mutex> g(_mtx);
-    return static_cast<uint32_t>(_axes.size());
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    return static_cast<uint32_t>(_impl->axes.size());
 }
 
 // --- Subplot access ---
 Axis& Figure::subplot(uint32_t i) {
-    std::lock_guard<std::mutex> g(_mtx);
-    if (i >= _axes.size()) {
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    if (i >= _impl->axes.size()) {
         throw std::out_of_range("subplot index out of range");
     }
-    return *_axes[i];
+    return *_impl->axes[i];
 }
 
 Axis& Figure::subplot(uint32_t r, uint32_t c) {
-    std::lock_guard<std::mutex> g(_mtx);
-    return *_axes.at(idxLocked(r, c));
+    std::lock_guard<std::mutex> g(_impl->mtx);
+    return *_impl->axes.at(_impl->index(r, c));
 }
 
 Axis& Figure::subplot(const std::set<uint32_t>& indices) {
     if (indices.empty()) {
         throw std::invalid_argument("Subplot indices set is empty.");
     }
-    std::lock_guard<std::mutex> g(_mtx);
+    std::lock_guard<std::mutex> g(_impl->mtx);
 
-    const uint32_t total = static_cast<uint32_t>(_axes.size());
-    const uint32_t grid_cols = _layout.cols;
+    const uint32_t total = static_cast<uint32_t>(_impl->axes.size());
+    const uint32_t grid_cols = _impl->layout.cols;
 
     // Validate all indices are in range
     for (uint32_t i : indices) {
@@ -162,11 +174,11 @@ Axis& Figure::subplot(const std::set<uint32_t>& indices) {
         throw std::invalid_argument("Indices do not form a contiguous rectangular block.");
     }
 
-    auto shared_axis = _axes[*indices.begin()];
+    auto shared_axis = _impl->axes[*indices.begin()];
 
     // Point all indices in the block to this shared axis
     for (uint32_t idx : indices) {
-        _axes[idx] = shared_axis;
+        _impl->axes[idx] = shared_axis;
     }
     return *shared_axis;
 }
@@ -180,11 +192,11 @@ std::string Figure::render(const RenderContext& base) const {
     FigureLayout layout;
     std::vector<std::shared_ptr<Axis>> axes;
     {
-        std::lock_guard<std::mutex> g(_mtx);
-        title = _title;
-        theme = _theme != Theme::Auto ? _theme : base.theme;
-        layout = _layout;
-        axes = _axes;
+        std::lock_guard<std::mutex> g(_impl->mtx);
+        title = _impl->title;
+        theme = _impl->theme != Theme::Auto ? _impl->theme : base.theme;
+        layout = _impl->layout;
+        axes = _impl->axes;
     }
 
     // distinct axes in grid order, each with the rectangle of cells it covers
@@ -211,7 +223,7 @@ std::string Figure::render(const RenderContext& base) const {
     for (size_t k = 0; k < cells.size(); ++k) {
         RenderContext ctx = base;
         ctx.theme = theme;
-        ctx.axis_id = "f" + std::to_string(_uid) + "a" + std::to_string(k);
+        ctx.axis_id = "f" + std::to_string(_impl->uid) + "a" + std::to_string(k);
         Fragment f = cells[k].axis->render(ctx);
         if (base.pipeline) f = base.pipeline->run(std::move(f), ctx);
 
@@ -238,7 +250,7 @@ std::string Figure::render(const RenderContext& base) const {
         }
         assets_html += assetTag(a, base.assetMode, &warnings);
     }
-    for (const auto& w : warnings) GSP_LOG(_logger, warning) << "figure '" << title << "': " << w;
+    for (const auto& w : warnings) GSP_LOG(_impl->logger, warning) << "figure '" << title << "': " << w;
 
     mustache::data view;
     view["title"] = title;
@@ -281,36 +293,10 @@ void Figure::saveHtml(const std::string& path) const {
     ofs << html;
 }
 
-// --- Private helpers ---
-Figure& Figure::resizeLocked(uint32_t r, uint32_t c) {
-    if (r == 0 || c == 0) {
-        throw std::invalid_argument("rows and cols must be at least 1");
-    }
-    _layout.rows = r;
-    _layout.cols = c;
-    remakeLocked();
-    return *this;
-}
-
-void Figure::remakeLocked() {
-    _axes.clear();
-    _axes.reserve(static_cast<size_t>(_layout.rows) * _layout.cols);
-    for (uint32_t i = 0; i < _layout.rows * _layout.cols; ++i) {
-        _axes.push_back(std::make_shared<Axis>());
-    }
-}
-
-uint32_t Figure::idxLocked(uint32_t r, uint32_t c) const {
-    if (r >= _layout.rows || c >= _layout.cols) {
-        throw std::out_of_range("subplot index (row, col) out of range");
-    }
-    return r * _layout.cols + c;
-}
-
 uint32_t Figure::numSubplots() const {
-    std::lock_guard<std::mutex> g(_mtx);
+    std::lock_guard<std::mutex> g(_impl->mtx);
     std::set<const Axis*> distinct;
-    for (const auto& a : _axes) distinct.insert(a.get());
+    for (const auto& a : _impl->axes) distinct.insert(a.get());
     return static_cast<uint32_t>(distinct.size());
 }
 

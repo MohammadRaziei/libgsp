@@ -42,20 +42,19 @@ def test_pagerank_sums_to_one(kind):
 
 def test_plot_channels_and_html(tmp_path):
     g = ring(graph.SparseGraph)
-    gp = plot.GraphPlot(g)
+    fig = plot.Figure("ring")
+    gp = fig.subplot(0).set_view("webgl").graph(g)
     assert gp.set_node_size(spectral.pagerank(g), range=(3, 14)) is gp
     gp.set_node_color(lambda i: i % 3).set_edge_width(lambda u, v, w: w).set_edge_width_by_weight()
     gp.set_node_labels([str(i) for i in range(12)])
     gp.set_node_size([1] * 12, scale="linear")
-    fig = plot.Figure("ring")
-    fig.subplot(0).set_view("webgl").plot(gp)
     path = tmp_path / "ring.html"
     fig.save_html(str(path))
     assert "barMin" in path.read_text(encoding="utf-8")
 
 
 def test_bad_values_are_errors():
-    gp = plot.GraphPlot(ring(graph.SparseGraph))
+    gp = plot.Figure().subplot(0).graph(ring(graph.SparseGraph))
     with pytest.raises(ValueError):
         gp.set_node_size([1.0])
     with pytest.raises(ValueError):
@@ -64,3 +63,12 @@ def test_bad_values_are_errors():
         gp.set_node_size("big")
     with pytest.raises(ValueError):
         plot.Figure().subplot(0).set_view("hybrid")
+
+
+def test_a_plot_outlives_the_axis_that_dropped_it():
+    ax = plot.Figure().subplot(0)
+    line = ax.line([0, 1], [1, 0]).set_label("kept")
+    ax.clear()
+    assert line.label() == "kept"
+    assert type(ax.scatter([0], [1])) is plot.ScatterPlot
+    assert type(ax.stem([0], [1])) is plot.StemPlot

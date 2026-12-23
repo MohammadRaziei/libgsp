@@ -21,11 +21,17 @@
 
 #include "libgsp/plotting/AxisSpec.h"
 #include "libgsp/plotting/Plot.h"
+#include "libgsp/plotting/Registry.h"
 #include "libgsp/plotting/Types.h"
 
 namespace gsp {
 
 enum class View { Svg, WebGL };
+
+class BaseGraph;
+class GraphPlot;
+template <typename T>
+class Signal;
 
 class GSP_API Axis {
    public:
@@ -58,12 +64,27 @@ class GSP_API Axis {
 
     // --- Plots (layers) ---
     // hold on (default): plot() adds a layer. hold off: plot() replaces all layers first.
-    Axis& plot(std::shared_ptr<Plot> p);
+    // The axis owns its plots. The returned reference is valid until clear(), or until the
+    // next added plot when holding is off.
+    LinePlot& line(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    ScatterPlot& scatter(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    StemPlot& stem(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    GraphPlot& graph(const BaseGraph& graph);
+    GraphPlot& graph(const BaseGraph& graph, const Signal<double>& signal);
+    // A plot by its PlotRegistry name.
+    Plot& plot(const std::string& type, const PlotRegistry::Config& config = {});
+    // Any Plot subclass, constructed from `args`.
+    template <class P, class... Args>
+    P& add(Args&&... args) {
+        auto p = std::make_shared<P>(std::forward<Args>(args)...);
+        P& ref = *p;
+        attach(std::move(p));
+        return ref;
+    }
     Axis& clear();
     Axis& hold(bool on = true);
     bool holding() const;
     size_t plotCount() const;
-    std::vector<std::shared_ptr<Plot>> plots() const;
 
     // --- Spec ---
     Axis& setSpec(const AxisSpec& spec);
@@ -95,6 +116,8 @@ class GSP_API Axis {
     void saveSvg(const std::string& path) const;  // standalone SVG of the current layers
 
    private:
+    void attach(std::shared_ptr<Plot> p);
+
     struct Impl;
     std::shared_ptr<Impl> _impl;
 };

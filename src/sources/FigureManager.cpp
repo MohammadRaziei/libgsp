@@ -73,10 +73,10 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr, const IndexLinks& lin
 
     mustache::data figures = mustache::list();
     for (size_t i = 0; i < n; ++i) {
-        const auto f = mgr.getFigure(i);
+        const auto f = mgr.get(i);
         mustache::data row;
         row.set("index1", std::to_string(i + 1));
-        row.set("title",  f->title());
+        row.set("title",  f.title());
         figures.push_back(row);
     }
     ctx.set("figures", figures);
@@ -205,20 +205,19 @@ FigureManager& FigureManager::instance(const std::string& name_ws) {
     return *(it->second);
 }
 
-std::shared_ptr<Figure> FigureManager::figure(const std::string& title) {
-    auto f = std::make_shared<Figure>(title);
-    addFigure(f);
+Figure FigureManager::figure(const std::string& title) {
+    Figure f(title);
+    add(f);
     return f;
 }
 
-size_t FigureManager::addFigure(std::shared_ptr<Figure> f) {
-    if (!f) throw std::invalid_argument("FigureManager::addFigure: null figure");
+size_t FigureManager::add(const Figure& figure) {
     std::lock_guard<std::mutex> lock(_mtx);
-    _figures.push_back(std::move(f));
+    _figures.push_back(figure);
     return _figures.size();
 }
 
-std::shared_ptr<Figure> FigureManager::getFigure(size_t i) const {
+Figure FigureManager::get(size_t i) const {
     std::lock_guard<std::mutex> lock(_mtx);
     return _figures.at(i);
 }
@@ -249,11 +248,17 @@ Theme FigureManager::theme() const {
 }
 
 std::string FigureManager::renderFigure(size_t i, RenderContext ctx) const {
-    const auto fig = getFigure(i);
+    const Figure fig = get(i);
     if (ctx.theme == Theme::Auto) ctx.theme = theme();
     ctx.pipeline = &_pipeline;
     ctx.assets = &_assets;
-    return fig->render(ctx);
+    return fig.render(ctx);
+}
+
+void serve(std::initializer_list<Figure> figures, int port, const std::string& host) {
+    FigureManager manager("serve");
+    for (const Figure& figure : figures) manager.add(figure);
+    manager.serve(port, host);
 }
 
 // ---------------- HTTP Server ----------------
