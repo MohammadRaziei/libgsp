@@ -13,8 +13,8 @@
 //   - build() creates the graph; a generator can be kept and built again (for example with other seeds)
 //
 //   auto g = gsp::graphs::Ring(100).build();                                  // gsp::SparseGraph
-//   auto d = gsp::graphs::Grid2d(8, 8).build<gsp::densematrix>();             // gsp::DenseGraph
-//   auto e = gsp::graphs::Grid2d(8, 8).buildDense();                          // the same, shorter
+//   auto d = gsp::graphs::Grid2d(8, 8).build<gsp::DenseGraph>();
+//   auto e = gsp::graphs::Grid2d(8, 8).build<gsp::EdgeGraph>();               // an edge list, no matrix
 //   auto r = gsp::graphs::ErdosRenyi(10000, 0.001).setSeed(7).build();
 //   auto m = gsp::graphs::TwoMoons(500).setNoise(0.1).setNeighbors(8).setSeed(3).build();
 //
@@ -40,7 +40,7 @@
 //     graph on every platform and standard library (they use gsp::DeterministicRandom, not <random>).
 //   - Invalid arguments throw std::invalid_argument, from the constructor or the setter that received them.
 //
-// The algorithms live in src/sources/GraphGenerators.cpp; build<Matrix>() only turns their result into a Graph.
+// The algorithms live in src/sources/GraphGenerators.cpp; build<G>() only turns their result into a graph.
 
 #include <cstdint>
 #include <memory>
@@ -51,6 +51,7 @@
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
 
+#include "libgsp/EdgeGraph.h"
 #include "libgsp/Graph.h"
 #include "libgsp/layout/Layout.h"
 #include "libgsp/utils/Export.h"
@@ -66,6 +67,29 @@ struct Topology {
     std::vector<Eigen::Triplet<double>> edges;
     Eigen::MatrixXd coords;  // num_nodes x 3, or empty when the family has no layout
 };
+
+/// The weight matrix type of a Graph<Matrix>.
+template <class G>
+struct MatrixOf {
+    static_assert(sizeof(G) == 0, "build<G>(): G is gsp::SparseGraph, gsp::DenseGraph or gsp::EdgeGraph");
+};
+template <class Matrix>
+struct MatrixOf<gsp::Graph<Matrix>> {
+    using type = Matrix;
+};
+
+/// Builds the undirected EdgeGraph described by `topology`: the edge list, no matrix.
+inline gsp::EdgeGraph assembleEdges(const Topology& topology) {
+    std::vector<gsp::Edge> edges;
+    edges.reserve(topology.edges.size());
+    for (const auto& e : topology.edges)
+        edges.emplace_back(static_cast<std::uint32_t>(e.row()), static_cast<std::uint32_t>(e.col()), e.value());
+    gsp::EdgeGraph graph(topology.num_nodes);
+    graph.setEdges(edges, false);
+    if (topology.coords.cols() == 3 && topology.coords.rows() == static_cast<Eigen::Index>(topology.num_nodes))
+        graph.setCoords(topology.coords);
+    return graph;
+}
 
 /// Builds the undirected Graph<Matrix> described by `topology`.
 template <class Matrix>
@@ -119,10 +143,13 @@ class GSP_API GraphGenerator {
 public:
     virtual ~GraphGenerator() = default;
 
-    /// The graph, with the weight matrix type `Matrix` (sparse double matrix by default).
-    template <class Matrix = gsp::sparsematrix>
-    [[nodiscard]] gsp::Graph<Matrix> build() const {
-        return detail::assemble<Matrix>(laidOutTopology());
+    /// The graph, as the graph type `G`: gsp::SparseGraph (default), gsp::DenseGraph or gsp::EdgeGraph.
+    template <class G = gsp::SparseGraph>
+    [[nodiscard]] G build() const {
+        if constexpr (std::is_same_v<G, gsp::EdgeGraph>)
+            return detail::assembleEdges(laidOutTopology());
+        else
+            return detail::assemble<typename detail::MatrixOf<G>::type>(laidOutTopology());
     }
 
     /// Places the nodes with `layout` (a copy is kept), instead of the natural layout of the family, if it has one.
@@ -149,9 +176,6 @@ public:
         drop_coords_ = true;
         return *this;
     }
-
-    /// Shorthand of build<gsp::densematrix>(), for callers without templates (and for the Python bindings).
-    [[nodiscard]] gsp::Graph<gsp::densematrix> buildDense() const { return build<gsp::densematrix>(); }
 
 protected:
     GraphGenerator() = default;

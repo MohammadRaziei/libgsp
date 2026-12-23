@@ -49,8 +49,7 @@ void def_set(nb::class_<L, gl::Layout>& cls, const char* name, L& (L::*fn)(T), c
 
 void bind_layouts(nb::module_& m) {
     nb::class_<gl::Layout>(m, "Layout", "Computes node coordinates: an n x 3 Array.")
-        .def("compute", [](const gl::Layout& l, const gsp::SparseGraph& g) { return gsp_py::to_array(l.compute(g)); }, "graph"_a)
-        .def("compute", [](const gl::Layout& l, const gsp::DenseGraph& g) { return gsp_py::to_array(l.compute(g)); }, "graph"_a)
+        .def("compute", [](const gl::Layout& l, const gsp::BaseGraph& g) { return gsp_py::to_array(l.compute(g)); }, "graph"_a)  // any kind
         .def("compute", [](const gl::Layout& l, std::uint32_t n, nb::object edges) {
             return gsp_py::to_array(l.compute(n, edges_of(edges)));
         }, "num_nodes"_a, "edges"_a);

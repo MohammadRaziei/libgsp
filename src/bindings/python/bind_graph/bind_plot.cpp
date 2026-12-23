@@ -59,8 +59,7 @@ gsp::Channel channel_of(const nb::object& values, const Range& range, const std:
 void bind_plots(nb::module_& m) {
     using gsp::GraphPlot;
     nb::class_<GraphPlot>(m, "GraphPlot")
-        .def(nb::new_([](const gsp::SparseGraph& g) { return std::make_shared<GraphPlot>(g); }), "graph"_a)
-        .def(nb::new_([](const gsp::DenseGraph& g) { return std::make_shared<GraphPlot>(g); }), "graph"_a)
+        .def(nb::new_([](const gsp::BaseGraph& g) { return std::make_shared<GraphPlot>(g); }), "graph"_a)  // any kind
         .def("set_node_size", [](GraphPlot& p, nb::object v, Range range, std::optional<std::string> scale) -> GraphPlot& {
             return p.setNodeSize(channel_of(v, range, scale));
         }, "values"_a, "range"_a = nb::none(), "scale"_a = nb::none(), nb::rv_policy::reference)

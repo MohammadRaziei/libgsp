@@ -450,7 +450,7 @@ TEST(LayoutGenerators, ALayoutSurvivesCopyingTheGeneratorAndDenseBuilds) {
     a.setLayout(gl::Spring().setDim(2));
     gg::ErdosRenyi b = a;
     EXPECT_EQ(Eigen::MatrixXd(a.build().coords()), Eigen::MatrixXd(b.build().coords()));
-    EXPECT_EQ(b.buildDense().coords().rows(), 50);
+    EXPECT_EQ(b.build<gsp::DenseGraph>().coords().rows(), 50);
 }
 
 // --- Auto ------------------------------------------------------------------------------------------------------
@@ -637,6 +637,18 @@ TEST(LayoutAuto, BigGraphsGetSparseStressFromGeneratorsAndStandalone) {
     const auto ba = gg::BarabasiAlbert(n, 2).setSeed(4).setLayout(gl::Auto().setDim(2)).build();
     EXPECT_EQ(Eigen::MatrixXd(ba.coords()), gl::SparseStress().setDim(2).setSeed(4).compute(ba));
     EXPECT_EQ(gl::Auto().setDim(2).setSeed(4).compute(ba), Eigen::MatrixXd(ba.coords()));
+}
+
+TEST(GeneratorsEdgeGraph, BuildsTheSameGraphWithoutAMatrix) {
+    auto generator = gg::BarabasiAlbert(80, 2);
+    generator.setSeed(3);
+    const auto sparse = generator.build();
+    const gsp::EdgeGraph edges = generator.build<gsp::EdgeGraph>();
+    static_assert(std::is_same_v<decltype(generator.build<gsp::EdgeGraph>()), gsp::EdgeGraph>);
+    ASSERT_EQ(edges.numNodes(), 80u);
+    EXPECT_EQ(Eigen::MatrixXd(edges.to<gsp::densematrix>().weights()), Eigen::MatrixXd(sparse.weights()));
+    EXPECT_EQ(Eigen::MatrixXd(edges.coords()), Eigen::MatrixXd(sparse.coords()));
+    EXPECT_EQ(gg::Ring(0).build<gsp::EdgeGraph>().numNodes(), 0u);
 }
 
 }  // namespace

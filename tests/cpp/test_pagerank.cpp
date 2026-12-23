@@ -35,7 +35,7 @@ void checkAllMethods(gsp::Graph<Matrix>& graph) {
 TEST(PageRank, MatchesTheReferenceOnSparseAndDenseGraphs) {
     auto sparse = gg::BarabasiAlbert(60, 2).setSeed(1).build();
     checkAllMethods(sparse);
-    auto dense = gg::BarabasiAlbert(60, 2).setSeed(1).buildDense();
+    auto dense = gg::BarabasiAlbert(60, 2).setSeed(1).build<gsp::DenseGraph>();
     checkAllMethods(dense);
 }
 

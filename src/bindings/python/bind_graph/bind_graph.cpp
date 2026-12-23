@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "graph_kinds.hpp"
+#include "libgsp/spectral/PageRank.h"
 #include "libgsp/Graph.h"
 #include "libgsp/iterators/EdgeGenerator.h"
 
@@ -229,6 +230,10 @@ void bind_graphs(nb::module_& m) {
     polybind::def_dispatch(m, both(), "degrees", gsp_py::graph_kinds, [](const auto& g) { return g.degrees(); }, "g"_a);
 
     // a new graph, of the same kind
+    polybind::def_dispatch(m, both(), "pagerank", gsp_py::graph_kinds, [](const auto& g, double damping) {
+        using Matrix = std::decay_t<decltype(g.weights())>;
+        return gsp::PageRank<Matrix>(g, damping).run();
+    }, "g"_a, "damping"_a = 0.85, "PageRank of the nodes (sums to 1).");
     polybind::def_dispatch(m, both(), "clone", gsp_py::graph_kinds, [](const auto& g) { return g.clone(); }, "g"_a);
     polybind::def_dispatch(m, both(), "add", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.add(other); }, "g"_a, "other"_a);
     polybind::def_dispatch(m, both(), "mul", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.mul(other); }, "g"_a, "other"_a);

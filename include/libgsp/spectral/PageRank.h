@@ -29,7 +29,7 @@ public:
     using Vector = gsp::types::densevector_m<Matrix>;
     using Scalar = typename Matrix::Scalar;
 
-    explicit PageRankBase(Graph<Matrix>& graph, double p) : PageRankBase(graph, p, "PageRankBase") {}
+    explicit PageRankBase(const Graph<Matrix>& graph, double p) : PageRankBase(graph, p, "PageRankBase") {}
     virtual ~PageRankBase() = default;
 
     [[nodiscard]] std::string method() const { return method_; }
@@ -53,7 +53,7 @@ public:
     }
 
 protected:
-    explicit PageRankBase(Graph<Matrix>& graph, double p, std::string method) :
+    explicit PageRankBase(const Graph<Matrix>& graph, double p, std::string method) :
             matrix_(graph.asymmetricNormalizedWeight()), num_nodes_(graph.numNodes()),
             method_(method), logger_(gsp::logging::getLogger(method)), p_(p) {
         if (!(p >= 0.0 && p <= 1.0)) throw std::invalid_argument("PageRank: p must be in [0, 1]");
@@ -91,7 +91,7 @@ public:
     using Vector = typename PageRankBase<Matrix>::Vector;
     using Scalar = typename PageRankBase<Matrix>::Scalar;
 
-    explicit PageRankPowerMethod(Graph<Matrix>& graph, double p=0.85) : PageRankBase<Matrix>(graph, p, "PageRankPowerMethod") {
+    explicit PageRankPowerMethod(const Graph<Matrix>& graph, double p=0.85) : PageRankBase<Matrix>(graph, p, "PageRankPowerMethod") {
     }
     Vector run() override {
         Vector x = Vector::Constant(this->num_nodes_, static_cast<Scalar>(1.0 / std::max<uint32_t>(this->num_nodes_, 1)));
@@ -134,10 +134,10 @@ public:
         const PageRankSpectra* owner_;
     };
 
-    explicit PageRankSpectra(Graph<Matrix>& graph, double p, int ncv) :
+    explicit PageRankSpectra(const Graph<Matrix>& graph, double p, int ncv) :
             PageRankBase<Matrix>(graph, p, "PageRankSpectra"), ncv_(ncv) {}
 
-    explicit PageRankSpectra(Graph<Matrix>& graph, double p=0.85) : PageRankSpectra(graph, p, 20) {}
+    explicit PageRankSpectra(const Graph<Matrix>& graph, double p=0.85) : PageRankSpectra(graph, p, 20) {}
 
     Vector run() override {
         const int n = static_cast<int>(this->num_nodes_);
@@ -178,7 +178,7 @@ enum class PageRankMethod {
 template <class Matrix>
 class PageRank {
 public:
-    explicit PageRank(Graph<Matrix>& graph, double p=0.85, PageRankMethod method = PageRankMethod::PowerMethod) {
+    explicit PageRank(const Graph<Matrix>& graph, double p=0.85, PageRankMethod method = PageRankMethod::PowerMethod) {
         switch (method) {
             case PageRankMethod::Base:
                 page_rank_method_ = std::make_shared<PageRankBase<Matrix>>(graph, p);

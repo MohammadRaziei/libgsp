@@ -73,7 +73,7 @@ TYPED_TEST_SUITE(GraphGeneratorsTest, MatrixTypes);
 // ---------------------------------------------------------------------------------------------------------------
 
 TYPED_TEST(GraphGeneratorsTest, Complete) {
-    auto g = gg::Complete(6).build<TypeParam>();
+    auto g = gg::Complete(6).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 6u);
     EXPECT_FALSE(g.isDirected());
@@ -83,7 +83,7 @@ TYPED_TEST(GraphGeneratorsTest, Complete) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, Path) {
-    auto g = gg::Path(6).build<TypeParam>();
+    auto g = gg::Path(6).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), 5);
@@ -93,7 +93,7 @@ TYPED_TEST(GraphGeneratorsTest, Path) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, Ring) {
-    auto g = gg::Ring(8).build<TypeParam>();
+    auto g = gg::Ring(8).build<gsp::Graph<TypeParam>>();
     Eigen::MatrixXd w = denseWeights(g);
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), 8);
@@ -101,7 +101,7 @@ TYPED_TEST(GraphGeneratorsTest, Ring) {
     EXPECT_DOUBLE_EQ(w(0, 7), 1.0);
 
     // k neighbours on each side
-    w = denseWeights(gg::Ring(10, 2).build<TypeParam>());
+    w = denseWeights(gg::Ring(10, 2).build<gsp::Graph<TypeParam>>());
     EXPECT_EQ(countEdges(w), 20);
     for (int d : degreesOf(w)) EXPECT_EQ(d, 4);
 
@@ -110,13 +110,13 @@ TYPED_TEST(GraphGeneratorsTest, Ring) {
     EXPECT_NEAR(g.coord(2).y(), 1.0, 1e-12);
 
     // too many neighbours collapse to the complete graph, never to duplicate edges
-    w = denseWeights(gg::Ring(5, 10).build<TypeParam>());
+    w = denseWeights(gg::Ring(5, 10).build<gsp::Graph<TypeParam>>());
     EXPECT_EQ(countEdges(w), 10);
     EXPECT_DOUBLE_EQ(w.maxCoeff(), 1.0);
 }
 
 TYPED_TEST(GraphGeneratorsTest, Star) {
-    auto g = gg::Star(7).build<TypeParam>();
+    auto g = gg::Star(7).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(countEdges(w), 6);
     const auto d = degreesOf(w);
@@ -125,7 +125,7 @@ TYPED_TEST(GraphGeneratorsTest, Star) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, Grid2d) {
-    auto g = gg::Grid2d(3, 4).build<TypeParam>();
+    auto g = gg::Grid2d(3, 4).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 12u);
     EXPECT_TRUE(isSimpleUndirected(w));
@@ -144,20 +144,20 @@ TYPED_TEST(GraphGeneratorsTest, Grid2d) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, Torus) {
-    auto g = gg::Torus(3, 4).build<TypeParam>();
+    auto g = gg::Torus(3, 4).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), 24);
     for (int d : degreesOf(w)) EXPECT_EQ(d, 4);
 
     // degenerate sizes: no self loops and no double edges
-    const Eigen::MatrixXd small = denseWeights(gg::Torus(2, 2).build<TypeParam>());
+    const Eigen::MatrixXd small = denseWeights(gg::Torus(2, 2).build<gsp::Graph<TypeParam>>());
     EXPECT_TRUE(isSimpleUndirected(small));
     EXPECT_EQ(countEdges(small), 4);
 }
 
 TYPED_TEST(GraphGeneratorsTest, BalancedTree) {
-    auto g = gg::BalancedTree(2, 3).build<TypeParam>();
+    auto g = gg::BalancedTree(2, 3).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 15u);
     EXPECT_EQ(countEdges(w), 14);
@@ -169,9 +169,9 @@ TYPED_TEST(GraphGeneratorsTest, BalancedTree) {
     EXPECT_DOUBLE_EQ(w(0, 2), 1.0);
     EXPECT_DOUBLE_EQ(w(2, 6), 1.0);
 
-    EXPECT_EQ(gg::BalancedTree(3, 2).build<TypeParam>().numNodes(), 13u);
-    EXPECT_EQ(gg::BalancedTree(1, 4).build<TypeParam>().numNodes(), 5u);  // a path
-    EXPECT_EQ(gg::BalancedTree(2, 0).build<TypeParam>().numNodes(), 1u);  // a single root
+    EXPECT_EQ(gg::BalancedTree(3, 2).build<gsp::Graph<TypeParam>>().numNodes(), 13u);
+    EXPECT_EQ(gg::BalancedTree(1, 4).build<gsp::Graph<TypeParam>>().numNodes(), 5u);  // a path
+    EXPECT_EQ(gg::BalancedTree(2, 0).build<gsp::Graph<TypeParam>>().numNodes(), 1u);  // a single root
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -179,12 +179,12 @@ TYPED_TEST(GraphGeneratorsTest, BalancedTree) {
 // ---------------------------------------------------------------------------------------------------------------
 
 TYPED_TEST(GraphGeneratorsTest, ErdosRenyi) {
-    EXPECT_EQ(countEdges(denseWeights(gg::ErdosRenyi(30, 0.0).setSeed(1).build<TypeParam>())), 0);
-    EXPECT_EQ(countEdges(denseWeights(gg::ErdosRenyi(30, 1.0).setSeed(1).build<TypeParam>())), 30 * 29 / 2);
+    EXPECT_EQ(countEdges(denseWeights(gg::ErdosRenyi(30, 0.0).setSeed(1).build<gsp::Graph<TypeParam>>())), 0);
+    EXPECT_EQ(countEdges(denseWeights(gg::ErdosRenyi(30, 1.0).setSeed(1).build<gsp::Graph<TypeParam>>())), 30 * 29 / 2);
 
     const std::uint32_t n = 400;
     const double p = 0.05;
-    const Eigen::MatrixXd w = denseWeights(gg::ErdosRenyi(n, p).setSeed(11).build<TypeParam>());
+    const Eigen::MatrixXd w = denseWeights(gg::ErdosRenyi(n, p).setSeed(11).build<gsp::Graph<TypeParam>>());
     EXPECT_TRUE(isSimpleUndirected(w));
 
     const double pairs = n * (n - 1) / 2.0;
@@ -192,64 +192,64 @@ TYPED_TEST(GraphGeneratorsTest, ErdosRenyi) {
     EXPECT_NEAR(static_cast<double>(countEdges(w)), mean, 6 * sd);
 
     // reproducible for a seed, different for another one
-    EXPECT_EQ(w, denseWeights(gg::ErdosRenyi(n, p).setSeed(11).build<TypeParam>()));
-    EXPECT_NE(w, denseWeights(gg::ErdosRenyi(n, p).setSeed(12).build<TypeParam>()));
+    EXPECT_EQ(w, denseWeights(gg::ErdosRenyi(n, p).setSeed(11).build<gsp::Graph<TypeParam>>()));
+    EXPECT_NE(w, denseWeights(gg::ErdosRenyi(n, p).setSeed(12).build<gsp::Graph<TypeParam>>()));
 }
 
 TYPED_TEST(GraphGeneratorsTest, BarabasiAlbert) {
     const std::uint32_t n = 100, m = 3;
-    const Eigen::MatrixXd w = denseWeights(gg::BarabasiAlbert(n, m).setSeed(5).build<TypeParam>());
+    const Eigen::MatrixXd w = denseWeights(gg::BarabasiAlbert(n, m).setSeed(5).build<gsp::Graph<TypeParam>>());
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), m + (n - m - 1) * m);  // initial star + m edges per new node
     for (int d : degreesOf(w)) EXPECT_GE(d, 1);
-    EXPECT_EQ(w, denseWeights(gg::BarabasiAlbert(n, m).setSeed(5).build<TypeParam>()));
+    EXPECT_EQ(w, denseWeights(gg::BarabasiAlbert(n, m).setSeed(5).build<gsp::Graph<TypeParam>>()));
 
     // the hubs are much larger than m: the degree distribution is heavy tailed
     const auto d = degreesOf(w);
     EXPECT_GT(*std::max_element(d.begin(), d.end()), static_cast<int>(2 * m));
 
     // attach = n - 1: only the initial star
-    EXPECT_EQ(countEdges(denseWeights(gg::BarabasiAlbert(4, 3).build<TypeParam>())), 3);
+    EXPECT_EQ(countEdges(denseWeights(gg::BarabasiAlbert(4, 3).build<gsp::Graph<TypeParam>>())), 3);
 }
 
 TYPED_TEST(GraphGeneratorsTest, RandomRegular) {
     for (std::uint32_t d : {0u, 1u, 3u, 4u}) {
-        const Eigen::MatrixXd w = denseWeights(gg::RandomRegular(50, d).setSeed(3).build<TypeParam>());
+        const Eigen::MatrixXd w = denseWeights(gg::RandomRegular(50, d).setSeed(3).build<gsp::Graph<TypeParam>>());
         EXPECT_TRUE(isSimpleUndirected(w)) << "degree " << d;
         for (int deg : degreesOf(w)) EXPECT_EQ(deg, static_cast<int>(d));
     }
 
     // dense degrees are sampled through the complement
     for (std::uint32_t d : {7u, 9u, 11u}) {  // 11 = n - 1: the complete graph
-        const Eigen::MatrixXd w = denseWeights(gg::RandomRegular(12, d).setSeed(8).build<TypeParam>());
+        const Eigen::MatrixXd w = denseWeights(gg::RandomRegular(12, d).setSeed(8).build<gsp::Graph<TypeParam>>());
         EXPECT_TRUE(isSimpleUndirected(w)) << "degree " << d;
         for (int deg : degreesOf(w)) EXPECT_EQ(deg, static_cast<int>(d));
     }
 
-    EXPECT_EQ(denseWeights(gg::RandomRegular(40, 5).setSeed(9).build<TypeParam>()),
-              denseWeights(gg::RandomRegular(40, 5).setSeed(9).build<TypeParam>()));
+    EXPECT_EQ(denseWeights(gg::RandomRegular(40, 5).setSeed(9).build<gsp::Graph<TypeParam>>()),
+              denseWeights(gg::RandomRegular(40, 5).setSeed(9).build<gsp::Graph<TypeParam>>()));
 }
 
 TYPED_TEST(GraphGeneratorsTest, StochasticBlockModel) {
     // two cliques
     Eigen::MatrixXd w = denseWeights(
-        gg::StochasticBlockModel(std::vector<std::uint32_t>{30, 30}, 1.0, 0.0).build<TypeParam>());
+        gg::StochasticBlockModel(std::vector<std::uint32_t>{30, 30}, 1.0, 0.0).build<gsp::Graph<TypeParam>>());
     EXPECT_EQ(countEdges(w), 2 * (30 * 29 / 2));
     for (int d : degreesOf(w)) EXPECT_EQ(d, 29);
     EXPECT_DOUBLE_EQ(w.block(0, 30, 30, 30).sum(), 0.0);
 
     // complete bipartite
-    w = denseWeights(gg::StochasticBlockModel(std::vector<std::uint32_t>{20, 10}, 0.0, 1.0).build<TypeParam>());
+    w = denseWeights(gg::StochasticBlockModel(std::vector<std::uint32_t>{20, 10}, 0.0, 1.0).build<gsp::Graph<TypeParam>>());
     EXPECT_EQ(countEdges(w), 200);
     EXPECT_DOUBLE_EQ(w.block(0, 0, 20, 20).sum(), 0.0);
 
     // balanced block sizes: 7 nodes in 3 blocks -> 3, 2, 2
-    auto g = gg::StochasticBlockModel(7, 3, 1.0, 0.0).build<TypeParam>();
+    auto g = gg::StochasticBlockModel(7, 3, 1.0, 0.0).build<gsp::Graph<TypeParam>>();
     EXPECT_EQ(g.numNodes(), 7u);
     EXPECT_EQ(countEdges(denseWeights(g)), 3 + 1 + 1);
 
     // mixed probabilities: communities are denser inside than across
-    w = denseWeights(gg::StochasticBlockModel(200, 2, 0.3, 0.02).setSeed(4).build<TypeParam>());
+    w = denseWeights(gg::StochasticBlockModel(200, 2, 0.3, 0.02).setSeed(4).build<gsp::Graph<TypeParam>>());
     EXPECT_TRUE(isSimpleUndirected(w));
     const double inside = w.block(0, 0, 100, 100).sum() + w.block(100, 100, 100, 100).sum();
     const double across = 2 * w.block(0, 100, 100, 100).sum();
@@ -268,7 +268,7 @@ TYPED_TEST(GraphGeneratorsTest, NearestNeighborsOnALine) {
     generator.setNeighbors(2).setWeighted(false);
 
     // either endpoint: the path plus {0, 2} and {7, 9}
-    Eigen::MatrixXd w = denseWeights(generator.build<TypeParam>());
+    Eigen::MatrixXd w = denseWeights(generator.build<gsp::Graph<TypeParam>>());
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), 9 + 2);
     EXPECT_DOUBLE_EQ(w(0, 2), 1.0);
@@ -276,12 +276,12 @@ TYPED_TEST(GraphGeneratorsTest, NearestNeighborsOnALine) {
 
     // both endpoints: only the path survives
     generator.setMutual(true);
-    w = denseWeights(generator.build<TypeParam>());
+    w = denseWeights(generator.build<gsp::Graph<TypeParam>>());
     EXPECT_EQ(countEdges(w), 9);
     EXPECT_DOUBLE_EQ(w(0, 2), 0.0);
 
     // the points become the layout
-    auto g = generator.build<TypeParam>();
+    auto g = generator.build<gsp::Graph<TypeParam>>();
     EXPECT_DOUBLE_EQ(g.coord(6).x(), 6.0);
     EXPECT_DOUBLE_EQ(g.coord(6).y(), 0.0);
 }
@@ -292,7 +292,7 @@ TYPED_TEST(GraphGeneratorsTest, NearestNeighborsKernelWeights) {
 
     gg::NearestNeighbors generator(points);
     generator.setNeighbors(1).setSigma(2.0);
-    const Eigen::MatrixXd w = denseWeights(generator.build<TypeParam>());
+    const Eigen::MatrixXd w = denseWeights(generator.build<gsp::Graph<TypeParam>>());
 
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_NEAR(w(0, 1), std::exp(-1.0 / 8.0), 1e-12);  // exp(-d^2 / (2 sigma^2)), d = 1
@@ -301,19 +301,19 @@ TYPED_TEST(GraphGeneratorsTest, NearestNeighborsKernelWeights) {
 
     // k larger than the number of other points is clamped
     generator.setNeighbors(50);
-    EXPECT_EQ(countEdges(denseWeights(generator.build<TypeParam>())), 3);
+    EXPECT_EQ(countEdges(denseWeights(generator.build<gsp::Graph<TypeParam>>())), 3);
 }
 
 TYPED_TEST(GraphGeneratorsTest, NearestNeighborsDuplicatePoints) {
     gg::NearestNeighbors generator(Eigen::MatrixXd::Zero(6, 2));  // all the same point
     generator.setNeighbors(2);
-    const Eigen::MatrixXd w = denseWeights(generator.build<TypeParam>());
+    const Eigen::MatrixXd w = denseWeights(generator.build<gsp::Graph<TypeParam>>());
     EXPECT_TRUE(isSimpleUndirected(w));
     for (int d : degreesOf(w)) EXPECT_GE(d, 2);
 }
 
 TYPED_TEST(GraphGeneratorsTest, Sensor) {
-    auto g = gg::Sensor(64).setSeed(2).build<TypeParam>();
+    auto g = gg::Sensor(64).setSeed(2).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 64u);
     EXPECT_TRUE(isSimpleUndirected(w));
@@ -327,24 +327,24 @@ TYPED_TEST(GraphGeneratorsTest, Sensor) {
         EXPECT_GE(g.coord(i).y(), 0.0);
         EXPECT_LT(g.coord(i).y(), 1.0);
     }
-    EXPECT_EQ(w, denseWeights(gg::Sensor(64).setSeed(2).build<TypeParam>()));
-    EXPECT_NE(w, denseWeights(gg::Sensor(64).setSeed(3).build<TypeParam>()));
+    EXPECT_EQ(w, denseWeights(gg::Sensor(64).setSeed(2).build<gsp::Graph<TypeParam>>()));
+    EXPECT_NE(w, denseWeights(gg::Sensor(64).setSeed(3).build<gsp::Graph<TypeParam>>()));
 }
 
 TYPED_TEST(GraphGeneratorsTest, SwissRollTwoMoonsSphere) {
-    auto roll = gg::SwissRoll(150).setNoise(0.1).setSeed(1).build<TypeParam>();
+    auto roll = gg::SwissRoll(150).setNoise(0.1).setSeed(1).build<gsp::Graph<TypeParam>>();
     EXPECT_EQ(roll.numNodes(), 150u);
     EXPECT_TRUE(isSimpleUndirected(denseWeights(roll)));
 
-    auto moons = gg::TwoMoons(101).setSeed(1).build<TypeParam>();
+    auto moons = gg::TwoMoons(101).setSeed(1).build<gsp::Graph<TypeParam>>();
     EXPECT_EQ(moons.numNodes(), 101u);
     EXPECT_TRUE(isSimpleUndirected(denseWeights(moons)));
 
     // without noise the two moons are far enough apart for a 3-nearest-neighbour graph to keep them separate
-    const Eigen::MatrixXd clean = denseWeights(gg::TwoMoons(200).setNoise(0.0).setNeighbors(3).setSeed(1).build<TypeParam>());
+    const Eigen::MatrixXd clean = denseWeights(gg::TwoMoons(200).setNoise(0.0).setNeighbors(3).setSeed(1).build<gsp::Graph<TypeParam>>());
     EXPECT_DOUBLE_EQ(clean.block(0, 100, 100, 100).sum(), 0.0);
 
-    auto ball = gg::Sphere(120).setSeed(1).build<TypeParam>();
+    auto ball = gg::Sphere(120).setSeed(1).build<gsp::Graph<TypeParam>>();
     EXPECT_TRUE(isSimpleUndirected(denseWeights(ball)));
     for (std::uint32_t i = 0; i < ball.numNodes(); ++i) {
         const auto c = ball.coord(i);
@@ -357,7 +357,7 @@ TYPED_TEST(GraphGeneratorsTest, SwissRollTwoMoonsSphere) {
 // ---------------------------------------------------------------------------------------------------------------
 
 TYPED_TEST(GraphGeneratorsTest, Wheel) {
-    auto g = gg::Wheel(6).build<TypeParam>();
+    auto g = gg::Wheel(6).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), 10);  // 5 spokes + 5 rim edges
@@ -366,14 +366,14 @@ TYPED_TEST(GraphGeneratorsTest, Wheel) {
     for (std::size_t i = 1; i < d.size(); ++i) EXPECT_EQ(d[i], 3);
     EXPECT_DOUBLE_EQ(w(1, 5), 1.0);  // the rim closes
 
-    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(4).build<TypeParam>())), 6);  // K4
-    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(3).build<TypeParam>())), 3);  // a triangle
-    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(2).build<TypeParam>())), 1);
-    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(1).build<TypeParam>())), 0);
+    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(4).build<gsp::Graph<TypeParam>>())), 6);  // K4
+    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(3).build<gsp::Graph<TypeParam>>())), 3);  // a triangle
+    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(2).build<gsp::Graph<TypeParam>>())), 1);
+    EXPECT_EQ(countEdges(denseWeights(gg::Wheel(1).build<gsp::Graph<TypeParam>>())), 0);
 }
 
 TYPED_TEST(GraphGeneratorsTest, CompleteBipartite) {
-    auto g = gg::CompleteBipartite(3, 4).build<TypeParam>();
+    auto g = gg::CompleteBipartite(3, 4).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 7u);
     EXPECT_TRUE(isSimpleUndirected(w));
@@ -384,11 +384,11 @@ TYPED_TEST(GraphGeneratorsTest, CompleteBipartite) {
     EXPECT_DOUBLE_EQ(w.block(0, 0, 3, 3).sum(), 0.0);
     EXPECT_DOUBLE_EQ(w.block(3, 3, 4, 4).sum(), 0.0);
 
-    EXPECT_EQ(countEdges(denseWeights(gg::CompleteBipartite(0, 5).build<TypeParam>())), 0);
+    EXPECT_EQ(countEdges(denseWeights(gg::CompleteBipartite(0, 5).build<gsp::Graph<TypeParam>>())), 0);
 }
 
 TYPED_TEST(GraphGeneratorsTest, Grid3d) {
-    auto g = gg::Grid3d(2, 3, 4).build<TypeParam>();
+    auto g = gg::Grid3d(2, 3, 4).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 24u);
     EXPECT_TRUE(isSimpleUndirected(w));
@@ -408,7 +408,7 @@ TYPED_TEST(GraphGeneratorsTest, Grid3d) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, Hypercube) {
-    auto g = gg::Hypercube(4).build<TypeParam>();
+    auto g = gg::Hypercube(4).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 16u);
     EXPECT_TRUE(isSimpleUndirected(w));
@@ -417,9 +417,9 @@ TYPED_TEST(GraphGeneratorsTest, Hypercube) {
     EXPECT_DOUBLE_EQ(w(0b0101, 0b0111), 1.0);  // differ in one bit
     EXPECT_DOUBLE_EQ(w(0b0101, 0b0110), 0.0);  // differ in two bits
 
-    EXPECT_EQ(gg::Hypercube(0).build<TypeParam>().numNodes(), 1u);
-    EXPECT_EQ(countEdges(denseWeights(gg::Hypercube(1).build<TypeParam>())), 1);
-    EXPECT_EQ(countEdges(denseWeights(gg::Hypercube(3).build<TypeParam>())), 12);
+    EXPECT_EQ(gg::Hypercube(0).build<gsp::Graph<TypeParam>>().numNodes(), 1u);
+    EXPECT_EQ(countEdges(denseWeights(gg::Hypercube(1).build<gsp::Graph<TypeParam>>())), 1);
+    EXPECT_EQ(countEdges(denseWeights(gg::Hypercube(3).build<gsp::Graph<TypeParam>>())), 12);
 
     // all the layout positions are different
     std::set<std::pair<double, double>> positions;
@@ -428,7 +428,7 @@ TYPED_TEST(GraphGeneratorsTest, Hypercube) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, RingOfCliques) {
-    auto g = gg::RingOfCliques(4, 5).build<TypeParam>();
+    auto g = gg::RingOfCliques(4, 5).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 20u);
     EXPECT_TRUE(isSimpleUndirected(w));
@@ -441,13 +441,13 @@ TYPED_TEST(GraphGeneratorsTest, RingOfCliques) {
     EXPECT_DOUBLE_EQ(w(19, 0), 1.0);   // the ring closes
     EXPECT_EQ(reachFrom(w, 0).first, 20);
 
-    EXPECT_EQ(countEdges(denseWeights(gg::RingOfCliques(5, 1).build<TypeParam>())), 5);   // a cycle
-    EXPECT_EQ(countEdges(denseWeights(gg::RingOfCliques(1, 4).build<TypeParam>())), 6);   // one K4
-    EXPECT_EQ(countEdges(denseWeights(gg::RingOfCliques(2, 3).build<TypeParam>())), 8);   // 3 + 3 + 2 bridges
+    EXPECT_EQ(countEdges(denseWeights(gg::RingOfCliques(5, 1).build<gsp::Graph<TypeParam>>())), 5);   // a cycle
+    EXPECT_EQ(countEdges(denseWeights(gg::RingOfCliques(1, 4).build<gsp::Graph<TypeParam>>())), 6);   // one K4
+    EXPECT_EQ(countEdges(denseWeights(gg::RingOfCliques(2, 3).build<gsp::Graph<TypeParam>>())), 8);   // 3 + 3 + 2 bridges
 }
 
 TYPED_TEST(GraphGeneratorsTest, Petersen) {
-    auto g = gg::Petersen().build<TypeParam>();
+    auto g = gg::Petersen().build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd a = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 10u);
     EXPECT_TRUE(isSimpleUndirected(a));
@@ -469,10 +469,10 @@ TYPED_TEST(GraphGeneratorsTest, Petersen) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, GeneralizedPetersen) {
-    EXPECT_EQ(denseWeights(gg::GeneralizedPetersen(5, 2).build<TypeParam>()), denseWeights(gg::Petersen().build<TypeParam>()));
+    EXPECT_EQ(denseWeights(gg::GeneralizedPetersen(5, 2).build<gsp::Graph<TypeParam>>()), denseWeights(gg::Petersen().build<gsp::Graph<TypeParam>>()));
 
     for (auto [n, k] : {std::pair<std::uint32_t, std::uint32_t>{6, 1}, {8, 3}, {7, 2}, {12, 5}}) {
-        auto g = gg::GeneralizedPetersen(n, k).build<TypeParam>();
+        auto g = gg::GeneralizedPetersen(n, k).build<gsp::Graph<TypeParam>>();
         const Eigen::MatrixXd w = denseWeights(g);
         EXPECT_EQ(g.numNodes(), 2 * n) << n << "," << k;
         EXPECT_TRUE(isSimpleUndirected(w)) << n << "," << k;
@@ -482,7 +482,7 @@ TYPED_TEST(GraphGeneratorsTest, GeneralizedPetersen) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, Rook) {
-    auto g = gg::Rook(3, 4).build<TypeParam>();
+    auto g = gg::Rook(3, 4).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_EQ(g.numNodes(), 12u);
     EXPECT_TRUE(isSimpleUndirected(w));
@@ -494,13 +494,13 @@ TYPED_TEST(GraphGeneratorsTest, Rook) {
     EXPECT_DOUBLE_EQ(g.coord(7).x(), 3.0);
     EXPECT_DOUBLE_EQ(g.coord(7).y(), 1.0);
 
-    EXPECT_EQ(countEdges(denseWeights(gg::Rook(1, 5).build<TypeParam>())), 10);  // K5
-    EXPECT_EQ(countEdges(denseWeights(gg::Rook(2, 2).build<TypeParam>())), 4);   // a 4-cycle
-    for (int d : degreesOf(denseWeights(gg::Rook(8, 8).build<TypeParam>()))) EXPECT_EQ(d, 14);  // the chessboard
+    EXPECT_EQ(countEdges(denseWeights(gg::Rook(1, 5).build<gsp::Graph<TypeParam>>())), 10);  // K5
+    EXPECT_EQ(countEdges(denseWeights(gg::Rook(2, 2).build<gsp::Graph<TypeParam>>())), 4);   // a 4-cycle
+    for (int d : degreesOf(denseWeights(gg::Rook(8, 8).build<gsp::Graph<TypeParam>>()))) EXPECT_EQ(d, 14);  // the chessboard
 }
 
 TYPED_TEST(GraphGeneratorsTest, Circulant) {
-    auto g = gg::Circulant(10, {1, 3}).build<TypeParam>();
+    auto g = gg::Circulant(10, {1, 3}).build<gsp::Graph<TypeParam>>();
     const Eigen::MatrixXd w = denseWeights(g);
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), 20);
@@ -509,39 +509,39 @@ TYPED_TEST(GraphGeneratorsTest, Circulant) {
     for (int j : {2, 4, 5, 6, 8}) EXPECT_DOUBLE_EQ(w(0, j), 0.0) << j;
 
     // offsets d and n - d are the same; ring = consecutive offsets
-    EXPECT_EQ(denseWeights(gg::Circulant(10, {9}).build<TypeParam>()), denseWeights(gg::Ring(10).build<TypeParam>()));
-    EXPECT_EQ(denseWeights(gg::Circulant(12, {1, 2, 3}).build<TypeParam>()), denseWeights(gg::Ring(12, 3).build<TypeParam>()));
-    EXPECT_EQ(denseWeights(gg::Circulant(10, {2, 2, 8}).build<TypeParam>()), denseWeights(gg::Circulant(10, {2}).build<TypeParam>()));
+    EXPECT_EQ(denseWeights(gg::Circulant(10, {9}).build<gsp::Graph<TypeParam>>()), denseWeights(gg::Ring(10).build<gsp::Graph<TypeParam>>()));
+    EXPECT_EQ(denseWeights(gg::Circulant(12, {1, 2, 3}).build<gsp::Graph<TypeParam>>()), denseWeights(gg::Ring(12, 3).build<gsp::Graph<TypeParam>>()));
+    EXPECT_EQ(denseWeights(gg::Circulant(10, {2, 2, 8}).build<gsp::Graph<TypeParam>>()), denseWeights(gg::Circulant(10, {2}).build<gsp::Graph<TypeParam>>()));
 
     // the diameter n / 2 is a perfect matching
-    const Eigen::MatrixXd matching = denseWeights(gg::Circulant(8, {4}).build<TypeParam>());
+    const Eigen::MatrixXd matching = denseWeights(gg::Circulant(8, {4}).build<gsp::Graph<TypeParam>>());
     EXPECT_EQ(countEdges(matching), 4);
     for (int d : degreesOf(matching)) EXPECT_EQ(d, 1);
 
-    EXPECT_EQ(countEdges(denseWeights(gg::Circulant(7, {}).build<TypeParam>())), 0);
+    EXPECT_EQ(countEdges(denseWeights(gg::Circulant(7, {}).build<gsp::Graph<TypeParam>>())), 0);
 }
 
 TYPED_TEST(GraphGeneratorsTest, Harary) {
     const std::vector<std::pair<std::uint32_t, std::uint32_t>> cases = {{10, 4}, {10, 3}, {11, 4}, {11, 2}, {12, 5},
                                                                         {7, 6},  {12, 11}, {10, 1}, {10, 0}, {9, 8}};
     for (auto [n, k] : cases) {
-        const Eigen::MatrixXd w = denseWeights(gg::Harary(n, k).build<TypeParam>());
+        const Eigen::MatrixXd w = denseWeights(gg::Harary(n, k).build<gsp::Graph<TypeParam>>());
         EXPECT_TRUE(isSimpleUndirected(w)) << n << "," << k;
         EXPECT_EQ(countEdges(w), static_cast<Eigen::Index>(n) * k / 2) << n << "," << k;
         for (int d : degreesOf(w)) EXPECT_EQ(d, static_cast<int>(k)) << n << "," << k;
     }
 
     // even degree: the ring with k / 2 neighbours on each side; odd degree: plus the diameters
-    EXPECT_EQ(denseWeights(gg::Harary(20, 6).build<TypeParam>()), denseWeights(gg::Ring(20, 3).build<TypeParam>()));
-    const Eigen::MatrixXd odd = denseWeights(gg::Harary(10, 3).build<TypeParam>());
+    EXPECT_EQ(denseWeights(gg::Harary(20, 6).build<gsp::Graph<TypeParam>>()), denseWeights(gg::Ring(20, 3).build<gsp::Graph<TypeParam>>()));
+    const Eigen::MatrixXd odd = denseWeights(gg::Harary(10, 3).build<gsp::Graph<TypeParam>>());
     EXPECT_DOUBLE_EQ(odd(0, 5), 1.0);
     EXPECT_DOUBLE_EQ(odd(3, 8), 1.0);
     EXPECT_DOUBLE_EQ(odd(0, 1), 1.0);
     EXPECT_DOUBLE_EQ(odd(0, 2), 0.0);
 
     // k = n - 1 is the complete graph
-    EXPECT_EQ(denseWeights(gg::Harary(12, 11).build<TypeParam>()), denseWeights(gg::Complete(12).build<TypeParam>()));
-    EXPECT_EQ(gg::Harary(0, 0).build<TypeParam>().numNodes(), 0u);
+    EXPECT_EQ(denseWeights(gg::Harary(12, 11).build<gsp::Graph<TypeParam>>()), denseWeights(gg::Complete(12).build<gsp::Graph<TypeParam>>()));
+    EXPECT_EQ(gg::Harary(0, 0).build<gsp::Graph<TypeParam>>().numNodes(), 0u);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -549,36 +549,36 @@ TYPED_TEST(GraphGeneratorsTest, Harary) {
 // ---------------------------------------------------------------------------------------------------------------
 
 TYPED_TEST(GraphGeneratorsTest, WattsStrogatzWithoutRewiringIsTheLattice) {
-    const Eigen::MatrixXd w = denseWeights(gg::WattsStrogatz(100, 4, 0.0).build<TypeParam>());
-    EXPECT_EQ(w, denseWeights(gg::Ring(100, 2).build<TypeParam>()));
+    const Eigen::MatrixXd w = denseWeights(gg::WattsStrogatz(100, 4, 0.0).build<gsp::Graph<TypeParam>>());
+    EXPECT_EQ(w, denseWeights(gg::Ring(100, 2).build<gsp::Graph<TypeParam>>()));
 }
 
 TYPED_TEST(GraphGeneratorsTest, WattsStrogatzRewiring) {
     const std::uint32_t n = 100, k = 4;
     for (double p : {0.1, 0.5, 1.0}) {
-        const Eigen::MatrixXd w = denseWeights(gg::WattsStrogatz(n, k, p).setSeed(3).build<TypeParam>());
+        const Eigen::MatrixXd w = denseWeights(gg::WattsStrogatz(n, k, p).setSeed(3).build<gsp::Graph<TypeParam>>());
         EXPECT_TRUE(isSimpleUndirected(w)) << "p = " << p;
         EXPECT_EQ(countEdges(w), n * k / 2) << "p = " << p;  // rewiring keeps the number of edges
-        EXPECT_EQ(w, denseWeights(gg::WattsStrogatz(n, k, p).setSeed(3).build<TypeParam>()));
+        EXPECT_EQ(w, denseWeights(gg::WattsStrogatz(n, k, p).setSeed(3).build<gsp::Graph<TypeParam>>()));
     }
-    EXPECT_NE(denseWeights(gg::WattsStrogatz(n, k, 0.5).setSeed(3).build<TypeParam>()),
-              denseWeights(gg::WattsStrogatz(n, k, 0.5).setSeed(4).build<TypeParam>()));
+    EXPECT_NE(denseWeights(gg::WattsStrogatz(n, k, 0.5).setSeed(3).build<gsp::Graph<TypeParam>>()),
+              denseWeights(gg::WattsStrogatz(n, k, 0.5).setSeed(4).build<gsp::Graph<TypeParam>>()));
 
     // the lattice edges that survive: with p = 0.1 about 90 % of them
-    const Eigen::MatrixXd lattice = denseWeights(gg::Ring(n, k / 2).build<TypeParam>());
-    const Eigen::MatrixXd w = denseWeights(gg::WattsStrogatz(n, k, 0.1).setSeed(3).build<TypeParam>());
+    const Eigen::MatrixXd lattice = denseWeights(gg::Ring(n, k / 2).build<gsp::Graph<TypeParam>>());
+    const Eigen::MatrixXd w = denseWeights(gg::WattsStrogatz(n, k, 0.1).setSeed(3).build<gsp::Graph<TypeParam>>());
     const double kept = (lattice.array() * w.array()).sum() / 2.0;
     EXPECT_GT(kept, 0.75 * n * k / 2);
     EXPECT_LT(kept, n * k / 2.0);
 
     // a node that is adjacent to all the others cannot be rewired: for k = n - 1 the complete graph stays complete
-    EXPECT_EQ(countEdges(denseWeights(gg::WattsStrogatz(7, 6, 1.0).build<TypeParam>())), 21);
+    EXPECT_EQ(countEdges(denseWeights(gg::WattsStrogatz(7, 6, 1.0).build<gsp::Graph<TypeParam>>())), 21);
 }
 
 TYPED_TEST(GraphGeneratorsTest, WattsStrogatzIsASmallWorld) {
     // a lattice of 200 nodes with 2 neighbours on each side has diameter 50; a few shortcuts make it tiny
-    const Eigen::MatrixXd lattice = denseWeights(gg::WattsStrogatz(200, 4, 0.0).build<TypeParam>());
-    const Eigen::MatrixXd small_world = denseWeights(gg::WattsStrogatz(200, 4, 0.2).setSeed(1).build<TypeParam>());
+    const Eigen::MatrixXd lattice = denseWeights(gg::WattsStrogatz(200, 4, 0.0).build<gsp::Graph<TypeParam>>());
+    const Eigen::MatrixXd small_world = denseWeights(gg::WattsStrogatz(200, 4, 0.2).setSeed(1).build<gsp::Graph<TypeParam>>());
     EXPECT_EQ(reachFrom(lattice, 0).second, 50);
     const auto reach = reachFrom(small_world, 0);
     EXPECT_EQ(reach.first, 200);
@@ -587,11 +587,11 @@ TYPED_TEST(GraphGeneratorsTest, WattsStrogatzIsASmallWorld) {
 
 TYPED_TEST(GraphGeneratorsTest, NewmanWattsStrogatz) {
     const std::uint32_t n = 100, k = 4;
-    EXPECT_EQ(denseWeights(gg::NewmanWattsStrogatz(n, k, 0.0).build<TypeParam>()),
-              denseWeights(gg::Ring(n, k / 2).build<TypeParam>()));
+    EXPECT_EQ(denseWeights(gg::NewmanWattsStrogatz(n, k, 0.0).build<gsp::Graph<TypeParam>>()),
+              denseWeights(gg::Ring(n, k / 2).build<gsp::Graph<TypeParam>>()));
 
-    const Eigen::MatrixXd lattice = denseWeights(gg::Ring(n, k / 2).build<TypeParam>());
-    const Eigen::MatrixXd w = denseWeights(gg::NewmanWattsStrogatz(n, k, 0.5).setSeed(2).build<TypeParam>());
+    const Eigen::MatrixXd lattice = denseWeights(gg::Ring(n, k / 2).build<gsp::Graph<TypeParam>>());
+    const Eigen::MatrixXd w = denseWeights(gg::NewmanWattsStrogatz(n, k, 0.5).setSeed(2).build<gsp::Graph<TypeParam>>());
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_TRUE(((w - lattice).array() >= 0.0).all());  // no lattice edge is removed
     const Eigen::Index added = countEdges(w) - countEdges(lattice);
@@ -599,30 +599,30 @@ TYPED_TEST(GraphGeneratorsTest, NewmanWattsStrogatz) {
     // existing edge is repeated, not dropped), so about 100 +- 7 of them are added: stay within 6 standard deviations
     const double shortcuts = n * k / 2.0, sd = std::sqrt(shortcuts * 0.5 * 0.5);
     EXPECT_NEAR(static_cast<double>(added), shortcuts * 0.5, 6 * sd);
-    EXPECT_EQ(w, denseWeights(gg::NewmanWattsStrogatz(n, k, 0.5).setSeed(2).build<TypeParam>()));
+    EXPECT_EQ(w, denseWeights(gg::NewmanWattsStrogatz(n, k, 0.5).setSeed(2).build<gsp::Graph<TypeParam>>()));
 
     // all shortcuts: still simple (never a self loop or a duplicate)
-    EXPECT_TRUE(isSimpleUndirected(denseWeights(gg::NewmanWattsStrogatz(20, 4, 1.0).build<TypeParam>())));
+    EXPECT_TRUE(isSimpleUndirected(denseWeights(gg::NewmanWattsStrogatz(20, 4, 1.0).build<gsp::Graph<TypeParam>>())));
 }
 
 TYPED_TEST(GraphGeneratorsTest, RandomTree) {
     for (std::uint32_t n : {1u, 2u, 3u, 10u, 200u}) {
-        const Eigen::MatrixXd w = denseWeights(gg::RandomTree(n).setSeed(n).build<TypeParam>());
+        const Eigen::MatrixXd w = denseWeights(gg::RandomTree(n).setSeed(n).build<gsp::Graph<TypeParam>>());
         EXPECT_TRUE(isSimpleUndirected(w)) << n;
         EXPECT_EQ(countEdges(w), static_cast<Eigen::Index>(n) - 1) << n;
         EXPECT_EQ(reachFrom(w, 0).first, static_cast<int>(n)) << n;  // connected: a tree
     }
-    EXPECT_EQ(gg::RandomTree(0).build<TypeParam>().numNodes(), 0u);
+    EXPECT_EQ(gg::RandomTree(0).build<gsp::Graph<TypeParam>>().numNodes(), 0u);
 
-    const Eigen::MatrixXd w = denseWeights(gg::RandomTree(50).setSeed(1).build<TypeParam>());
-    EXPECT_EQ(w, denseWeights(gg::RandomTree(50).setSeed(1).build<TypeParam>()));
-    EXPECT_NE(w, denseWeights(gg::RandomTree(50).setSeed(2).build<TypeParam>()));
+    const Eigen::MatrixXd w = denseWeights(gg::RandomTree(50).setSeed(1).build<gsp::Graph<TypeParam>>());
+    EXPECT_EQ(w, denseWeights(gg::RandomTree(50).setSeed(1).build<gsp::Graph<TypeParam>>()));
+    EXPECT_NE(w, denseWeights(gg::RandomTree(50).setSeed(2).build<gsp::Graph<TypeParam>>()));
 }
 
 TYPED_TEST(GraphGeneratorsTest, RandomGeometricMatchesBruteForce) {
     for (std::uint32_t dimension : {1u, 2u, 3u}) {
         const double radius = dimension == 1 ? 0.02 : (dimension == 2 ? 0.12 : 0.25);
-        auto g = gg::RandomGeometric(300, radius).setDimension(dimension).setSeed(dimension).build<TypeParam>();
+        auto g = gg::RandomGeometric(300, radius).setDimension(dimension).setSeed(dimension).build<gsp::Graph<TypeParam>>();
         const Eigen::MatrixXd w = denseWeights(g);
         EXPECT_TRUE(isSimpleUndirected(w));
 
@@ -643,16 +643,16 @@ TYPED_TEST(GraphGeneratorsTest, RandomGeometricMatchesBruteForce) {
 }
 
 TYPED_TEST(GraphGeneratorsTest, RandomGeometricLimits) {
-    EXPECT_EQ(countEdges(denseWeights(gg::RandomGeometric(40, 0.0).build<TypeParam>())), 0);
-    EXPECT_EQ(countEdges(denseWeights(gg::RandomGeometric(40, 2.0).build<TypeParam>())), 40 * 39 / 2);  // diagonal < 2
+    EXPECT_EQ(countEdges(denseWeights(gg::RandomGeometric(40, 0.0).build<gsp::Graph<TypeParam>>())), 0);
+    EXPECT_EQ(countEdges(denseWeights(gg::RandomGeometric(40, 2.0).build<gsp::Graph<TypeParam>>())), 40 * 39 / 2);  // diagonal < 2
 
-    auto g = gg::RandomGeometric(30, 0.2).setDimension(2).setSeed(5).build<TypeParam>();
+    auto g = gg::RandomGeometric(30, 0.2).setDimension(2).setSeed(5).build<gsp::Graph<TypeParam>>();
     for (std::uint32_t i = 0; i < 30; ++i) {
         EXPECT_GE(g.coord(i).x(), 0.0);
         EXPECT_LT(g.coord(i).x(), 1.0);
         EXPECT_DOUBLE_EQ(g.coord(i).z(), 0.0);  // two-dimensional: no third coordinate
     }
-    EXPECT_EQ(denseWeights(g), denseWeights(gg::RandomGeometric(30, 0.2).setSeed(5).build<TypeParam>()));
+    EXPECT_EQ(denseWeights(g), denseWeights(gg::RandomGeometric(30, 0.2).setSeed(5).build<gsp::Graph<TypeParam>>()));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -661,12 +661,12 @@ TYPED_TEST(GraphGeneratorsTest, RandomGeometricLimits) {
 
 TEST(GraphGenerators, BuildDefaultsToSparseAndBuildDenseToDense) {
     static_assert(std::is_same_v<decltype(gg::Ring(5).build()), gsp::SparseGraph>);
-    static_assert(std::is_same_v<decltype(gg::Ring(5).build<gsp::sparsematrix>()), gsp::SparseGraph>);
-    static_assert(std::is_same_v<decltype(gg::Ring(5).build<gsp::densematrix>()), gsp::DenseGraph>);
-    static_assert(std::is_same_v<decltype(gg::Ring(5).buildDense()), gsp::DenseGraph>);
+    static_assert(std::is_same_v<decltype(gg::Ring(5).build<gsp::SparseGraph>()), gsp::SparseGraph>);
+    static_assert(std::is_same_v<decltype(gg::Ring(5).build<gsp::DenseGraph>()), gsp::DenseGraph>);
+    static_assert(std::is_same_v<decltype(gg::Ring(5).build<gsp::DenseGraph>()), gsp::DenseGraph>);
 
     const gsp::SparseGraph sparse = gg::Grid2d(4, 5).build();
-    const gsp::DenseGraph dense = gg::Grid2d(4, 5).buildDense();
+    const gsp::DenseGraph dense = gg::Grid2d(4, 5).build<gsp::DenseGraph>();
     EXPECT_EQ(denseWeights(sparse), denseWeights(dense));
 }
 
@@ -725,7 +725,7 @@ TEST(GraphGenerators, GeneratorsWorkThroughTheBaseClass) {
     const std::vector<std::uint32_t> sizes = {5, 20, 20, 20, 16, 10};
     for (std::size_t i = 0; i < generators.size(); ++i) {
         EXPECT_EQ(generators[i]->build().numNodes(), sizes[i]);
-        EXPECT_EQ(generators[i]->buildDense().numNodes(), sizes[i]);
+        EXPECT_EQ(generators[i]->template build<gsp::DenseGraph>().numNodes(), sizes[i]);
     }
 }
 

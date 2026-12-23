@@ -29,7 +29,7 @@ int main() {
     // a random graph has no natural layout: the generator places the nodes with a spring layout (as networkx.draw)
     gsp::SparseGraph graph = gsp::graphs::ErdosRenyi(1'000, 0.1)
                                  .setLayout(gsp::layout::Spring().setSeed(1))
-                                 .build<gsp::sparsematrix>();
+                                 .build<gsp::SparseGraph>();
     printf("graph: %u nodes, %lu edges\n", graph.numNodes(), graph.edges().size());
 
     // gsp::DenseGraph graph(4);
