@@ -16,7 +16,7 @@ option(GSP_BUILD_MEX "Build the MATLAB mex file" OFF)
 option(GSP_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 option(GSP_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
 option(GSP_BUILD_BENCHMARKS "Build the benchmarks" OFF)
-option(GSP_ENABLE_UML "Generate the UML diagrams (needs clang-uml)" ON)
+option(GSP_ENABLE_UML "Generate the UML diagrams (needs clang-uml)" OFF)
 
 # Every Python module links libgsp: a static libgsp would be copied into each of them, and with it the registries (FigureManager,
 # GspInfo) that must exist once per process.
