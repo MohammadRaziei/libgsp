@@ -3,7 +3,7 @@
 // Graph::setEdges (vector and generator overloads) on sparse and dense graphs: semantics, errors,
 // the strong exception guarantee, and linear cost.
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 

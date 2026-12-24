@@ -2,7 +2,7 @@
 //
 // Contract of gsp::Edge (a plain value) and gsp::EdgeRef (the write-through edge of a graph).
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 
 #include <type_traits>

@@ -3,7 +3,7 @@
 // What writing through an EdgeRef must preserve in the graph it belongs to: the symmetry of an
 // undirected graph, and the derived matrices (degrees, Laplacian), which are cached.
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 
 #include "libgsp/Graph.h"

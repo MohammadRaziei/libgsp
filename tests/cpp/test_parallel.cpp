@@ -1,6 +1,6 @@
 // libgsp/utils/Parallel.h and Threads.h on their own: threads_for, run_parallel, parallel_for and the thread
 // ceiling, used the way a program of its own would.  (Ported from libstb's tests/cpp/test_parallel.cpp.)
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <atomic>
 #include <cstddef>

@@ -267,7 +267,6 @@ elseif(GSP_BUILD_PYTHON)
     message(STATUS "Found NanoBind at ${NB_DIR}")
     list(APPEND CMAKE_PREFIX_PATH "${NB_DIR}")
 
-#    set(NB_DIR ${PROJECT_SOURCE_DIR}/src/third_party/nanobind)
     #    list(APPEND CMAKE_PREFIX_PATH "${NB_DIR}/cmake")
     #    add_subdirectory(${NB_DIR})
 endif()

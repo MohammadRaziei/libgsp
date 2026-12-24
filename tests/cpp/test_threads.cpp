@@ -1,5 +1,5 @@
 // libgsp/utils/Threads.h: the process-wide ceiling, thread_scope, and the LIBGSP_THREADS parser.
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <stdexcept>
 #include <thread>

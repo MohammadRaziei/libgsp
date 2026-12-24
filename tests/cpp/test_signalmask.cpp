@@ -4,7 +4,7 @@
 
 
 // tests/test_signalmask.cpp
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 

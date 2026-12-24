@@ -1,4 +1,4 @@
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <algorithm>
 #include <cmath>

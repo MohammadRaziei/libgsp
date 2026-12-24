@@ -3,7 +3,7 @@
 // EdgeSet (the edges and the incidence operator) and EdgeGraph (the topology plus a weight per edge,
 // as a BaseGraph).
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 
 #include <array>

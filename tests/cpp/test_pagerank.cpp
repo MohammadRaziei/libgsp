@@ -1,4 +1,4 @@
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <Eigen/Dense>
 
@@ -32,6 +32,8 @@ void checkAllMethods(gsp::Graph<Matrix>& graph) {
     }
 }
 
+}  // namespace
+
 TEST(PageRank, MatchesTheReferenceOnSparseAndDenseGraphs) {
     auto sparse = gg::BarabasiAlbert(60, 2).setSeed(1).build();
     checkAllMethods(sparse);
@@ -45,5 +47,3 @@ TEST(PageRank, HandlesNodesWithoutEdgesAndTinyGraphs) {
     auto pair = gg::Path(2).build();
     checkAllMethods(pair);
 }
-
-}  // namespace

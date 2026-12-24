@@ -4,7 +4,7 @@
 
 
 #include <string>
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include "libgsp/utils/GspInfo.h"
 #include <httpp/str_cat.hpp>

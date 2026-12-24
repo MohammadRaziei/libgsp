@@ -4,7 +4,7 @@
 // adapter), the free theta-selection functions, and properties of the solver/facade that the
 // golden-reference tests do not cover (step-size safety, triangle handling, input validation).
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 

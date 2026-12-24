@@ -2,7 +2,7 @@
 // Created by Mohammad on 1/3/2026.
 //
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <vector>
 
 #include "libgsp/VertexGraph.h"

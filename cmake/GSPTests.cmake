@@ -2,33 +2,18 @@
 enable_testing()
 set(GSP_TESTS_DIR ${PROJECT_SOURCE_DIR}/tests)
 
-# Add GoogleTest if not already included
-if(NOT TARGET gtest AND NOT TARGET GTest::gtest)
-    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-    set(BUILD_GMOCK  OFF CACHE BOOL "" FORCE)
-    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-    add_subdirectory("${GSP_TESTS_DIR}/third_party/googletest")
-    set_target_properties(gtest gtest_main PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY  "${CMAKE_BINARY_DIR}"
-            LIBRARY_OUTPUT_DIRECTORY  "${CMAKE_BINARY_DIR}"
-            ARCHIVE_OUTPUT_DIRECTORY  "${CMAKE_BINARY_DIR}"
-    )
-endif()
-
 # C++ tests
-file(GLOB TEST_SOURCES ${GSP_TESTS_DIR}/cpp/test_*.cpp)
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${GSP_TESTS_DIR}/cpp/test_*.cpp)
 
 if (TEST_SOURCES)
-    add_executable(gsp_tests ${TEST_SOURCES})
-    target_link_libraries(gsp_tests PRIVATE gsp gtest gtest_main pthread)
+    add_executable(gsp_tests ${TEST_SOURCES} ${GSP_TESTS_DIR}/utest/utest_main.cxx)
+    find_package(Threads REQUIRED)
+    target_link_libraries(gsp_tests PRIVATE gsp Threads::Threads)
     gsp_copy_runtime_dlls(gsp_tests)
-    target_include_directories(gsp_tests PRIVATE "${GSP_TESTS_DIR}/cpp")
+    target_include_directories(gsp_tests PRIVATE "${GSP_TESTS_DIR}/cpp" "${GSP_TESTS_DIR}")
     target_include_directories(gsp_tests PRIVATE src/third_party/tomlplusplus/include)
 
     add_test(NAME gsp_tests COMMAND gsp_tests)
-
-#    include(GoogleTest)
-#    gtest_discover_tests(gsp_tests)
 endif()
 
 # Python tests (if any)

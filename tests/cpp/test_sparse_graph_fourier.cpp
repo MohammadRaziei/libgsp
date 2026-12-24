@@ -1,5 +1,5 @@
 // SparseGraphFourier: every claim is checked against a dense eigendecomposition on graphs small enough for one.
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <Eigen/Dense>
 #include <Eigen/Sparse>

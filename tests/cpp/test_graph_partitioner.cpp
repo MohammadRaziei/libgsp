@@ -1,5 +1,5 @@
 // BisectionPartitioner: size bound, determinism, and the quality of the cut on graphs whose best cut is known.
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <Eigen/Sparse>
 #include <algorithm>

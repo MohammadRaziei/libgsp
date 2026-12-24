@@ -10,7 +10,7 @@
 // Reference values: tests/data/learning/demo_*.csv from gen_reference_demo.m (exact kNN, see the
 // header of that script for why FLANN's approximate search is not used).
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 

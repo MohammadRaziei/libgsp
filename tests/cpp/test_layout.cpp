@@ -1,4 +1,4 @@
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -39,6 +39,8 @@ std::pair<double, double> pathStatistics(const Eigen::MatrixXd& p) {
     }
     return {edge / (n - 1), all / pairs};
 }
+
+}  // namespace
 
 TEST(Layout, CircularPlacesNodesOnTheCircle) {
     const Eigen::MatrixXd p = gl::Circular().setDim(2).setRadius(2.0).compute(8, {});
@@ -150,6 +152,8 @@ TEST(Layout, ComputeOnAGraphMatchesComputeOnItsEdges) {
     EXPECT_EQ(spring.compute(g), spring.compute(60, edges));
 }
 
+namespace {
+
 // --- dimensions ------------------------------------------------------------------------------------------------
 
 // Runs `check(layout)` for every layout, each in its default state.
@@ -164,6 +168,8 @@ void forEachLayout(F&& check) {
     check(gl::Circular());
     check(gl::Random());
 }
+
+}  // namespace
 
 TEST(LayoutDimensions, TheDefaultIsAutomaticWhichMeansThreeDimensions) {
     const auto edges = pathEdges(40);
@@ -218,6 +224,8 @@ TEST(LayoutDimensions, CircularAndShellUseSpheresInThreeDimensions) {
     EXPECT_EQ(radii.size(), 3u);
 }
 
+namespace {
+
 // --- Shell -----------------------------------------------------------------------------------------------------
 
 std::vector<int> degreesOf(const gsp::BaseGraph& g) {
@@ -230,6 +238,8 @@ std::vector<int> degreesOf(const gsp::BaseGraph& g) {
     }
     return degree;
 }
+
+}  // namespace
 
 TEST(LayoutShell, HubsLieInsideAndTheOutermostRingHasTheRadius) {
     const auto g = gg::BarabasiAlbert(300, 2).setSeed(1).build();
@@ -547,6 +557,8 @@ TEST(LayoutAuto, DimensionsAndSettersFollowTheOtherLayouts) {
     EXPECT_EQ(flat.col(2).norm(), 0.0);
 }
 
+namespace {
+
 // --- SparseStress ----------------------------------------------------------------------------------------------
 
 // Full stress of a drawing, after the best uniform scaling.
@@ -567,6 +579,8 @@ double fullStress(const gsp::BaseGraph& graph, const Eigen::MatrixXd& x) {
     const double pairs = 0.5 * n * (n - 1.0);
     return (pairs - num * num / den) / pairs;
 }
+
+}  // namespace
 
 TEST(LayoutSparseStress, IsCloseToTheFullStressLayout) {
     const auto grid = gg::Grid2d(20, 20).build();
@@ -650,5 +664,3 @@ TEST(GeneratorsEdgeGraph, BuildsTheSameGraphWithoutAMatrix) {
     EXPECT_EQ(Eigen::MatrixXd(edges.coords()), Eigen::MatrixXd(sparse.coords()));
     EXPECT_EQ(gg::Ring(0).build<gsp::EdgeGraph>().numNodes(), 0u);
 }
-
-}  // namespace

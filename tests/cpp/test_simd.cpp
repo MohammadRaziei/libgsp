@@ -1,5 +1,5 @@
 // libgsp/utils/Simd.h: backend listing, selection and per-thread scopes.  (Ported from libstb's SIMD tests.)
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <algorithm>
 #include <stdexcept>

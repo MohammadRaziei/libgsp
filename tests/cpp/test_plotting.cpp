@@ -3,7 +3,7 @@
 // registries, render pipeline, SVG renderer, save() without a server.
 //
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 
 #include <atomic>
 #include <cmath>

@@ -3,7 +3,7 @@
 // Tests of the high-level gsp::GraphLearner on the data of GSPBox's gsp_demo_learn_graph_large
 // (reference: tests/data/learning/demo_*.csv).
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 

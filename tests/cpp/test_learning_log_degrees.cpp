@@ -9,7 +9,7 @@
 // Per-iteration trajectories are not compared (the step size differs slightly from GSPBox, see
 // norm_K); converged results and final objective values are.
 
-#include <gtest/gtest.h>
+#include "conftest.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 
