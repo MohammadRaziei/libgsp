@@ -198,8 +198,24 @@ std::string svgBody(const AxisModel& model) {
     const Scene s = build(model);
     // fit the projected scene into the viewBox
     double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    // perspective, as in gsp.js: the camera distance follows the size of the data
+    double radius = 1e-9;
+    auto reach = [&](const Vec3& p) { radius = std::max(radius, std::sqrt(dot(p, p))); };
+    for (const auto& n : s.nodes) reach(n.p);
+    for (const auto& t : s.stems) reach(t.q);
+    if (s.planar && s.el <= 80)
+        for (const Vec3& c : planeCorners(s)) reach(c);
+    const double dist = 2.5 * radius;
+    auto scaleAt = [&](const P2& q) { return dist / std::max(dist - q.depth, 0.25 * dist); };
+    auto view = [&](const Vec3& p) {
+        P2 q = rotate(p, s.az, s.el);
+        const double f = scaleAt(q);
+        q.x *= f;
+        q.y *= f;
+        return q;
+    };
     auto grow = [&](const Vec3& p) {
-        const P2 q = rotate(p, s.az, s.el);
+        const P2 q = view(p);
         x0 = std::min(x0, q.x); x1 = std::max(x1, q.x);
         y0 = std::min(y0, q.y); y1 = std::max(y1, q.y);
     };
@@ -210,7 +226,7 @@ std::string svgBody(const AxisModel& model) {
     const double right = s.bar.empty() ? 0 : 70;
     const double k = std::min((kW - 120 - right) / std::max(x1 - x0, 1e-9), (kH - 110) / std::max(y1 - y0, 1e-9));
     auto map = [&](const Vec3& p) {
-        const P2 q = rotate(p, s.az, s.el);
+        const P2 q = view(p);
         return P2{(kW - right) / 2 + (q.x - (x0 + x1) / 2) * k, kH / 2 - (q.y - (y0 + y1) / 2) * k, q.depth};
     };
     auto line = [](const P2& a, const P2& b, const std::string& color, double width) {
@@ -232,20 +248,24 @@ std::string svgBody(const AxisModel& model) {
         }
         o << "\"/>\n";
     }
-    for (const auto& e : s.edges) o << line(map(e.a), map(e.b), "var(--gsp-edge)", 2);
+    for (const auto& e : s.edges) {
+        const P2 a = map(e.a), b = map(e.b);
+        o << line(a, b, "var(--gsp-edge)", scaleAt(a) + scaleAt(b));  // width 2 at the pivot depth
+    }
 
     // nodes and stems, far to near
     struct Item { double depth; std::string svg; };
     std::vector<Item> items;
     for (const auto& n : s.nodes) {
         const P2 q = map(n.p);
+        const double f = scaleAt(q);
         const Color& fill = top && !s.stems.empty() ? n.tint : n.color;
-        std::string g = "<circle cx=\"" + num(q.x) + "\" cy=\"" + num(q.y) + "\" r=\"" + num(n.r) +
+        std::string g = "<circle cx=\"" + num(q.x) + "\" cy=\"" + num(q.y) + "\" r=\"" + num(n.r * f) +
                         "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);fill:" + fill.toHex() + "\"><title>" +
                         escapeHtml(n.tip) + "</title></circle>\n";
         if (!n.text.empty()) {
             // dark text on light fills, white on dark ones
-            g += text(q.x, q.y, n.text, fill.isDark() ? "#ffffff" : "#111827", 14);
+            g += text(q.x, q.y, n.text, fill.isDark() ? "#ffffff" : "#111827", 14 * f);
         }
         items.push_back({q.depth, std::move(g)});
     }
@@ -254,10 +274,11 @@ std::string svgBody(const AxisModel& model) {
         const double dx = b.x - a.x, dy = b.y - a.y, len = std::hypot(dx, dy);
         if (len < 2) continue;  // pointing at the viewer
         const double ux = dx / len, uy = dy / len;
-        const P2 from{a.x + ux * t.r, a.y + uy * t.r, 0}, to{b.x + ux * t.r, b.y + uy * t.r, 0};
-        std::string g = line(from, to, t.color.toHex(), 3) + "<circle cx=\"" + num(to.x) + "\" cy=\"" + num(to.y) +
-                        "\" r=\"4\" style=\"fill:" + t.color.toHex() + "\"/>\n";
-        if (!t.label.empty()) g += text(to.x + ux * 14, to.y + uy * 14, t.label, t.color.toHex(), 12);
+        const double fa = scaleAt(a), fb = scaleAt(b);
+        const P2 from{a.x + ux * t.r * fa, a.y + uy * t.r * fa, 0}, to{b.x + ux * t.r * fb, b.y + uy * t.r * fb, 0};
+        std::string g = line(from, to, t.color.toHex(), 1.5 * (fa + fb)) + "<circle cx=\"" + num(to.x) + "\" cy=\"" + num(to.y) +
+                        "\" r=\"" + num(4 * fb) + "\" style=\"fill:" + t.color.toHex() + "\"/>\n";
+        if (!t.label.empty()) g += text(to.x + ux * 14, to.y + uy * 14, t.label, t.color.toHex(), 12 * fb);
         items.push_back({b.depth >= a.depth ? a.depth + 1e-6 : a.depth - 1e-6, std::move(g)});
     }
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.depth < b.depth; });

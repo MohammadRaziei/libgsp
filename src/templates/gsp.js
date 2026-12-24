@@ -48,21 +48,29 @@
     var ex = 1e-9, ey = 1e-9;  // furthest reach from the pivot, per screen axis
     var pts = d.nodes.map(function (n) { return n.p; }).concat(d.stems.map(function (t) { return t.q; }));
     if (d.planar && cam.el <= 80) pts = pts.concat(planeCorners(d));
+    if (!keep) {  // the camera distance follows the size of the data, so it stays put while rotating
+      var R = 1e-9;
+      pts.forEach(function (p) { R = Math.max(R, Math.hypot(p[0], p[1], p[2])); });
+      cam.dist = 2.5 * R;
+    }
     pts.forEach(function (p) {
-      var q = rotate(p, cam.az, cam.el);
-      ex = Math.max(ex, Math.abs(q[0])); ey = Math.max(ey, Math.abs(q[1]));
+      var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
+      ex = Math.max(ex, Math.abs(q[0]) * s); ey = Math.max(ey, Math.abs(q[1]) * s);
     });
     var right = d.bar.length ? 70 : 0;
     if (!keep) cam.k = Math.min((W - 120 - right) / (2 * ex), (H - 110) / (2 * ey));
     cam.x = 0; cam.y = 0; cam.w = (W - right) / 2;
   }
 
+  // Perspective: the camera looks at the pivot from the distance cam.dist; nearer things (larger depth) look bigger.
+  function persp(q, cam) { return cam.dist / Math.max(cam.dist - q[2], 0.25 * cam.dist); }
+
   /* The scene as a flat, far-to-near list of 2D shapes: both backends draw this list. */
   function shapes(d, cam) {
     var out = [], top = cam.el > 80;
     function map(p) {
-      var q = rotate(p, cam.az, cam.el);
-      return [cam.w + (q[0] - cam.x) * cam.k, H / 2 - (q[1] - cam.y) * cam.k, q[2]];
+      var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
+      return [cam.w + (q[0] * s - cam.x) * cam.k, H / 2 - (q[1] * s - cam.y) * cam.k, q[2], s];
     }
     if (d.planar && !top) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: 0.05 });
     function shown(l) { return !(d.hidden && d.hidden[l]); }
@@ -73,13 +81,16 @@
     d.edges.forEach(function (e) {
       if (!shown(e[2])) return;
       var line = { k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 };
+      var depthScale = (line.a[3] + line.b[3]) / 2;
       if (f != null && (e[3] === f || e[4] === f)) {
         near[e[3]] = near[e[4]] = true;
         line.c = !e[5] ? 'var(--gsp-fg)' : e[3] === f ? '#f97316' : '#8b5cf6';  // directed: out orange, in violet
         line.w = 3;
+        line.w *= depthScale;
         lit.push(line);
       } else {
         if (f != null) line.o = 0.12;
+        line.w *= depthScale;
         out.push(line);
       }
     });
@@ -89,15 +100,15 @@
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = top && d.stems.length ? n.t : n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r, c: fill, edge: true, tip: n.tip, id: id, o: fade(id) }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14, o: fade(id) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
       var a = map(t.p), b = map(t.q), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
       if (len < 2) return;
-      var ux = dx / len, uy = dy / len, to = [b[0] + ux * t.r, b[1] + uy * t.r];
-      var s = [{ k: 'line', a: [a[0] + ux * t.r, a[1] + uy * t.r], b: to, c: t.c, w: 3 }, { k: 'dot', p: to, r: 4, c: t.c }];
-      if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14, to[1] + uy * 14], s: t.s, c: t.c, size: 12 });
+      var ux = dx / len, uy = dy / len, ra = t.r * a[3], to = [b[0] + ux * t.r * b[3], b[1] + uy * t.r * b[3]];
+      var s = [{ k: 'line', a: [a[0] + ux * ra, a[1] + uy * ra], b: to, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: to, r: 4 * b[3], c: t.c }];
+      if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14, to[1] + uy * 14], s: t.s, c: t.c, size: 12 * b[3] });
       if (f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); })) s.forEach(function (x) { x.o = 0.15; });
       items.push({ z: b[2] >= a[2] ? a[2] + 1e-6 : a[2] - 1e-6, s: s });
     });
@@ -549,10 +560,19 @@
     }
     // Moves a node with its edges and stems by (dx, dy) drawing units. A tilted planar graph stays in its plane.
     function moveNode(id, dx, dy) {
-      var a = cam.az * Math.PI / 180, t = cam.el * Math.PI / 180, u = dx / cam.k, v = -dy / cam.k;
-      var onPlane = d.planar && cam.el > 10;
-      var y = onPlane ? v / Math.sin(t) : v * Math.sin(t), z = onPlane ? 0 : v * Math.cos(t);
-      var m = [Math.cos(a) * u + Math.sin(a) * y, Math.cos(a) * y - Math.sin(a) * u, z];
+      var a = cam.az * Math.PI / 180, t = cam.el * Math.PI / 180, D = cam.dist;
+      var q = rotate(d.nodes[id].p, cam.az, cam.el), f = persp(q, cam);
+      var sx = q[0] * f + dx / cam.k, sy = q[1] * f - dy / cam.k;  // where the node has to appear
+      var m;
+      if (d.planar && cam.el > 10) {  // intersect the view ray with the graph plane
+        var den = D * Math.sin(t) - sy * Math.cos(t);
+        if (den <= 1e-9) return;
+        var Y = sy * D / den, X = sx * (D + Y * Math.cos(t)) / D, p = d.nodes[id].p;
+        m = [Math.cos(a) * X + Math.sin(a) * Y - p[0], Math.cos(a) * Y - Math.sin(a) * X - p[1], 0];
+      } else {  // keep the depth of the node
+        var u = sx / f - q[0], v = sy / f - q[1], y = v * Math.sin(t);
+        m = [Math.cos(a) * u + Math.sin(a) * y, Math.cos(a) * y - Math.sin(a) * u, v * Math.cos(t)];
+      }
       function shift(p) { p[0] += m[0]; p[1] += m[1]; p[2] += m[2]; }
       var at = String(d.nodes[id].p);
       d.stems.forEach(function (s) { if (String(s.p) === at) { shift(s.p); shift(s.q); } });
