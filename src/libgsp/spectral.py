@@ -6,14 +6,13 @@ the library); this module only gives them a place of their own::
     from libgsp import graph, spectral
     f = spectral.DenseGraphFourier(g)           # exact; init() does the eigendecomposition
     s = spectral.SparseGraphFourier(g)          # large sparse graphs; the set_...() calls tune it before init()
-    info = spectral.FourierInfo()
-    xhat = f.forward(x, info)                   # info is filled by the call (it is optional)
+    xhat = s.forward(x)
+    s.method, s.complete                        # properties of the transform
 """
 from __future__ import annotations
 
 from .graph import (
     DenseGraphFourier,
-    FourierInfo,
     FourierMethod,
     GraphFourierTransform,
     ShiftType,
@@ -23,7 +22,6 @@ from .graph import (
 
 __all__ = [
     "DenseGraphFourier",
-    "FourierInfo",
     "FourierMethod",
     "GraphFourierTransform",
     "ShiftType",

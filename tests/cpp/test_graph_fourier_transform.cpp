@@ -139,9 +139,7 @@ TEST(SparseGraphFourier, TheBuilderTunesItAndInitRunsIt) {
     SparseGraphFourier& chained = f.setMethod(FourierMethod::Band).setBandCount(8).setTolerance(1e-2).setSeed(5);
     EXPECT_EQ(&chained, &f);                 // every set...() returns the transform
     EXPECT_EQ(&f.init(), &f);                // and so does init()
-    gsp::FourierInfo info;
-    f.fillInfo(info);
-    EXPECT_EQ(info.method(), FourierMethod::Band);
+    EXPECT_EQ(f.method(), FourierMethod::Band);
     EXPECT_THROW(f.setTolerance(1e-3), std::logic_error);  // not after init()
     SparseGraphFourier bad = SparseGraphFourier::fromGraph(g);
     EXPECT_THROW(bad.setTolerance(2.0), std::invalid_argument);
@@ -154,9 +152,7 @@ TEST(SparseGraphFourier, AGraphOfEitherKindGoesIn) {
     const auto dense = makeRing<gsp::DenseGraph>(30);
     SparseGraphFourier s = SparseGraphFourier::fromGraph(dense.toSparse());
     EXPECT_EQ(s.init().size(), 30);
-    gsp::FourierInfo info;
-    s.fillInfo(info);
-    EXPECT_FALSE(info.reason().empty());
+    EXPECT_FALSE(s.reason().empty());
 }
 
 TEST(GraphFourierTransform, TheSparseAndTheDenseEngineAgreeOnASpectralFilter) {
@@ -175,61 +171,19 @@ TEST(GraphFourierTransform, TheSparseAndTheDenseEngineAgreeOnASpectralFilter) {
     EXPECT_LT((sp.backward(sp.forward(x)) - x).norm(), 1e-8 * x.norm());
 }
 
-TEST(FourierInfo, IsAHandleACopyIsTheSameReport) {
-    gsp::FourierInfo a;
-    EXPECT_EQ(a.n(), 0);
-    EXPECT_FALSE(a.complete());
-    gsp::FourierInfo b = a;  // the same report
-    gsp::FourierInfoData d;
-    d.n = 7;
-    d.complete = true;
-    a.assign(d);
-    EXPECT_EQ(b.n(), 7);     // filled through one handle, read through the other
-    EXPECT_TRUE(b.complete());
-    gsp::FourierInfo other;  // a new one is a new report
-    EXPECT_EQ(other.n(), 0);
-}
-
-TEST(GraphFourierTransform, TheCallsTakeAReportAndFillItForEitherEngine) {
+TEST(GraphFourierTransform, ItsPropertiesAreReadFromTheTransformItself) {
     const auto dense = makeRing<gsp::DenseGraph>(40);
     const auto sparse = makeRing<gsp::SparseGraph>(60);
     DenseGraphFourier d = DenseGraphFourier::fromGraph(dense);
     SparseGraphFourier s = SparseGraphFourier::fromGraph(sparse);
-    s.setMethod(FourierMethod::Band).setBandCount(8).setTolerance(1e-2);
     for (GraphFourierTransform* f : {static_cast<GraphFourierTransform*>(&d), static_cast<GraphFourierTransform*>(&s)}) {
-        gsp::FourierInfo before;
-        f->fillInfo(before);                  // nothing is computed before the first call
-        EXPECT_FALSE(before.complete());
-        gsp::FourierInfo info;                // passed by value: the one we keep is the one that is filled
-        const Vec x = sampleSignal(f->size());
-        const Vec xh = f->forward(x, info);   // the lazy init() and the first pass happen in the call
-        EXPECT_EQ(info.n(), f->size());
-        EXPECT_TRUE(info.complete());
-        EXPECT_FALSE(info.reason().empty());
-        gsp::FourierInfo again;
-        const Vec back = f->backward(xh, again);
-        EXPECT_TRUE(again.complete());
-        EXPECT_LT((back - x).norm(), 1e-1 * x.norm());
-        gsp::FourierInfo viaExpression;
-        f->forward(2.0 * x, viaExpression);   // an Eigen expression, and a matrix, take a report too
-        EXPECT_EQ(viaExpression.n(), f->size());
-        Mat X = Mat::Ones(f->size(), 2);
-        gsp::FourierInfo viaMatrix;
-        EXPECT_EQ(f->forward(X, viaMatrix).cols(), 2);
-        EXPECT_EQ(viaMatrix.n(), f->size());
-        gsp::Signal<double> sig(x);
-        gsp::FourierInfo viaSignal;
-        EXPECT_EQ(f->forward(sig, viaSignal).size(), static_cast<size_t>(f->coefficientCount()));
-        EXPECT_EQ(viaSignal.n(), f->size());
+        EXPECT_FALSE(f->isInitialized());
+        EXPECT_TRUE(f->complete());  // no forward() needed
+        EXPECT_TRUE(f->isInitialized());
     }
-    EXPECT_EQ(d.isInitialized(), true);
-    gsp::FourierInfo initInfo;
-    DenseGraphFourier fresh = DenseGraphFourier::fromGraph(dense);
-    fresh.init(initInfo);                     // init() takes one too: the decisions, before any forward
-    EXPECT_TRUE(initInfo.complete());
-    gsp::FourierInfo sparseInit;
-    SparseGraphFourier s2 = SparseGraphFourier::fromGraph(sparse);
-    s2.init(sparseInit);
-    EXPECT_EQ(sparseInit.n(), 60);            // the decisions of init(): the size, and why the engine is what it is
-    EXPECT_FALSE(sparseInit.reason().empty());
+    EXPECT_EQ(s.kept(), 60);
+    EXPECT_EQ(s.shortfall(), 0);
+    EXPECT_FALSE(s.reason().empty());
+    EXPECT_TRUE(d.psd());
+    EXPECT_GT(d.hi(), d.lo());
 }

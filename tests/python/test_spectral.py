@@ -78,9 +78,8 @@ def test_the_builder_of_the_sparse_engine_chains_and_comes_before_init():
     assert f.set_method("band").set_band_count(8).set_tolerance(1e-2).set_seed(5) is f
     assert f.set_memory_factor(10.0).set_time_budget_hours(1.0).set_positive_semidefinite(True) is f
     assert f.set_twin_reduction(False).set_exact_piece_size(24).set_band_degree(0).set_window_size(0) is f
-    info = spectral.FourierInfo()
-    assert f.init(info) is f
-    assert info.method == spectral.FourierMethod.band
+    assert f.init() is f
+    assert f.method == spectral.FourierMethod.band
     with pytest.raises(RuntimeError):  # the settings come before init()
         f.set_tolerance(1e-3)
 
@@ -194,90 +193,42 @@ def test_the_sparse_and_the_dense_engine_agree_on_a_spectral_filter():
 def test_the_band_frame_has_no_eigenvalues_and_more_coefficients_than_vertices():
     g = ring(graph.SparseGraph, 60)
     f = spectral.SparseGraphFourier(g).set_method("band").set_band_count(8).set_tolerance(1e-2)
-    info = spectral.FourierInfo()
-    f.forward(sample(60), info)
-    assert info.method == spectral.FourierMethod.band
+    f.forward(sample(60))
+    assert f.method == spectral.FourierMethod.band
     assert f.theta().tolist() == []
     assert f.coefficient_count() > 60
 
 
-# ---- the report: pass an info to the call --------------------------------------------------------------------------------------------
-
-
-def test_an_info_is_empty_until_a_call_fills_it_and_is_read_only():
-    info = spectral.FourierInfo()
-    assert (info.n, info.kept, info.complete, info.reason) == (0, 0, False, "")
-    assert "FourierInfo(method='auto', n=0" in repr(info)
-    with pytest.raises(AttributeError):
-        info.n = 3
-    f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 12))
-    f.forward(sample(12))  # a call that is not given one leaves it alone
-    assert info.n == 0
+# ---- properties of the transform ----------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "make",
     [
         lambda: spectral.DenseGraphFourier(ring(graph.DenseGraph, 40)),
-        lambda: spectral.SparseGraphFourier(ring(graph.SparseGraph, 60)).set_method("band").set_band_count(8).set_tolerance(1e-2),
+        lambda: spectral.SparseGraphFourier(ring(graph.SparseGraph, 60)),
     ],
     ids=["dense", "sparse"],
 )
-def test_the_calls_fill_the_info_you_passed_for_either_engine_and_it_is_the_same_object(make):
+def test_complete_is_known_without_a_forward(make):
     f = make()
-    n = f.size()
-    before = spectral.FourierInfo()
-    f.init()  # the report is asked for, not kept: init() did not fill the one made before it
-    assert before.n == 0
-    info = spectral.FourierInfo()
-    x = sample(n)
-    xh = f.forward(x, info)  # passed, not returned: the object you kept is the one that was filled
-    assert (info.n, info.complete) == (n, True)
-    assert info.reason
-    assert info.kept > 0
-    back = spectral.FourierInfo()
-    f.backward(xh, back)
-    assert back.complete
-    by_keyword = spectral.FourierInfo()
-    f.forward(x, info=by_keyword)
-    assert by_keyword.n == n
-    f.forward(x, None)  # None: no report asked for
-    # every kind of input takes one
-    for given in (graph.SignalDouble(x), [[v, v] for v in x], memoryview(array.array("d", x))):
-        report = spectral.FourierInfo()
-        f.forward(given, report)
-        assert report.n == n
-    assert info.to_dict()["n"] == n
+    assert not f.is_initialized
+    assert f.complete
+    assert f.is_initialized
 
 
-def test_the_info_of_init_is_the_decisions_before_any_forward():
-    f = spectral.SparseGraphFourier(ring(graph.SparseGraph, 60))
-    info = spectral.FourierInfo()
-    f.init(info)
-    assert info.n == 60
-    assert info.reason == f.reason
-    assert info.method == f.method
+def test_the_properties_of_each_engine():
+    s = spectral.SparseGraphFourier(ring(graph.SparseGraph, 60))
+    assert (s.kept, s.shortfall) == (60, 0)
+    assert s.reason
     dense = spectral.DenseGraphFourier(ring(graph.DenseGraph, 8))
-    on_init = spectral.FourierInfo()
-    dense.init(on_init)
-    assert (on_init.n, on_init.kept, on_init.complete, on_init.psd) == (8, 8, True, True)
-    assert on_init.lo >= -1e-12
-    assert on_init.hi > on_init.lo
-    assert "dense" in on_init.reason
+    assert dense.psd
+    assert dense.hi > dense.lo >= -1e-12
 
 
-def test_a_signal_on_a_graph_takes_an_info_too():
-    g = ring(graph.DenseGraph, 10)
-    f = spectral.DenseGraphFourier(g)
-    info = spectral.FourierInfo()
-    f.forward(graph.DenseGraphSignal(g, graph.SignalDouble(sample(10))), info)
-    assert info.n == 10
-
-
-def test_the_dense_class_has_no_method_because_there_is_nothing_to_decide_and_no_info_accessor():
+def test_the_dense_class_has_no_method_because_there_is_nothing_to_decide():
     f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 8))
     assert not hasattr(f, "method")
-    assert not hasattr(f, "info")  # a report is asked for by passing an info to a call
     assert repr(f) == "DenseGraphFourier(size=8)"
 
 
@@ -363,7 +314,7 @@ def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
             for f in engines:
                 x = f.init().forward([float(i) for i in range(8)])
                 f.backward(x); f.theta(); memoryview(x); x.__dlpack__()
-                f.forward([float(i) for i in range(8)], spectral.FourierInfo())
+                f.complete
         print([m for m in ("numpy", "scipy", "torch") if m in sys.modules])
     """)
     assert out == "[]"

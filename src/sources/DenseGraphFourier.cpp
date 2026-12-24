@@ -32,21 +32,17 @@ void DenseGraphFourier::ensureInit() const {
     inited_ = true;
 }
 
-void DenseGraphFourier::fillInfo(FourierInfo& info) const {
-    FourierInfoData d;
-    d.n = n_;
-    d.reason = "dense symmetric eigendecomposition (O(n^3) time, O(n^2) memory)";
-    if (inited_) {
-        d.kept = n_;
-        d.complete = true;
-        if (n_ > 0) {
-            d.lo = theta_.minCoeff();
-            d.hi = theta_.maxCoeff();
-            d.psd = d.lo >= -1e-10 * std::max(1.0, std::abs(d.hi));
-        }
-    }
-    info.assign(d);
+double DenseGraphFourier::lo() const {
+    ensureInit();
+    return n_ > 0 ? theta_.minCoeff() : 0.0;
 }
+
+double DenseGraphFourier::hi() const {
+    ensureInit();
+    return n_ > 0 ? theta_.maxCoeff() : 0.0;
+}
+
+bool DenseGraphFourier::psd() const { return lo() >= -1e-10 * std::max(1.0, std::abs(hi())); }
 
 const DenseGraphFourier::densevector& DenseGraphFourier::theta() const {
     ensureInit();

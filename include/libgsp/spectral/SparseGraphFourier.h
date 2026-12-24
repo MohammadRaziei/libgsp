@@ -69,7 +69,6 @@ class GraphSignal;  // libgsp/GraphSignal.h
 class SparseGraphFourier final : public GraphFourierTransform {
 public:
     using Method = FourierMethod;
-    using Info = FourierInfoData;
     using scalar_type = double;
     using densevector = GraphFourierTransform::densevector;
     using densematrix = GraphFourierTransform::densematrix;
@@ -139,14 +138,36 @@ public:
     Eigen::Index size() const override;
     Method method() const;               ///< Auto until init() has run
     const std::string& reason() const;
-    /// What the engine knows now (see GraphFourierTransform::fillInfo): the decisions of init() and, once the basis has been generated, what
-    /// it found (kept, complete, shortfall). Nothing is computed.
-    void fillInfo(FourierInfo& info) const override;
+    bool isInitialized() const override;
+
+    // ---- what init() decided (defaults before it; nothing is computed by these)
+    bool psd() const;
+    double lo() const;                   ///< interval used for the spectrum
+    double hi() const;
+    double fillPerVertex() const;        ///< (nnz(L)+nnz(U)) / n of the factor; -1 if not probed
+    double fillLimit() const;
+    double modelHours() const;           ///< estimated single-core hours of one shift-invert pass
+    int windowSize() const;
+    Eigen::Index windows() const;        ///< spectral windows (shift-invert)
+    int bandDegree() const;              ///< Chebyshev degree of the band frame
+    double bandDefect() const;           ///< the frame's guaranteed round-trip error
+    Eigen::Index reducedSize() const;    ///< size of the quotient after the twin reduction
+    Eigen::Index twinClasses() const;
+    Eigen::Index twinVectors() const;
+    Eigen::Index tinyBlocks() const;     ///< small pieces diagonalized exactly
+    Eigen::Index tinyVertices() const;
+    Eigen::Index engineSize() const;     ///< vertices left to the iterative engine
+
+    // ---- about the basis: these call init() and generate the basis if it has not been generated yet (can be expensive, once)
+    bool complete() const override;      ///< kept() == size(), or a band frame
+    Eigen::Index kept() const;           ///< eigenvectors found
+    Eigen::Index shortfall() const;      ///< eigenvalues counted by inertia but not recovered
+    Eigen::Index blockFills() const;     ///< windows that needed the block fallback
 
     /// Number of entries of x_hat (see the layout above).
     Eigen::Index coefficientCount() const override;
 
-    /// x (n) -> x_hat.  The result is remembered, so backward() without an argument inverts it.
+    /// x (n) -> x_hat.
     densevector forward(const densevector& x) override;
     /// Several signals at once (columns): the basis is regenerated ONCE for all of them.
     densematrix forward(const densematrix& X) override;
@@ -157,16 +178,6 @@ public:
     // the Signal / GraphSignal versions are the ones of GraphFourierTransform
     using GraphFourierTransform::backward;
     using GraphFourierTransform::forward;
-    // Not `using GraphFourierTransform::init`: MSVC then reports init() as ambiguous (C2668), because the covariant
-    // override does not hide the base declaration there.
-    SparseGraphFourier& init(FourierInfo info) {
-        GraphFourierTransform::init(info);
-        return *this;
-    }
-
-    /// Inverse of the x_hat produced by the last forward() call.
-    densevector backward();
-
     /// Eigenvalues aligned with x_hat.  Needs the basis: the first call may run one pass.  Empty when the engine is
     /// a band frame (then x_hat has no eigenvalues).  Eigenvalues inside a (numerically) repeated eigenspace are
     /// replaced by their common mean.
@@ -175,7 +186,7 @@ public:
     std::vector<Eigen::Index> spectralOrder() const override;
 
 private:
-    Info collectInfo() const;  // the decisions of init() and what the basis has found, as the engines wrote them
+    FourierInfoData basisInfo() const;  // generates the basis if needed, then what it found
     struct Impl;
     std::unique_ptr<Impl> impl_;
     explicit SparseGraphFourier(std::unique_ptr<Impl> impl);

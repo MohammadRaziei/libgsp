@@ -44,8 +44,11 @@ public:
 
     Eigen::Index size() const override { return n_; }
     Eigen::Index coefficientCount() const override { return n_; }
-    bool isInitialized() const { return inited_; }  ///< has init() run (the eigendecomposition is done)?
-    void fillInfo(FourierInfo& info) const override;  ///< n, the interval of the spectrum, psd, and (after init()) kept == n, complete
+    bool isInitialized() const override { return inited_; }
+    bool complete() const override { ensureInit(); return true; }
+    double lo() const;   ///< smallest eigenvalue (calls init())
+    double hi() const;   ///< largest eigenvalue
+    bool psd() const;    ///< positive semidefinite up to rounding
     const densevector& theta() const override;
     std::vector<Eigen::Index> spectralOrder() const override;
 
@@ -53,15 +56,8 @@ public:
     densematrix forward(const densematrix& X) override;
     densevector backward(const densevector& xhat) override;
     densematrix backward(const densematrix& Xhat) override;
-    using GraphFourierTransform::backward;  // the Signal versions, the Eigen expressions, and the calls with an info
+    using GraphFourierTransform::backward;  // the Signal versions, the Eigen expressions
     using GraphFourierTransform::forward;
-    // Not `using GraphFourierTransform::init`: MSVC then reports init() as ambiguous (C2668), because the covariant
-    // override does not hide the base declaration there.
-    DenseGraphFourier& init(FourierInfo info) {
-        GraphFourierTransform::init(info);
-        return *this;
-    }
-
     /// The eigenvectors U (columns, ascending eigenvalue).
     const densematrix& basis() const;
 

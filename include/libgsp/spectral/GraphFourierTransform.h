@@ -9,7 +9,8 @@
 // vector ones): masked samples are zero in a Signal, so they enter the transform as zeros, and the spectrum comes back as an unmasked
 // Signal of coefficientCount() samples.
 //
-// Not thread-safe: an engine may keep state (the last spectrum, a generated basis), so one object is for one thread at a time.
+// Not thread-safe: init() is lazy and an engine may cache what it computes about the MATRIX (nothing about a signal is kept), so one object
+// is for one thread at a time.
 #ifndef LIBGSP_GRAPHFOURIERTRANSFORM_H
 #define LIBGSP_GRAPHFOURIERTRANSFORM_H
 #pragma once
@@ -40,9 +41,9 @@ public:
     /// Prepare the transform (the eigendecomposition, the factorization: this is where the time goes). Idempotent; forward() and
     /// backward() call it when it has not been called. The engines return themselves (a covariant type), so calls chain.
     virtual GraphFourierTransform& init() = 0;
-    /// What the engine knows about itself now, written into `info` (what it had is replaced). Nothing is computed: before init() the report
-    /// says so (complete() is false). Every engine fills what it has; the fields it has no use for stay at their defaults.
-    virtual void fillInfo(FourierInfo& info) const = 0;
+    virtual bool isInitialized() const = 0;                  ///< has init() run?
+    /// Is the transform invertible (no eigenvector missing)? Calls init(), and generates the basis if that is needed to know.
+    virtual bool complete() const = 0;
     virtual Eigen::Index size() const = 0;                   ///< number of vertices n
     virtual Eigen::Index coefficientCount() const = 0;       ///< entries of x_hat (n for an exact transform, more for a frame)
     /// Eigenvalue of every entry of x_hat; empty when x_hat has none (a band frame).
@@ -96,25 +97,6 @@ public:
             throw std::invalid_argument("GraphFourierTransform::forward: the graph of the signal has a different number of vertices");
         const densevector x = graphSignal.signal().signal().template cast<double>();
         return gsp::Signal<double>(forward(x));
-    }
-
-    // ---- the same calls with a report: the call runs, then `info` is filled (a handle: pass it by value, read the one you kept)
-    GraphFourierTransform& init(FourierInfo info) {
-        init();
-        fillInfo(info);
-        return *this;
-    }
-    template <class X>
-    auto forward(X&& x, FourierInfo info) -> decltype(forward(std::forward<X>(x))) {
-        auto result = forward(std::forward<X>(x));
-        fillInfo(info);  // after the call: the lazy init() and the pass over the basis have happened
-        return result;
-    }
-    template <class X>
-    auto backward(X&& x, FourierInfo info) -> decltype(backward(std::forward<X>(x))) {
-        auto result = backward(std::forward<X>(x));
-        fillInfo(info);
-        return result;
     }
 
 protected:

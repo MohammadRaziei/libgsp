@@ -1,12 +1,11 @@
 //
-// What gsp::SparseGraphFourier reports about itself (see SparseGraphFourier.h for the transform).
+// FourierMethod, and the record the sparse engines keep about their decisions (read it through the getters of SparseGraphFourier).
 //
 #ifndef LIBGSP_FOURIERINFO_H
 #define LIBGSP_FOURIERINFO_H
 #pragma once
 
 #include <Eigen/Core>
-#include <memory>
 #include <string>
 
 namespace gsp {
@@ -42,50 +41,6 @@ struct FourierInfoData {
     bool complete = false;            ///< kept == n; otherwise the transform is not invertible exactly
     Eigen::Index shortfall = 0;       ///< eigenvalues the inertia count promised but that were not recovered
     Eigen::Index blockFills = 0;      ///< windows that needed the (slower) block fallback for multiplicities
-};
-
-// The report a caller asks for: a handle on a shared FourierInfoData, read-only for the caller.
-//
-//     gsp::FourierInfo info;                 // an empty report
-//     auto xhat = f.forward(x, info);        // the call fills it
-//     info.complete(), info.kept(), info.reason() ...
-//
-// A copy of a FourierInfo is the same report (the data are behind a shared_ptr), so it is passed by value and the one you kept is the one that
-// was filled; in Python the same object. The engine keeps nothing for it: it writes what it knows into the report you gave, and only then.
-class FourierInfo {
-public:
-    FourierInfo() : data_(std::make_shared<FourierInfoData>()) {}
-
-    FourierMethod method() const { return data_->method; }   ///< the sparse engine chosen (Auto for an engine that has no choice)
-    const std::string& reason() const { return data_->reason; }
-    Eigen::Index n() const { return data_->n; }
-    bool psd() const { return data_->psd; }
-    double lo() const { return data_->lo; }
-    double hi() const { return data_->hi; }
-    double fillPerVertex() const { return data_->fillPerVertex; }
-    double fillLimit() const { return data_->fillLimit; }
-    double modelHours() const { return data_->modelHours; }
-    int windowSize() const { return data_->windowSize; }
-    Eigen::Index windows() const { return data_->windows; }
-    int bandDegree() const { return data_->bandDegree; }
-    double bandDefect() const { return data_->bandDefect; }
-    Eigen::Index reducedSize() const { return data_->reducedSize; }
-    Eigen::Index twinClasses() const { return data_->twinClasses; }
-    Eigen::Index twinVectors() const { return data_->twinVectors; }
-    Eigen::Index tinyBlocks() const { return data_->tinyBlocks; }
-    Eigen::Index tinyVertices() const { return data_->tinyVertices; }
-    Eigen::Index engineSize() const { return data_->engineSize; }
-    Eigen::Index kept() const { return data_->kept; }         ///< eigenvectors found (== n when complete)
-    bool complete() const { return data_->complete; }         ///< kept == n; otherwise the transform is not invertible exactly
-    Eigen::Index shortfall() const { return data_->shortfall; }
-    Eigen::Index blockFills() const { return data_->blockFills; }
-
-    /// For the engines: replace the report (the one every copy of this handle sees).
-    void assign(const FourierInfoData& data) { *data_ = data; }
-    const FourierInfoData& data() const { return *data_; }
-
-private:
-    std::shared_ptr<FourierInfoData> data_;
 };
 
 }  // namespace gsp

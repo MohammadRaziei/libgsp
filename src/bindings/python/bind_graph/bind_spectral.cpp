@@ -101,83 +101,28 @@ auto without_gil(F&& f) {
     return f();
 }
 
-nb::dict info_dict(const gsp::FourierInfo& i) {
-    nb::dict d;
-    d["method"] = gsp_py::method_name(i.method());
-    d["reason"] = i.reason();
-    d["n"] = i.n();
-    d["psd"] = i.psd();
-    d["lo"] = i.lo();
-    d["hi"] = i.hi();
-    d["fill_per_vertex"] = i.fillPerVertex();
-    d["fill_limit"] = i.fillLimit();
-    d["model_hours"] = i.modelHours();
-    d["window_size"] = i.windowSize();
-    d["windows"] = i.windows();
-    d["band_degree"] = i.bandDegree();
-    d["band_defect"] = i.bandDefect();
-    d["reduced_size"] = i.reducedSize();
-    d["twin_classes"] = i.twinClasses();
-    d["twin_vectors"] = i.twinVectors();
-    d["tiny_blocks"] = i.tinyBlocks();
-    d["tiny_vertices"] = i.tinyVertices();
-    d["engine_size"] = i.engineSize();
-    d["kept"] = i.kept();
-    d["complete"] = i.complete();
-    d["shortfall"] = i.shortfall();
-    d["block_fills"] = i.blockFills();
-    return d;
-}
-
-std::string repr_of(const char* name, const nb::dict& d) {
-    std::string out = std::string(name) + "(";
-    bool first = true;
-    for (auto item : d) {
-        if (!first) out += ", ";
-        first = false;
-        out += nb::cast<std::string>(item.first) + "=" + nb::cast<std::string>(nb::repr(item.second));
-    }
-    return out + ")";
-}
-
 // forward and backward share their shape: a vector, a matrix, lists, a Signal (and for forward a GraphSignal)
 template <class Apply>
 void def_transform(nb::class_<Transform>& cls, const char* name, Apply apply) {
     using Vec = Transform::densevector;
     using Mat = Transform::densematrix;
-    using Report = std::optional<gsp::FourierInfo>;  // a copy of the handle: it shares the report the caller passed
-    auto fill = [](Transform& f, Report& info) {
-        if (info) f.fillInfo(*info);
-    };
-    cls.def(name, [apply, fill](Transform& f, const gsp::Signal<double>& s, Report info) {
-             auto out = without_gil([&] { return apply(f, s); });
-             fill(f, info);
-             return out;
-         }, "signal"_a, "info"_a = nb::none())
-        .def(name, [apply, fill](Transform& f, const gsp_py::vec_view<double>& x, Report info) {
+    cls.def(name, [apply](Transform& f, const gsp::Signal<double>& s) { return without_gil([&] { return apply(f, s); }); }, "signal"_a)
+        .def(name, [apply](Transform& f, const gsp_py::vec_view<double>& x) {
                  Vec in = gsp_py::vector_of<double>(x);
-                 Vec out = without_gil([&] { return apply(f, in); });
-                 fill(f, info);
-                 return to_array(std::move(out));
-             }, nb::arg("x").noconvert(), "info"_a = nb::none())
-        .def(name, [apply, fill](Transform& f, const gsp_py::mat_view<double>& x, Report info) {
+                 return to_array(without_gil([&] { return apply(f, in); }));
+             }, nb::arg("x").noconvert())
+        .def(name, [apply](Transform& f, const gsp_py::mat_view<double>& x) {
                  Mat in = gsp_py::matrix_of<double>(x);
-                 Mat out = without_gil([&] { return apply(f, in); });
-                 fill(f, info);
-                 return to_array(std::move(out));
-             }, nb::arg("x").noconvert(), "info"_a = nb::none())
-        .def(name, [apply, fill](Transform& f, nb::object x, Report info) {  // lists: [..] is a vector, [[..], ..] the columns' matrix
+                 return to_array(without_gil([&] { return apply(f, in); }));
+             }, nb::arg("x").noconvert())
+        .def(name, [apply](Transform& f, nb::object x) {  // lists: [..] is a vector, [[..], ..] the columns' matrix
                  if (gsp_py::is_seq(x) && gsp_py::seq_size(x) > 0 && gsp_py::is_seq(gsp_py::seq_item(x, 0))) {
                      Mat in = gsp_py::matrix_of_lists<double>(x);
-                     Mat out = without_gil([&] { return apply(f, in); });
-                     fill(f, info);
-                     return to_array(std::move(out));
+                     return to_array(without_gil([&] { return apply(f, in); }));
                  }
                  Vec in = gsp_py::vector_of_list<double>(x);
-                 Vec out = without_gil([&] { return apply(f, in); });
-                 fill(f, info);
-                 return to_array(std::move(out));
-             }, "x"_a, "info"_a = nb::none());
+                 return to_array(without_gil([&] { return apply(f, in); }));
+             }, "x"_a);
 }
 
 // a setter of the builder: the same function, snake_case, giving back the transform it was called on
@@ -200,48 +145,16 @@ void bind_spectral(nb::module_& m) {
         .value("shift_invert", gsp::FourierMethod::ShiftInvert)
         .value("band", gsp::FourierMethod::Band);
 
-    nb::class_<gsp::FourierInfo>(m, "FourierInfo",
-                                 "What an engine knows about itself, asked for by passing one to a call: f.forward(x, info) fills it (a handle: the one you kept is the "
-                                 "one that was filled). Read-only.")
-        .def(nb::init<>())
-        .def_prop_ro("method", [](const gsp::FourierInfo& i) { return i.method(); })
-        .def_prop_ro("reason", [](const gsp::FourierInfo& i) { return i.reason(); })
-        .def_prop_ro("n", [](const gsp::FourierInfo& i) { return i.n(); })
-        .def_prop_ro("psd", [](const gsp::FourierInfo& i) { return i.psd(); })
-        .def_prop_ro("lo", [](const gsp::FourierInfo& i) { return i.lo(); })
-        .def_prop_ro("hi", [](const gsp::FourierInfo& i) { return i.hi(); })
-        .def_prop_ro("fill_per_vertex", [](const gsp::FourierInfo& i) { return i.fillPerVertex(); })
-        .def_prop_ro("fill_limit", [](const gsp::FourierInfo& i) { return i.fillLimit(); })
-        .def_prop_ro("model_hours", [](const gsp::FourierInfo& i) { return i.modelHours(); })
-        .def_prop_ro("window_size", [](const gsp::FourierInfo& i) { return i.windowSize(); })
-        .def_prop_ro("windows", [](const gsp::FourierInfo& i) { return i.windows(); })
-        .def_prop_ro("band_degree", [](const gsp::FourierInfo& i) { return i.bandDegree(); })
-        .def_prop_ro("band_defect", [](const gsp::FourierInfo& i) { return i.bandDefect(); })
-        .def_prop_ro("reduced_size", [](const gsp::FourierInfo& i) { return i.reducedSize(); })
-        .def_prop_ro("twin_classes", [](const gsp::FourierInfo& i) { return i.twinClasses(); })
-        .def_prop_ro("twin_vectors", [](const gsp::FourierInfo& i) { return i.twinVectors(); })
-        .def_prop_ro("tiny_blocks", [](const gsp::FourierInfo& i) { return i.tinyBlocks(); })
-        .def_prop_ro("tiny_vertices", [](const gsp::FourierInfo& i) { return i.tinyVertices(); })
-        .def_prop_ro("engine_size", [](const gsp::FourierInfo& i) { return i.engineSize(); })
-        .def_prop_ro("kept", [](const gsp::FourierInfo& i) { return i.kept(); })
-        .def_prop_ro("complete", [](const gsp::FourierInfo& i) { return i.complete(); })
-        .def_prop_ro("shortfall", [](const gsp::FourierInfo& i) { return i.shortfall(); })
-        .def_prop_ro("block_fills", [](const gsp::FourierInfo& i) { return i.blockFills(); })
-        .def("to_dict", [](const gsp::FourierInfo& i) { return info_dict(i); })
-        .def("__repr__", [](const gsp::FourierInfo& i) {
-            return std::string("FourierInfo(method='") + gsp_py::method_name(i.method()) + "', n=" + std::to_string(i.n()) + ", kept=" +
-                   std::to_string(i.kept()) + ", complete=" + (i.complete() ? "True" : "False") + ")";
-        });
-
     // the interface and its engines
     nb::class_<Transform> transform(m, "GraphFourierTransform",
                                     "What DenseGraphFourier and SparseGraphFourier are: init(), forward(x) the spectrum of x, backward(xhat) the signal of a spectrum.");
     transform
-        .def("init", [](Transform& f, std::optional<gsp::FourierInfo> info) -> Transform& {
+        .def("init", [](Transform& f) -> Transform& {
             without_gil([&] { f.init(); return 0; });  // the time goes here (the eigendecomposition, the factorization); idempotent
-            if (info) f.fillInfo(*info);
             return f;
-        }, "info"_a = nb::none(), nb::rv_policy::reference)
+        }, nb::rv_policy::reference)
+        .def_prop_ro("is_initialized", &Transform::isInitialized)
+        .def_prop_ro("complete", [](const Transform& f) { return without_gil([&] { return f.complete(); }); })
         .def("size", &Transform::size)
         .def("coefficient_count", &Transform::coefficientCount)
         .def("theta", [](const Transform& f) { return to_array(Transform::densevector(f.theta())); })
@@ -254,16 +167,8 @@ void bind_spectral(nb::module_& m) {
     // a signal living on a graph (the graph itself is not used: the size is checked). Before def_transform: its last overload, the one
     // for lists, takes any object, so everything registered after it would never be tried.
     transform
-        .def("forward", [](Transform& f, gsp::GraphSignal<gsp::sparsematrix, double>& gs, std::optional<gsp::FourierInfo> info) {
-            auto out = f.forward(gs);
-            if (info) f.fillInfo(*info);
-            return out;
-        }, "graph_signal"_a, "info"_a = nb::none())
-        .def("forward", [](Transform& f, gsp::GraphSignal<gsp::densematrix, double>& gs, std::optional<gsp::FourierInfo> info) {
-            auto out = f.forward(gs);
-            if (info) f.fillInfo(*info);
-            return out;
-        }, "graph_signal"_a, "info"_a = nb::none());
+        .def("forward", [](Transform& f, gsp::GraphSignal<gsp::sparsematrix, double>& gs) { return f.forward(gs); }, "graph_signal"_a)
+        .def("forward", [](Transform& f, gsp::GraphSignal<gsp::densematrix, double>& gs) { return f.forward(gs); }, "graph_signal"_a);
     def_transform(transform, "forward", [](Transform& f, const auto& x) { return f.forward(x); });
     def_transform(transform, "backward", [](Transform& f, const auto& x) { return f.backward(x); });
 
@@ -275,12 +180,13 @@ void bind_spectral(nb::module_& m) {
         .def("__init__", [](gsp::DenseGraphFourier* self, const gsp::SparseGraph& g, nb::object shift) {
             new (self) gsp::DenseGraphFourier(gsp::DenseGraphFourier::fromGraph(g, gsp_py::shift_of(shift)));
         }, "graph"_a, "shift"_a = "laplacian")
-        .def("init", [](gsp::DenseGraphFourier& f, std::optional<gsp::FourierInfo> info) -> gsp::DenseGraphFourier& {
+        .def("init", [](gsp::DenseGraphFourier& f) -> gsp::DenseGraphFourier& {
             without_gil([&] { f.init(); return 0; });
-            if (info) f.fillInfo(*info);
             return f;
-        }, "info"_a = nb::none(), nb::rv_policy::reference)
-        .def_prop_ro("is_initialized", &gsp::DenseGraphFourier::isInitialized)
+        }, nb::rv_policy::reference)
+        .def_prop_ro("lo", &gsp::DenseGraphFourier::lo)
+        .def_prop_ro("hi", &gsp::DenseGraphFourier::hi)
+        .def_prop_ro("psd", &gsp::DenseGraphFourier::psd)
         .def_prop_ro("basis", [](const gsp::DenseGraphFourier& f) { return to_array(Transform::densematrix(f.basis())); })
         .def("__repr__", [](const gsp::DenseGraphFourier& f) { return "DenseGraphFourier(size=" + std::to_string(f.size()) + ")"; });
 
@@ -295,11 +201,29 @@ void bind_spectral(nb::module_& m) {
         .def("__init__", [](Sparse* self, const gsp::DenseGraph& g, nb::object shift) {
             new (self) Sparse(Sparse::fromGraph(g.toSparse(), gsp_py::shift_of(shift)));
         }, "graph"_a, "shift"_a = "laplacian")
-        .def("init", [](Sparse& f, std::optional<gsp::FourierInfo> info) -> Sparse& {
+        .def("init", [](Sparse& f) -> Sparse& {
             without_gil([&] { f.init(); return 0; });
-            if (info) f.fillInfo(*info);
             return f;
-        }, "info"_a = nb::none(), nb::rv_policy::reference)
+        }, nb::rv_policy::reference)
+        .def_prop_ro("psd", &Sparse::psd)
+        .def_prop_ro("lo", &Sparse::lo)
+        .def_prop_ro("hi", &Sparse::hi)
+        .def_prop_ro("fill_per_vertex", &Sparse::fillPerVertex)
+        .def_prop_ro("fill_limit", &Sparse::fillLimit)
+        .def_prop_ro("model_hours", &Sparse::modelHours)
+        .def_prop_ro("window_size", &Sparse::windowSize)
+        .def_prop_ro("windows", &Sparse::windows)
+        .def_prop_ro("band_degree", &Sparse::bandDegree)
+        .def_prop_ro("band_defect", &Sparse::bandDefect)
+        .def_prop_ro("reduced_size", &Sparse::reducedSize)
+        .def_prop_ro("twin_classes", &Sparse::twinClasses)
+        .def_prop_ro("twin_vectors", &Sparse::twinVectors)
+        .def_prop_ro("tiny_blocks", &Sparse::tinyBlocks)
+        .def_prop_ro("tiny_vertices", &Sparse::tinyVertices)
+        .def_prop_ro("engine_size", &Sparse::engineSize)
+        .def_prop_ro("kept", &Sparse::kept)
+        .def_prop_ro("shortfall", &Sparse::shortfall)
+        .def_prop_ro("block_fills", &Sparse::blockFills)
         .def("set_method", [](Sparse& f, nb::object method) -> Sparse& {
             f.setMethod(gsp_py::method_of(method));
             return f;

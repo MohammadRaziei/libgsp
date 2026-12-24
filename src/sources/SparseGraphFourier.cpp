@@ -19,14 +19,12 @@ struct SparseGraphFourier::Impl {
     using SpRow = gsp::sparsematrix;
 
     detail::FourierConfig config;
-    Info info;
+    FourierInfoData info;
     Index n = 0;
     SpRow M;  // the symmetrized matrix, until init() has built the transform from it
     std::shared_ptr<const detail::StructuredOperator> structured;
     std::unique_ptr<detail::SpectralTransform> root;
     bool inited = false;
-    densematrix lastXhat;
-    bool haveLast = false;
 
     explicit Impl(const SpRow& L) : M(detail::TransformBuilder::symmetrized(L)) {
         n = M.rows();
@@ -71,9 +69,7 @@ struct SparseGraphFourier::Impl {
     densematrix forwardMat(const densematrix& X) {
         if (X.rows() != n) throw std::invalid_argument("SparseGraphFourier::forward: x must have n = " + std::to_string(n) + " rows");
         init();
-        lastXhat = root->forward(X);
-        haveLast = true;
-        return lastXhat;
+        return root->forward(X);
     }
 
     densematrix backwardMat(const densematrix& Xh) {
@@ -175,21 +171,41 @@ Eigen::Index SparseGraphFourier::size() const { return impl_->n; }
 SparseGraphFourier::Method SparseGraphFourier::method() const { return impl_->info.method; }
 const std::string& SparseGraphFourier::reason() const { return impl_->info.reason; }
 
-void SparseGraphFourier::fillInfo(FourierInfo& report) const { report.assign(collectInfo()); }
+bool SparseGraphFourier::isInitialized() const { return impl_->inited; }
+bool SparseGraphFourier::psd() const { return impl_->info.psd; }
+double SparseGraphFourier::lo() const { return impl_->info.lo; }
+double SparseGraphFourier::hi() const { return impl_->info.hi; }
+double SparseGraphFourier::fillPerVertex() const { return impl_->info.fillPerVertex; }
+double SparseGraphFourier::fillLimit() const { return impl_->info.fillLimit; }
+double SparseGraphFourier::modelHours() const { return impl_->info.modelHours; }
+int SparseGraphFourier::windowSize() const { return impl_->info.windowSize; }
+Eigen::Index SparseGraphFourier::windows() const { return impl_->info.windows; }
+int SparseGraphFourier::bandDegree() const { return impl_->info.bandDegree; }
+double SparseGraphFourier::bandDefect() const { return impl_->info.bandDefect; }
+Eigen::Index SparseGraphFourier::reducedSize() const { return impl_->info.reducedSize; }
+Eigen::Index SparseGraphFourier::twinClasses() const { return impl_->info.twinClasses; }
+Eigen::Index SparseGraphFourier::twinVectors() const { return impl_->info.twinVectors; }
+Eigen::Index SparseGraphFourier::tinyBlocks() const { return impl_->info.tinyBlocks; }
+Eigen::Index SparseGraphFourier::tinyVertices() const { return impl_->info.tinyVertices; }
+Eigen::Index SparseGraphFourier::engineSize() const { return impl_->info.engineSize; }
 
-SparseGraphFourier::Info SparseGraphFourier::collectInfo() const {
-    Info out = impl_->info;
-    if (!impl_->inited) return out;
-    const detail::BasisReport r = impl_->root->basisReport();
-    if (!r.known) {  // the engine basis has not been generated yet
-        out.kept = 0;
-        out.complete = false;
-    } else if (r.frame) {  // a frame, not eigenpairs: complete by construction
-        out.kept = r.kept;
-        out.complete = true;
-    } else {
-        out.kept = r.kept;
-        out.complete = (out.kept == impl_->n);
+bool SparseGraphFourier::complete() const { return basisInfo().complete; }
+Eigen::Index SparseGraphFourier::kept() const { return basisInfo().kept; }
+Eigen::Index SparseGraphFourier::shortfall() const { return basisInfo().shortfall; }
+Eigen::Index SparseGraphFourier::blockFills() const { return basisInfo().blockFills; }
+
+FourierInfoData SparseGraphFourier::basisInfo() const {
+    impl_->init();
+    impl_->theta();  // generates the basis in the usual case
+    detail::BasisReport r = impl_->root->basisReport();
+    if (!r.known) {  // some pieces are a band frame, so theta() did not touch the others: one pass over all of them
+        impl_->root->forward(densematrix::Zero(impl_->n, 1));
+        r = impl_->root->basisReport();
+    }
+    FourierInfoData out = impl_->info;
+    out.kept = r.kept;
+    out.complete = r.frame || r.kept == impl_->n;  // a frame is complete by construction
+    if (!r.frame) {
         out.shortfall = r.shortfall;
         out.blockFills = r.blockFills;
     }
@@ -210,12 +226,6 @@ SparseGraphFourier::densematrix SparseGraphFourier::backward(const densematrix& 
 SparseGraphFourier::densevector SparseGraphFourier::backward(const densevector& xhat) {
     densematrix X = xhat;
     return impl_->backwardMat(X).col(0);
-}
-
-SparseGraphFourier::densevector SparseGraphFourier::backward() {
-    if (!impl_->haveLast) throw std::logic_error("SparseGraphFourier::backward() without argument needs a previous forward() call");
-    if (impl_->lastXhat.cols() != 1) throw std::logic_error("SparseGraphFourier::backward(): the last forward() had several signals; pass x_hat explicitly");
-    return impl_->backwardMat(impl_->lastXhat).col(0);
 }
 
 const SparseGraphFourier::densevector& SparseGraphFourier::theta() const { return impl_->theta(); }
