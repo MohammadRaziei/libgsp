@@ -66,12 +66,30 @@
     }
     if (d.planar && !top) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: 0.05 });
     function shown(l) { return !(d.hidden && d.hidden[l]); }
-    d.edges.forEach(function (e) { if (shown(e[2])) out.push({ k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 }); });
+    // the focused node (clicked, else hovered): its edges are drawn last and strong, the rest fades
+    var f = d.pinned != null ? d.pinned : d.hover, near = {}, lit = [];
+    if (f != null && !shown(d.nodes[f].l)) f = null;
+    if (f != null) near[f] = true;
+    d.edges.forEach(function (e) {
+      if (!shown(e[2])) return;
+      var line = { k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 };
+      if (f != null && (e[3] === f || e[4] === f)) {
+        near[e[3]] = near[e[4]] = true;
+        line.c = !e[5] ? 'var(--gsp-fg)' : e[3] === f ? '#f97316' : '#8b5cf6';  // directed: out orange, in violet
+        line.w = 3;
+        lit.push(line);
+      } else {
+        if (f != null) line.o = 0.12;
+        out.push(line);
+      }
+    });
+    out.push.apply(out, lit);
+    function fade(i) { return f == null || near[i] ? 1 : 0.15; }
     var items = [];
-    d.nodes.forEach(function (n) {
+    d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = top && d.stems.length ? n.t : n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r, c: fill, edge: true, tip: n.tip }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r, c: fill, edge: true, tip: n.tip, id: id, o: fade(id) }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14, o: fade(id) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
@@ -80,6 +98,7 @@
       var ux = dx / len, uy = dy / len, to = [b[0] + ux * t.r, b[1] + uy * t.r];
       var s = [{ k: 'line', a: [a[0] + ux * t.r, a[1] + uy * t.r], b: to, c: t.c, w: 3 }, { k: 'dot', p: to, r: 4, c: t.c }];
       if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14, to[1] + uy * 14], s: t.s, c: t.c, size: 12 });
+      if (f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); })) s.forEach(function (x) { x.o = 0.15; });
       items.push({ z: b[2] >= a[2] ? a[2] + 1e-6 : a[2] - 1e-6, s: s });
     });
     items.sort(function (a, b) { return a.z - b.z; }).forEach(function (i) { out.push.apply(out, i.s); });
@@ -98,10 +117,11 @@
 
   function toSvg(list, el) {
     return list.map(function (s) {
-      if (s.k === 'line') return '<line x1="' + s.a[0] + '" y1="' + s.a[1] + '" x2="' + s.b[0] + '" y2="' + s.b[1] + '" stroke-linecap="round" stroke-width="' + s.w + '" style="stroke:' + esc(s.c) + '"/>';
+      var op = s.o != null && s.o < 1 ? ' opacity="' + s.o + '"' : '';
+      if (s.k === 'line') return '<line' + op + ' x1="' + s.a[0] + '" y1="' + s.a[1] + '" x2="' + s.b[0] + '" y2="' + s.b[1] + '" stroke-linecap="round" stroke-width="' + s.w + '" style="stroke:' + esc(s.c) + '"/>';
       if (s.k === 'poly') return '<polygon points="' + s.p.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '" style="fill:' + esc(s.c) + ';fill-opacity:' + s.a + '"/>';
-      if (s.k === 'dot') return '<circle cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + (s.edge ? ' stroke-width="1.2"' : '') + ' style="' + (s.edge ? 'stroke:var(--gsp-stroke);' : '') + 'fill:' + esc(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>';
-      return '<text x="' + s.p[0] + '" y="' + s.p[1] + '" dy="0.35em" text-anchor="middle" style="fill:' + (s.f ? ink(s.f, el) : esc(s.c)) + ';font-size:' + s.size + 'px;pointer-events:none">' + esc(s.s) + '</text>';
+      if (s.k === 'dot') return '<circle' + op + ' cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + (s.edge ? ' stroke-width="1.2"' : '') + ' style="' + (s.edge ? 'stroke:var(--gsp-stroke);' : '') + 'fill:' + esc(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>';
+      return '<text' + op + ' x="' + s.p[0] + '" y="' + s.p[1] + '" dy="0.35em" text-anchor="middle" style="fill:' + (s.f ? ink(s.f, el) : esc(s.c)) + ';font-size:' + s.size + 'px;pointer-events:none">' + esc(s.s) + '</text>';
     }).join('');
   }
 
@@ -124,15 +144,16 @@
       function push(x, y, ux, uy, c) { v.push(x, y, ux, uy, c[0], c[1], c[2], c[3]); }
       function quad(p, u, c) { [0, 1, 2, 0, 2, 3].forEach(function (i) { push(p[i][0], p[i][1], u[i][0], u[i][1], c); }); }
       var flat = [[0, 0], [0, 0], [0, 0], [0, 0]], disc = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      function dim(c, o) { return o == null ? c : [c[0], c[1], c[2], c[3] * o]; }
       function dot(p, r, c) { quad(disc.map(function (d) { return [p[0] + d[0] * r, p[1] + d[1] * r]; }), disc, c); }
       list.forEach(function (s) {
         if (s.k === 'poly') { var c = rgba(s.c, el); quad(s.p, flat, [c[0], c[1], c[2], s.a]); }
         else if (s.k === 'line') {
           var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * s.w / 2, ny = dx / l * s.w / 2;
-          quad([[s.a[0] + nx, s.a[1] + ny], [s.b[0] + nx, s.b[1] + ny], [s.b[0] - nx, s.b[1] - ny], [s.a[0] - nx, s.a[1] - ny]], flat, rgba(s.c, el));
+          quad([[s.a[0] + nx, s.a[1] + ny], [s.b[0] + nx, s.b[1] + ny], [s.b[0] - nx, s.b[1] - ny], [s.a[0] - nx, s.a[1] - ny]], flat, dim(rgba(s.c, el), s.o));
         } else if (s.k === 'dot') {
-          if (s.edge) dot(s.p, s.r + 1.2, rgba('var(--gsp-stroke)', el));
-          dot(s.p, s.r, rgba(s.c, el));
+          if (s.edge) dot(s.p, s.r + 1.2, dim(rgba('var(--gsp-stroke)', el), s.o));
+          dot(s.p, s.r, dim(rgba(s.c, el), s.o));
         }
       });
       gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -410,6 +431,8 @@
     if (d.kind === 'plot2d') { mount2d(root, d); return; }
     var mode = root.getAttribute('data-mode'), stage = root.querySelector('.gsp-stage');
     var cam = { az: d.az, el: d.el };
+    var home = JSON.stringify([d.nodes, d.edges, d.stems]);
+    function restore() { var h = JSON.parse(home); d.nodes = h[0]; d.edges = h[1]; d.stems = h[2]; d.pinned = d.hover = null; }
     stage.style.userSelect = 'none';  // dragging rotates; it must not select the labels
     fit(d, cam);
 
@@ -449,7 +472,7 @@
         if (s.k !== 'text') return;
         var c = s.f ? ink(s.f, root) : s.c;
         if (c.indexOf('var(') === 0) c = cssVar(root, c.slice(4, -1));
-        draw2d.font = s.size + 'px system-ui, sans-serif'; draw2d.fillStyle = c; draw2d.fillText(s.s, s.p[0], s.p[1]);
+        draw2d.font = s.size + 'px system-ui, sans-serif'; draw2d.fillStyle = c; draw2d.globalAlpha = s.o != null ? s.o : 1; draw2d.fillText(s.s, s.p[0], s.p[1]);
       });
     }
 
@@ -490,7 +513,7 @@
       { cap: 'camera', icon: 'tilt', title: 'Tilted view', run: function () { view(-20, 35); } },
       { cap: 'zoom', icon: 'zoomin', title: 'Zoom in', run: function () { zoom(1.25); } },
       { cap: 'zoom', icon: 'zoomout', title: 'Zoom out', run: function () { zoom(0.8); } },
-      { cap: 'camera', icon: 'reset', title: 'Reset camera and zoom', run: function () { view(d.az, d.el); } },
+      { cap: 'camera', icon: 'reset', title: 'Reset camera, zoom and node positions', run: function () { restore(); view(d.az, d.el); } },
       { cap: 'save', icon: 'save', title: 'Save SVG', id: 'save', run: saveFile }
     ];
     var save = null;
@@ -513,26 +536,67 @@
     stage.appendChild(note);
     legend(root, stage, ui, function (hidden) { d.hidden = hidden; render(); }, 'top-right');
 
+    function local(e) {  // pointer position in the 800 x 500 drawing
+      var r = (current === 'svg' ? svg : box).getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
+      return [(e.clientX - r.left - (r.width - W * k) / 2) / k, (e.clientY - r.top - (r.height - H * k) / 2) / k];
+    }
+    function pick(p) {  // the topmost node under the pointer, else null
+      for (var i = list.length - 1; i >= 0; i--) {
+        var s = list[i];
+        if (s.id != null && Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) <= s.r + 4) return s.id;
+      }
+      return null;
+    }
+    // Moves a node with its edges and stems by (dx, dy) drawing units. A tilted planar graph stays in its plane.
+    function moveNode(id, dx, dy) {
+      var a = cam.az * Math.PI / 180, t = cam.el * Math.PI / 180, u = dx / cam.k, v = -dy / cam.k;
+      var onPlane = d.planar && cam.el > 10;
+      var y = onPlane ? v / Math.sin(t) : v * Math.sin(t), z = onPlane ? 0 : v * Math.cos(t);
+      var m = [Math.cos(a) * u + Math.sin(a) * y, Math.cos(a) * y - Math.sin(a) * u, z];
+      function shift(p) { p[0] += m[0]; p[1] += m[1]; p[2] += m[2]; }
+      var at = String(d.nodes[id].p);
+      d.stems.forEach(function (s) { if (String(s.p) === at) { shift(s.p); shift(s.q); } });
+      shift(d.nodes[id].p);
+      d.edges.forEach(function (e) { if (e[3] === id) shift(e[0]); if (e[4] === id) shift(e[1]); });
+    }
+    function hover(id) {
+      if (id === (d.hover != null ? d.hover : null)) return;
+      d.hover = id; stage.style.cursor = id != null ? 'pointer' : 'grab';
+      stage.title = id != null && current === 'webgl' ? d.nodes[id].tip : '';
+      render();
+    }
+
     var drag = null;
     stage.style.cursor = 'grab'; stage.style.touchAction = 'none';
     stage.addEventListener('pointerdown', function (e) {
-      if (e.target.closest && e.target.closest('button')) return;
-      drag = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId);
+      if (e.button || (e.target.closest && e.target.closest('button'))) return;
+      var p = local(e);
+      drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, p: p, node: pick(p), moved: false };
+      stage.setPointerCapture(e.pointerId);
     });
-    stage.addEventListener('pointerup', function () { drag = null; });
-    stage.addEventListener('pointercancel', function () { drag = null; });
-    stage.addEventListener('pointermove', function (e) {
-      if (drag) {
-        cam.az += (e.clientX - drag[0]) * 0.4;
-        cam.el = Math.max(0, Math.min(90, cam.el + (e.clientY - drag[1]) * 0.4));
-        drag = [e.clientX, e.clientY]; fit(d, cam, true); render(); return;
+    stage.addEventListener('pointerup', function () {
+      if (drag && !drag.moved) {  // a click: pin the node, or release the pinned one
+        d.pinned = drag.node === d.pinned ? null : drag.node;
+        d.hover = null; render();
       }
-      if (current !== 'webgl') return;
-      var r = box.getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
-      var x = (e.clientX - r.left - (r.width - W * k) / 2) / k, y = (e.clientY - r.top - (r.height - H * k) / 2) / k;
-      var hit = list.filter(function (s) { return s.tip && Math.hypot(s.p[0] - x, s.p[1] - y) <= s.r; }).pop();
-      stage.title = hit ? hit.tip : '';
+      drag = null;
     });
+    stage.addEventListener('pointercancel', function () { drag = null; });
+    stage.addEventListener('pointerleave', function () { if (!drag) hover(null); });
+    stage.addEventListener('pointermove', function (e) {
+      if (!drag) { hover(pick(local(e))); return; }
+      if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
+      drag.moved = true;
+      if (drag.node != null) {
+        var p = local(e);
+        moveNode(drag.node, p[0] - drag.p[0], p[1] - drag.p[1]);
+        drag.p = p; d.hover = drag.node; stage.style.cursor = 'grabbing'; render(); return;
+      }
+      cam.az += (e.clientX - drag.x) * 0.4;
+      cam.el = Math.max(0, Math.min(90, cam.el + (e.clientY - drag.y) * 0.4));
+      drag.x = e.clientX; drag.y = e.clientY; fit(d, cam, true); render();
+    });
+    window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.pinned != null) { d.pinned = null; render(); } });
     stage.addEventListener('wheel', function (e) { e.preventDefault(); cam.k *= Math.exp(-e.deltaY * 0.001); render(); }, { passive: false });
 
     use(mode === 'webgl' ? 'webgl' : 'svg');

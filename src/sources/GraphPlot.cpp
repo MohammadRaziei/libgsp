@@ -68,6 +68,7 @@ struct GraphModel : PlotModel {
     std::vector<std::array<double, 3>> _coords;
     std::vector<std::string> _names;
     std::vector<std::tuple<uint32_t, uint32_t, double>> _edges;
+    bool _directed = false;
     std::vector<double> _signal;  // empty => no signal
     double _signal_scale = 0.0;  // 0 => automatic
     SignalStyle _style = SignalStyle::Auto;
@@ -104,7 +105,8 @@ GraphModel::GraphModel(const BaseGraph& graph) {
     _names = graph.names();
 
     // edges: drop self loops, out-of-range ends, and the mirrored copy of undirected edges
-    const bool directed = graph.isDirected();
+    _directed = graph.isDirected();
+    const bool directed = _directed;
     std::set<std::pair<uint32_t, uint32_t>> seen;
     for (const auto& e : graph.edges()) {
         const uint32_t s = e.source(), t = e.target();
@@ -269,6 +271,9 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
         seg.x1 = _coords[t][0]; seg.y1 = _coords[t][1]; seg.z1 = _coords[t][2];
         // color left unset: the layer's color decides (renderers draw graph edges in the theme's edge color)
         seg.width = _edge_width.empty() ? 2.0 : _edge_width[e];
+        seg.source = static_cast<int>(s);
+        seg.target = static_cast<int>(t);
+        seg.directed = _directed;
         out.emplace_back(std::move(seg));
     }
 

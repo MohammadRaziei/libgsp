@@ -22,24 +22,36 @@ namespace fs = std::filesystem;
 
 int main() {
     // --- 1. graph with a signal (3D viewer) ---
-    // std::vector<gsp::Edge> edges = {{0, 0}, {0, 1, 3}, {0, 2}, {1, 2}, {2, 3}};
-    // std::vector<gsp::Coord> coords = {{0, 0}, {2, 0}, {1, -1}, {3, -1}};
-    // gsp::Signal<double> signal = {-0.04, 0.31, 0.06, 0.39};
+
     // a random graph has no natural layout: the generator places the nodes with a spring layout (as networkx.draw)
-    const int n = 100;
-    double p = log(n)/n;
-    gsp::SparseGraph graph = gsp::graphs::ErdosRenyi(n, p)
-                                 .build<gsp::SparseGraph>();
-    printf("graph: %u nodes, %lu edges\n", graph.numNodes(), graph.edges().size());
 
     // gsp::DenseGraph graph(4);
     // graph.setEdges(edges);
     // graph.setCoords(coords);
 
     gsp::Figure graph_fig("graph");
+    graph_fig.setSubplot(1, 2);
     {
+        const int n = 100;
+        double p = log(n)/n;
+        gsp::SparseGraph graph = gsp::graphs::ErdosRenyi(n, p)
+                                        .build<gsp::SparseGraph>();
+        printf("graph: %u nodes, %lu edges\n", graph.numNodes(), graph.edges().size());
+
         gsp::Axis& ax = graph_fig.subplot(0);
         ax.graph(graph).setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
+        ax.setView("webgl");  // 3D viewer (drag = rotate, wheel = zoom)
+    }
+    {
+        std::vector<gsp::Edge> edges = {{0, 0}, {0, 1, 3}, {0, 2}, {1, 2}, {2, 3}};
+        std::vector<gsp::Coord> coords = {{0, 0}, {2, 0}, {1, -1}, {3, -1}};
+        gsp::Signal<double> signal = {-0.04, 0.31, 0.06, 0.39};
+        gsp::DenseGraph graph(4);
+        graph.setEdges(edges);
+        graph.setCoords(coords);
+
+        gsp::Axis& ax = graph_fig.subplot(1);
+        ax.graph(graph, signal).setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
         ax.setView("webgl");  // 3D viewer (drag = rotate, wheel = zoom)
     }
 

@@ -98,6 +98,9 @@ struct Segment {
     double x1 = 0, y1 = 0, z1 = 0;
     double width = 0;
     std::optional<Color> color;
+    // for graph edges: the end nodes, as indices into the Points of the same plot; -1 = not an edge
+    int source = -1, target = -1;
+    bool directed = false;
 };
 
 // A stem runs along the "value axis" from `base` to the tip:

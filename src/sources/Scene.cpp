@@ -23,7 +23,7 @@ Vec3 unit(const Vec3& a) {
 }
 
 struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; int layer = 0; };
-struct Edge { Vec3 a, b; int layer = 0; };
+struct Edge { Vec3 a, b; int layer = 0; int source = -1, target = -1; bool directed = false; };
 struct Stem { Vec3 p, q; Color color; std::string label; double r; int layer = 0; };
 
 struct Scene {
@@ -41,6 +41,7 @@ Scene build(const AxisModel& m) {
         const Layer& l = m.layers[li];
         const int layer = static_cast<int>(li);
         if (!l.prims) continue;
+        const int first = static_cast<int>(s.nodes.size());  // edge ends count from the layer's first node
         if (l.colorbar) { s.bar = l.colorbar->stops; s.barMax = l.colorbar->max; s.barMin = l.colorbar->min.value_or(-l.colorbar->max); }
         for (const Primitive& p : *l.prims) {
             if (const auto* n = std::get_if<prim::Point>(&p)) {
@@ -48,7 +49,8 @@ Scene build(const AxisModel& m) {
                 s.nodes.push_back({{n->x, n->y, n->z}, c, n->tint.value_or(c), n->label, n->text,
                                    n->size > 0 ? n->size : l.style.size, layer});
             } else if (const auto* e = std::get_if<prim::Segment>(&p)) {
-                s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}, layer});
+                s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}, layer,
+                                   e->source < 0 ? -1 : first + e->source, e->target < 0 ? -1 : first + e->target, e->directed});
             } else if (const auto* t = std::get_if<prim::Stem>(&p)) {
                 const Vec3 base{t->x, t->y, t->base};
                 const Vec3 d = unit({t->dx, t->dy, t->dz});
@@ -177,7 +179,8 @@ std::string json(const AxisModel& model) {
           << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << ",\"l\":" << n.layer << '}';
     }
     o << "],\"edges\":[";
-    for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ',' << s.edges[i].layer << ']';
+    for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ',' << s.edges[i].layer
+                                                    << ',' << s.edges[i].source << ',' << s.edges[i].target << ',' << (s.edges[i].directed ? 1 : 0) << ']';
     o << "],\"stems\":[";
     for (size_t i = 0; i < s.stems.size(); ++i) {
         const auto& t = s.stems[i];
