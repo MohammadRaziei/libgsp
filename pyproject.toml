@@ -2,7 +2,7 @@
 requires = [
     "scikit-build-core>=1.0.0",
     "nanobind>=2.11.0",   # nb::ndarray without a framework (the graphs need no numpy), as libstb
-    "polybind>=0.10.1",   # def_dispatch over both graph kinds (polybind::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp, libstb, novasvg) and writes libgsp/polybind_runtime
+    "polybind>=0.11.0",   # def_dispatch over both graph kinds (polybind::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp, libstb, novasvg) and writes libgsp/polybind_runtime
 ]
 build-backend = "scikit_build_core.build"
 

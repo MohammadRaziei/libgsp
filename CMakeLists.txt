@@ -47,7 +47,7 @@ gsp_set_default_optimizations()
 # ---- native dependencies: httpp, libstb, novasvg ----------------------------------------------
 # Declared in pyproject.toml ([tool.polybind.deps.*]) and resolved by polybind. The resolver and the settings are vendored
 # (`polybind vendor --deps --root . cmake/vendor`, run it again after a change of [tool.polybind] or of polybind.lock:
-# `polybind vendor --check --deps --root . cmake/vendor`), so a C++ build needs no Python. Where a dependency comes from:
+# `polybind vendor --check --deps --root . cmake/vendor`), so a C++ build needs no Python (polybind.lock is read). Where a dependency comes from:
 #   python   its wheel (httpp, libstb: the wheels the libgsp wheel depends on at run time; novasvg: the wheel it builds against):
 #            headers, libraries and the CMake package from `<package>/sdk`. `auto` tries it first when an interpreter is found.
 #   fetch    git clone of the tag that fits the version range, built here.
@@ -58,7 +58,7 @@ gsp_set_default_optimizations()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/polybind/PolybindDeps.cmake")
 # polybind::polybind: the C++ dispatch helpers of polybind (header-only; one Python name for a function on both graph kinds)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/polybind/polybind-config.cmake")
-polybind_deps_load(ROOT "${CMAKE_CURRENT_SOURCE_DIR}" JSON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/polybind/deps.json")
+polybind_deps_load(ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 polybind_resolve_dep(httpp)
 polybind_resolve_dep(libstb)     # before novasvg: novasvgConfig.cmake finds it
 polybind_resolve_dep(novasvg)
