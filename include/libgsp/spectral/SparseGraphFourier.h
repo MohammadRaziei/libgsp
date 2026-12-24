@@ -157,7 +157,12 @@ public:
     // the Signal / GraphSignal versions are the ones of GraphFourierTransform
     using GraphFourierTransform::backward;
     using GraphFourierTransform::forward;
-    using GraphFourierTransform::init;
+    // Not `using GraphFourierTransform::init`: MSVC then reports init() as ambiguous (C2668), because the covariant
+    // override does not hide the base declaration there.
+    SparseGraphFourier& init(FourierInfo info) {
+        GraphFourierTransform::init(info);
+        return *this;
+    }
 
     /// Inverse of the x_hat produced by the last forward() call.
     densevector backward();

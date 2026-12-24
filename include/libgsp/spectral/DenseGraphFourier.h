@@ -55,7 +55,12 @@ public:
     densematrix backward(const densematrix& Xhat) override;
     using GraphFourierTransform::backward;  // the Signal versions, the Eigen expressions, and the calls with an info
     using GraphFourierTransform::forward;
-    using GraphFourierTransform::init;
+    // Not `using GraphFourierTransform::init`: MSVC then reports init() as ambiguous (C2668), because the covariant
+    // override does not hide the base declaration there.
+    DenseGraphFourier& init(FourierInfo info) {
+        GraphFourierTransform::init(info);
+        return *this;
+    }
 
     /// The eigenvectors U (columns, ascending eigenvalue).
     const densematrix& basis() const;
