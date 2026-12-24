@@ -92,6 +92,12 @@ Scene build(const AxisModel& m) {
 
 struct P2 { double x, y, depth; };
 
+// A stem along the z axis is drawn upright on the screen (see gsp.js); one with its own direction stays in the scene.
+bool upright(const Stem& t) {
+    const Vec3 d = sub(t.q, t.p);
+    return std::fabs(d[2]) >= 0.999 * std::sqrt(dot(d, d));
+}
+
 // the plane drawn under a planar graph: the bounding box of the nodes plus a margin
 std::vector<Vec3> planeCorners(const Scene& s) {
     if (s.nodes.empty()) return {};
@@ -202,8 +208,9 @@ std::string svgBody(const AxisModel& model) {
     double radius = 1e-9;
     auto reach = [&](const Vec3& p) { radius = std::max(radius, std::sqrt(dot(p, p))); };
     for (const auto& n : s.nodes) reach(n.p);
-    for (const auto& t : s.stems) reach(t.q);
-    if (s.planar && s.el <= 80)
+    for (const auto& t : s.stems)
+        if (!upright(t)) reach(t.q);
+    if (s.planar && (s.el <= 80 || !s.stems.empty()))
         for (const Vec3& c : planeCorners(s)) reach(c);
     const double dist = 2.5 * radius;
     auto scaleAt = [&](const P2& q) { return dist / std::max(dist - q.depth, 0.25 * dist); };
@@ -220,8 +227,17 @@ std::string svgBody(const AxisModel& model) {
         y0 = std::min(y0, q.y); y1 = std::max(y1, q.y);
     };
     for (const auto& n : s.nodes) grow(n.p);
-    for (const auto& t : s.stems) grow(t.q);
-    if (s.planar && s.el <= 80)
+    for (const auto& t : s.stems) {
+        if (!upright(t)) {
+            grow(t.q);
+            continue;
+        }
+        const P2 q = view(t.p);  // room for the tip
+        const double y = q.y + (t.q[2] - t.p[2]) * scaleAt(rotate(t.p, s.az, s.el));
+        y0 = std::min(y0, y);
+        y1 = std::max(y1, y);
+    }
+    if (s.planar && (s.el <= 80 || !s.stems.empty()))
         for (const Vec3& c : planeCorners(s)) grow(c);
     const double right = s.bar.empty() ? 0 : 70;
     const double k = std::min((kW - 120 - right) / std::max(x1 - x0, 1e-9), (kH - 110) / std::max(y1 - y0, 1e-9));
@@ -239,9 +255,10 @@ std::string svgBody(const AxisModel& model) {
     };
 
     std::ostringstream o;
-    const bool top = s.el > 80;
-    if (s.planar && !top && !s.nodes.empty()) {  // the graph plane
-        o << "<polygon style=\"fill:var(--gsp-fg);fill-opacity:.05\" points=\"";
+    // the plane under the stems; without stems it fades out towards the top view
+    const double shade = !s.stems.empty() ? 0.05 : 0.05 * std::min(1.0, (90 - s.el) / 30);
+    if (s.planar && shade > 0 && !s.nodes.empty()) {
+        o << "<polygon style=\"fill:var(--gsp-fg);fill-opacity:" << num(shade) << "\" points=\"";
         for (const Vec3& c : planeCorners(s)) {
             const P2 q = map(c);
             o << num(q.x) << ',' << num(q.y) << ' ';
@@ -259,7 +276,7 @@ std::string svgBody(const AxisModel& model) {
     for (const auto& n : s.nodes) {
         const P2 q = map(n.p);
         const double f = scaleAt(q);
-        const Color& fill = top && !s.stems.empty() ? n.tint : n.color;
+        const Color& fill = n.color;
         std::string g = "<circle cx=\"" + num(q.x) + "\" cy=\"" + num(q.y) + "\" r=\"" + num(n.r * f) +
                         "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);fill:" + fill.toHex() + "\"><title>" +
                         escapeHtml(n.tip) + "</title></circle>\n";
@@ -270,7 +287,9 @@ std::string svgBody(const AxisModel& model) {
         items.push_back({q.depth, std::move(g)});
     }
     for (const auto& t : s.stems) {
-        const P2 a = map(t.p), b = map(t.q);
+        const P2 a = map(t.p);
+        P2 b = map(t.q);
+        if (upright(t)) b = {a.x, a.y - (t.q[2] - t.p[2]) * k * scaleAt(a), a.depth};
         const double dx = b.x - a.x, dy = b.y - a.y, len = std::hypot(dx, dy);
         if (len < 2) continue;  // pointing at the viewer
         const double ux = dx / len, uy = dy / len;
@@ -284,7 +303,7 @@ std::string svgBody(const AxisModel& model) {
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.depth < b.depth; });
     for (const auto& i : items) o << i.svg;
 
-    if (!s.bar.empty() && (s.stems.empty() || top || (!s.nodes.empty() && s.nodes[0].color == s.nodes[0].tint))) {
+    if (!s.bar.empty() && (s.stems.empty() || (!s.nodes.empty() && s.nodes[0].color == s.nodes[0].tint))) {
         const double x = kW - 56, y = 130, h = 240, step = h / s.bar.size();
         for (size_t i = 0; i < s.bar.size(); ++i)
             o << "<rect x=\"" << num(x) << "\" y=\"" << num(y + h - (i + 1) * step) << "\" width=\"12\" height=\"" << num(step + 0.5)

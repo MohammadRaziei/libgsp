@@ -34,6 +34,13 @@
     return [x, y * Math.sin(e) + p[2] * Math.cos(e), p[2] * Math.sin(e) - y * Math.cos(e)];
   }
 
+  // A stem along the z axis is a billboard: it stands upright on the screen at any camera angle and only perspective
+  // changes its length. Returns that signed length, or null for a stem with a direction of its own.
+  function upright(t) {
+    var x = t.q[0] - t.p[0], y = t.q[1] - t.p[1], z = t.q[2] - t.p[2];
+    return Math.abs(z) >= 0.999 * Math.hypot(x, y, z) ? z : null;
+  }
+
   function planeCorners(d) {
     if (!d.nodes.length) return [];
     var lo = d.nodes[0].p.slice(), hi = lo.slice();
@@ -46,7 +53,7 @@
   // so rotating turns the graph about its own middle instead of re-centring on the rotated bounding box.
   function fit(d, cam, keep) {
     var ex = 1e-9, ey = 1e-9;  // furthest reach from the pivot, per screen axis
-    var pts = d.nodes.map(function (n) { return n.p; }).concat(d.stems.map(function (t) { return t.q; }));
+    var pts = d.nodes.map(function (n) { return n.p; }).concat(d.stems.filter(function (t) { return upright(t) == null; }).map(function (t) { return t.q; }));
     if (d.planar && cam.el <= 80) pts = pts.concat(planeCorners(d));
     if (!keep) {  // the camera distance follows the size of the data, so it stays put while rotating
       var R = 1e-9;
@@ -56,6 +63,12 @@
     pts.forEach(function (p) {
       var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
       ex = Math.max(ex, Math.abs(q[0]) * s); ey = Math.max(ey, Math.abs(q[1]) * s);
+    });
+    d.stems.forEach(function (t) {  // room for the tips of the upright stems
+      var h = upright(t);
+      if (h == null) return;
+      var q = rotate(t.p, cam.az, cam.el), s = persp(q, cam);
+      ey = Math.max(ey, Math.abs((q[1] + h) * s));
     });
     var right = d.bar.length ? 70 : 0;
     if (!keep) cam.k = Math.min((W - 120 - right) / (2 * ex), (H - 110) / (2 * ey));
@@ -67,12 +80,14 @@
 
   /* The scene as a flat, far-to-near list of 2D shapes: both backends draw this list. */
   function shapes(d, cam) {
-    var out = [], top = cam.el > 80;
+    var out = [];
     function map(p) {
       var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
       return [cam.w + (q[0] * s - cam.x) * cam.k, H / 2 - (q[1] * s - cam.y) * cam.k, q[2], s];
     }
-    if (d.planar && !top) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: 0.05 });
+    // the plane under the stems; without stems it fades out towards the top view
+    var shade = d.stems.length ? 0.05 : 0.05 * Math.min(1, (90 - cam.el) / 30);
+    if (d.planar && shade > 0) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: shade });
     function shown(l) { return !(d.hidden && d.hidden[l]); }
     // the focused node (clicked, else hovered): its edges are drawn last and strong, the rest fades
     var f = d.pinned != null ? d.pinned : d.hover, near = {}, lit = [];
@@ -99,12 +114,12 @@
     var items = [];
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
-      var q = map(n.p), fill = top && d.stems.length ? n.t : n.c;
+      var q = map(n.p), fill = n.c;
       items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
-      var a = map(t.p), b = map(t.q), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      var a = map(t.p), h = upright(t), b = h == null ? map(t.q) : [a[0], a[1] - h * cam.k * a[3], a[2], a[3]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
       if (len < 2) return;
       var ux = dx / len, uy = dy / len, ra = t.r * a[3], to = [b[0] + ux * t.r * b[3], b[1] + uy * t.r * b[3]];
       var s = [{ k: 'line', a: [a[0] + ux * ra, a[1] + uy * ra], b: to, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: to, r: 4 * b[3], c: t.c }];
@@ -114,7 +129,7 @@
     });
     items.sort(function (a, b) { return a.z - b.z; }).forEach(function (i) { out.push.apply(out, i.s); });
     var n0 = d.nodes[0];
-    if (d.bar.length && (!d.stems.length || top || (n0 && n0.c === n0.t))) {
+    if (d.bar.length && (!d.stems.length || (n0 && n0.c === n0.t))) {
       var x = W - 56, y = 130, h = 240, step = h / d.bar.length, max = Math.round(d.barMax * 1000) / 1000, min = Math.round(d.barMin * 1000) / 1000;
       d.bar.forEach(function (c, i) {
         var yy = y + h - (i + 1) * step;
