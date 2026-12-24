@@ -64,22 +64,20 @@ class GSP_API Axis {
 
     // --- Plots (layers) ---
     // hold on (default): plot() adds a layer. hold off: plot() replaces all layers first.
-    // The axis owns its plots. The returned reference is valid until clear(), or until the
-    // next added plot when holding is off.
-    LinePlot& line(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
-    ScatterPlot& scatter(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
-    StemPlot& stem(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
-    GraphPlot& graph(const BaseGraph& graph);
-    GraphPlot& graph(const BaseGraph& graph, const Signal<double>& signal);
+    // The returned handle stays valid for as long as it is kept, also after the axis dropped the plot.
+    LinePlot line(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    ScatterPlot scatter(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    StemPlot stem(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    GraphPlot graph(const BaseGraph& graph);
+    GraphPlot graph(const BaseGraph& graph, const Signal<double>& signal);
     // A plot by its PlotRegistry name.
-    Plot& plot(const std::string& type, const PlotRegistry::Config& config = {});
+    Plot plot(const std::string& type, const PlotRegistry::Config& config = {});
     // Any Plot subclass, constructed from `args`.
     template <class P, class... Args>
-    P& add(Args&&... args) {
-        auto p = std::make_shared<P>(std::forward<Args>(args)...);
-        P& ref = *p;
-        attach(std::move(p));
-        return ref;
+    P add(Args&&... args) {
+        P p(std::forward<Args>(args)...);
+        attach(p);
+        return p;
     }
     Axis& clear();
     Axis& hold(bool on = true);
@@ -116,7 +114,7 @@ class GSP_API Axis {
     void saveSvg(const std::string& path) const;  // standalone SVG of the current layers
 
    private:
-    void attach(std::shared_ptr<Plot> p);
+    void attach(Plot p);
 
     struct Impl;
     std::shared_ptr<Impl> _impl;

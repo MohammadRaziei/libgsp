@@ -56,8 +56,36 @@ Color coolwarm(double t) {
     return interpolate(stops, t);
 }
 
+namespace {
+
+struct GraphModel : PlotModel {
+    explicit GraphModel(const BaseGraph& graph);
+    using PlotModel::mutate;
+    const char* typeName() const override { return "graph"; }
+    std::vector<Primitive> computePrimitives() const override;
+    std::optional<Colorbar> computeColorbar() const override;
+
+    std::vector<std::array<double, 3>> _coords;
+    std::vector<std::string> _names;
+    std::vector<std::tuple<uint32_t, uint32_t, double>> _edges;
+    std::vector<double> _signal;  // empty => no signal
+    double _signal_scale = 0.0;  // 0 => automatic
+    SignalStyle _style = SignalStyle::Auto;
+    std::array<double, 3> _stem_dir{0, 0, 0};  // 0 => automatic
+    bool _show_stems = true;
+    std::vector<double> _node_radius;    // empty => automatic
+    std::vector<double> _color_at;       // position in the colormap; empty => not set
+    double _color_min = 0.0, _color_max = 0.0;
+    std::vector<double> _edge_width;     // empty => 2 px
+    bool _show_labels = false;
+    ColorStrategy _colormap;
+    TooltipStrategy _tooltip;
+};
+
+}  // namespace
+
 // ---------------------------------------------------------------------------
-GraphPlot::GraphPlot(const BaseGraph& graph) {
+GraphModel::GraphModel(const BaseGraph& graph) {
     const uint32_t n = graph.numNodes();
 
     // coordinates: a graph without them is laid out flat, with the layout that suits its shape
@@ -87,43 +115,51 @@ GraphPlot::GraphPlot(const BaseGraph& graph) {
     }
 }
 
+GraphPlot::GraphPlot(const BaseGraph& graph) : PlotHandle(std::make_shared<GraphModel>(graph)) {}
+
 GraphPlot::GraphPlot(const BaseGraph& graph, const Signal<double>& signal) : GraphPlot(graph) {
+    auto& m = model<GraphModel>();
     if (signal.size() != graph.numNodes()) {
         throw std::invalid_argument("GraphPlot: signal size does not match the number of nodes");
     }
-    _signal.resize(signal.size());
-    for (uint32_t i = 0; i < signal.size(); ++i) _signal[i] = signal[i];
+    m._signal.resize(signal.size());
+    for (uint32_t i = 0; i < signal.size(); ++i) m._signal[i] = signal[i];
 }
 
 GraphPlot& GraphPlot::setSignal(const std::vector<double>& values) {
-    if (values.size() != _coords.size()) {
+    auto& m = model<GraphModel>();
+    if (values.size() != m._coords.size()) {
         throw std::invalid_argument("GraphPlot::setSignal: size does not match the number of nodes");
     }
-    mutate([&] { _signal = values; });
+    m.mutate([&] { m._signal = values; });
     return *this;
 }
 
 GraphPlot& GraphPlot::clearSignal() {
-    mutate([&] { _signal.clear(); });
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._signal.clear(); });
     return *this;
 }
 
 GraphPlot& GraphPlot::setSignalScale(double scale) {
-    mutate([&] { _signal_scale = scale; });
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._signal_scale = scale; });
     return *this;
 }
 
 GraphPlot& GraphPlot::setSignalStyle(SignalStyle style) {
-    mutate([&] { _style = style; });
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._style = style; });
     return *this;
 }
 
 GraphPlot& GraphPlot::setStemDirection(double x, double y, double z) {
-    mutate([&] { _stem_dir = {x, y, z}; });
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._stem_dir = {x, y, z}; });
     return *this;
 }
 
-std::optional<Colorbar> GraphPlot::computeColorbar() const {
+std::optional<Colorbar> GraphModel::computeColorbar() const {
     if (!_color_at.empty()) {  // the node colour channel takes the colorbar
         Colorbar c;
         c.min = _color_min;
@@ -149,47 +185,52 @@ std::optional<Colorbar> GraphPlot::computeColorbar() const {
 }
 
 GraphPlot& GraphPlot::setShowStems(bool on) {
-    mutate([&] { _show_stems = on; });
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._show_stems = on; });
     return *this;
 }
 
 GraphPlot& GraphPlot::setColormap(ColorStrategy f) {
-    mutate([&] { _colormap = std::move(f); });
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._colormap = std::move(f); });
     return *this;
 }
 
 GraphPlot& GraphPlot::setNodeSize(const Channel& channel) {
+    auto& m = model<GraphModel>();
     const auto at = channel.positions(channel.values(numNodes()), ChannelScale::Sqrt);
     const auto [low, high] = channel.rangeOr(3.0, 12.0);
     std::vector<double> radius(at.size());
     for (size_t i = 0; i < at.size(); ++i) radius[i] = low + at[i] * (high - low);
-    mutate([&] { _node_radius = std::move(radius); });
+    m.mutate([&] { m._node_radius = std::move(radius); });
     return *this;
 }
 
 GraphPlot& GraphPlot::setNodeColor(const Channel& channel) {
+    auto& m = model<GraphModel>();
     const auto values = channel.values(numNodes());
     auto at = channel.positions(values, ChannelScale::Linear);
     const auto [low, high] = std::minmax_element(values.begin(), values.end());
     const double min = values.empty() ? 0.0 : *low, max = values.empty() ? 0.0 : *high;
-    mutate([&] {
-        _color_at = std::move(at);
-        _color_min = min;
-        _color_max = max;
+    m.mutate([&] {
+        m._color_at = std::move(at);
+        m._color_min = min;
+        m._color_max = max;
     });
     return *this;
 }
 
 GraphPlot& GraphPlot::setEdgeWidth(const std::function<double(uint32_t, uint32_t, double)>& value, double low, double high) {
+    auto& m = model<GraphModel>();
     if (!value) throw std::invalid_argument("GraphPlot::setEdgeWidth: empty function");
     const Channel channel = Channel([&](uint32_t i) {
-                                const auto& [s, t, w] = _edges[i];
+                                const auto& [s, t, w] = m._edges[i];
                                 return value(s, t, w);
                             }).range(low, high);
-    const auto at = channel.positions(channel.values(_edges.size()), ChannelScale::Linear);
+    const auto at = channel.positions(channel.values(m._edges.size()), ChannelScale::Linear);
     std::vector<double> width(at.size());
     for (size_t i = 0; i < at.size(); ++i) width[i] = low + at[i] * (high - low);
-    mutate([&] { _edge_width = std::move(width); });
+    m.mutate([&] { m._edge_width = std::move(width); });
     return *this;
 }
 
@@ -198,23 +239,25 @@ GraphPlot& GraphPlot::setEdgeWidthByWeight(double low, double high) {
 }
 
 GraphPlot& GraphPlot::setNodeLabels(const std::vector<std::string>& labels) {
+    auto& m = model<GraphModel>();
     if (labels.size() != numNodes()) throw std::invalid_argument("GraphPlot::setNodeLabels: need one label per node");
-    mutate([&] {
-        _names = labels;
-        _show_labels = true;
+    m.mutate([&] {
+        m._names = labels;
+        m._show_labels = true;
     });
     return *this;
 }
 
 GraphPlot& GraphPlot::setTooltip(TooltipStrategy f) {
-    mutate([&] { _tooltip = std::move(f); });
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._tooltip = std::move(f); });
     return *this;
 }
 
-size_t GraphPlot::numNodes() const { return _coords.size(); }
-size_t GraphPlot::numEdges() const { return _edges.size(); }
+size_t GraphPlot::numNodes() const { return model<GraphModel>()._coords.size(); }
+size_t GraphPlot::numEdges() const { return model<GraphModel>()._edges.size(); }
 
-std::vector<Primitive> GraphPlot::computePrimitives() const {
+std::vector<Primitive> GraphModel::computePrimitives() const {
     std::vector<Primitive> out;
     out.reserve(_edges.size() + _coords.size() * 2);
 

@@ -1,13 +1,15 @@
 //
-// Plot: one data layer of an Axis ("hold on"). A Plot knows its data, not its backend:
-// it produces bounds() and a list of Primitives; every View draws those, so a new Plot
-// works on every backend without extra code.
+// Plot: one data layer of an Axis ("hold on").
 //
-// Extension point (NVI): derive and override computePrimitives() (and optionally
-// computeBounds()). Public bounds()/primitives()/version() are not virtual.
+// Plot and its subclasses are cheap value handles: copies refer to the same plot, which lives
+// as long as any handle or axis does. The data is in a PlotModel: it produces bounds() and a list
+// of Primitives, and every View draws those, so a new plot works on every backend.
 //
-// Thread safety: setters of the plots below, bounds(), primitives() and version() may be called
-// from different threads. A derived class must change its own state only through mutate().
+// Extension point: derive a PlotModel (override computePrimitives()) and a handle for it:
+//   class MyPlot : public PlotHandle<MyPlot> { public: MyPlot() : PlotHandle(std::make_shared<MyModel>()) {} };
+//
+// Thread safety: setters, bounds(), primitives() and version() may be called from different
+// threads. A model must change its own state only through mutate().
 //
 
 #ifndef LIBGSP_PLOTTING_PLOT_H
@@ -15,6 +17,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -27,16 +30,16 @@ namespace gsp {
 // How a graph signal is shown. Auto: stems for planar graphs, colour otherwise.
 enum class SignalStyle { Auto, Color, Stem, Both, None };
 
-class GSP_API Plot : public std::enable_shared_from_this<Plot> {
+class GSP_API PlotModel {
    public:
-    Plot();
-    virtual ~Plot();
-    Plot(const Plot&) = delete;
-    Plot& operator=(const Plot&) = delete;
+    PlotModel();
+    virtual ~PlotModel();
+    PlotModel(const PlotModel&) = delete;
+    PlotModel& operator=(const PlotModel&) = delete;
 
-    Plot& setLabel(const std::string& label);
+    void setLabel(const std::string& label);
     std::string label() const;
-    Plot& setStyle(const Style& style);
+    void setStyle(const Style& style);
     Style style() const;
 
     // Cached; recomputed only when version() changed.
@@ -94,88 +97,108 @@ class GSP_API Plot : public std::enable_shared_from_this<Plot> {
     mutable std::shared_ptr<const std::vector<Primitive>> _cached_prims;
 };
 
+class GSP_API Plot {
+   public:
+    explicit Plot(std::shared_ptr<PlotModel> model);  // std::invalid_argument if null
+    // no move operations on purpose: a moved-from handle stays usable
+    Plot(const Plot&) = default;
+    Plot& operator=(const Plot&) = default;
+
+    Plot& setLabel(const std::string& label);
+    std::string label() const;
+    Plot& setStyle(const Style& style);
+    Style style() const;
+    Bounds bounds() const;
+    std::shared_ptr<const std::vector<Primitive>> primitives() const;
+    uint64_t version() const;
+    std::optional<Colorbar> colorbar() const;
+    std::optional<Fragment> renderFor(const std::string& viewKey, const RenderContext& ctx) const;
+    const char* typeName() const;
+
+   protected:
+    template <class M>
+    M& model() const {
+        return static_cast<M&>(*_model);
+    }
+
+   private:
+    std::shared_ptr<PlotModel> _model;
+};
+
+// Gives the chaining setters the type of the derived handle.
+template <class D>
+class GSP_API PlotHandle : public Plot {
+   public:
+    using Plot::Plot;
+    D& setLabel(const std::string& label) {
+        Plot::setLabel(label);
+        return static_cast<D&>(*this);
+    }
+    D& setStyle(const Style& style) {
+        Plot::setStyle(style);
+        return static_cast<D&>(*this);
+    }
+};
+
 // ---------------------------------------------------------------------------
 // Ready-made plots
 // ---------------------------------------------------------------------------
 
 // Arbitrary primitives, handed over as they are.
-class GSP_API PrimitivePlot : public Plot {
+class GSP_API PrimitivePlot : public PlotHandle<PrimitivePlot> {
    public:
     explicit PrimitivePlot(std::vector<Primitive> prims = {});
     PrimitivePlot& setPrimitives(std::vector<Primitive> prims);
     PrimitivePlot& add(Primitive p);
-    const char* typeName() const override { return "primitives"; }
-
-   protected:
-    std::vector<Primitive> computePrimitives() const override;
-
-   private:
-    std::vector<Primitive> _prims;
 };
 
 // HTML that is shown as it is in every view.
-class GSP_API RawHtmlPlot : public Plot {
+class GSP_API RawHtmlPlot : public PlotHandle<RawHtmlPlot> {
    public:
     explicit RawHtmlPlot(std::string html = {});
     RawHtmlPlot& setHtml(std::string html);
     std::string html() const;
-    std::optional<Fragment> renderFor(const std::string& viewKey, const RenderContext& ctx) const override;
-    const char* typeName() const override { return "raw_html"; }
-
-   protected:
-    std::vector<Primitive> computePrimitives() const override { return {}; }
-
-   private:
-    std::string _html;
 };
 
-// Shared storage of x/y(/z) samples. z is optional (empty => 2D).
-class GSP_API XYPlot : public Plot {
+// x/y(/z) samples. z is optional (empty => 2D).
+class GSP_API XYModel : public PlotModel {
    public:
     // x, y (and z if given) must have the same size, otherwise std::invalid_argument.
-    XYPlot& setData(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    void setData(std::vector<double> x, std::vector<double> y, std::vector<double> z);
     size_t size() const;
 
    protected:
-    XYPlot() = default;
     std::vector<double> _x, _y, _z;
 };
 
-// One marker per sample; non-finite samples are skipped.
-class GSP_API ScatterPlot : public XYPlot {
+template <class D>
+class GSP_API XYPlot : public PlotHandle<D> {
    public:
-    ScatterPlot() = default;
-    ScatterPlot(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
-    const char* typeName() const override { return "scatter"; }
+    using PlotHandle<D>::PlotHandle;
+    D& setData(std::vector<double> x, std::vector<double> y, std::vector<double> z = {}) {
+        this->template model<XYModel>().setData(std::move(x), std::move(y), std::move(z));
+        return static_cast<D&>(*this);
+    }
+    size_t size() const { return this->template model<XYModel>().size(); }
+};
 
-   protected:
-    std::vector<Primitive> computePrimitives() const override;
+// One marker per sample; non-finite samples are skipped.
+class GSP_API ScatterPlot : public XYPlot<ScatterPlot> {
+   public:
+    ScatterPlot(std::vector<double> x = {}, std::vector<double> y = {}, std::vector<double> z = {});
 };
 
 // Samples joined by segments; a non-finite sample leaves a gap.
-class GSP_API LinePlot : public XYPlot {
+class GSP_API LinePlot : public XYPlot<LinePlot> {
    public:
-    LinePlot() = default;
-    LinePlot(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
-    const char* typeName() const override { return "line"; }
-
-   protected:
-    std::vector<Primitive> computePrimitives() const override;
+    LinePlot(std::vector<double> x = {}, std::vector<double> y = {}, std::vector<double> z = {});
 };
 
 // Vertical stems from `baseline` (default 0) to y (2D); with z given, stems rise along z (3D).
-class GSP_API StemPlot : public XYPlot {
+class GSP_API StemPlot : public XYPlot<StemPlot> {
    public:
-    StemPlot() = default;
-    StemPlot(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    StemPlot(std::vector<double> x = {}, std::vector<double> y = {}, std::vector<double> z = {});
     StemPlot& setBaseline(double base);
-    const char* typeName() const override { return "stem"; }
-
-   protected:
-    std::vector<Primitive> computePrimitives() const override;
-
-   private:
-    double _base = 0.0;
 };
 
 }  // namespace gsp

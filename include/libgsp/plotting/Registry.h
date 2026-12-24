@@ -42,13 +42,13 @@ class GSP_API ViewRegistry {
 class GSP_API PlotRegistry {
    public:
     using Config = std::map<std::string, std::string>;
-    using Factory = std::function<std::shared_ptr<Plot>(const Config&)>;
+    using Factory = std::function<Plot(const Config&)>;
 
     static PlotRegistry& global();
 
     void add(const std::string& name, Factory factory);
     // std::invalid_argument for an unknown name or a malformed config.
-    std::shared_ptr<Plot> create(const std::string& name, const Config& cfg = {}) const;
+    Plot create(const std::string& name, const Config& cfg = {}) const;
     bool has(const std::string& name) const;
     std::vector<std::string> names() const;
 
@@ -58,7 +58,7 @@ class GSP_API PlotRegistry {
     std::map<std::string, Factory> _map;
 };
 
-// Static files that fragments refer to by key (three.js, gsp.js, ...).
+// Static files that fragments refer to by key (gsp.js, ...).
 class GSP_API AssetRegistry {
    public:
     static AssetRegistry& global();

@@ -54,12 +54,6 @@ gsp::Channel channel_of(const nb::object& values, const Range& range, const std:
     return channel;
 }
 
-// Python keeps a plot alive on its own, also after Axis.clear().
-template <class P>
-std::shared_ptr<P> shared(P& plot) {
-    return std::static_pointer_cast<P>(plot.shared_from_this());
-}
-
 }  // namespace
 
 void bind_plots(nb::module_& m) {
@@ -91,15 +85,15 @@ void bind_plots(nb::module_& m) {
             return a;
         }, "view"_a, nb::rv_policy::reference)
         .def("line", [](gsp::Axis& a, Values x, Values y, Values z) {
-            return shared(a.line(std::move(x), std::move(y), std::move(z)));
+            return a.line(std::move(x), std::move(y), std::move(z));
         }, "x"_a, "y"_a, "z"_a = Values{})
         .def("scatter", [](gsp::Axis& a, Values x, Values y, Values z) {
-            return shared(a.scatter(std::move(x), std::move(y), std::move(z)));
+            return a.scatter(std::move(x), std::move(y), std::move(z));
         }, "x"_a, "y"_a, "z"_a = Values{})
         .def("stem", [](gsp::Axis& a, Values x, Values y, Values z) {
-            return shared(a.stem(std::move(x), std::move(y), std::move(z)));
+            return a.stem(std::move(x), std::move(y), std::move(z));
         }, "x"_a, "y"_a, "z"_a = Values{})
-        .def("graph", [](gsp::Axis& a, const gsp::BaseGraph& g) { return shared(a.graph(g)); }, "graph"_a)  // any kind
+        .def("graph", [](gsp::Axis& a, const gsp::BaseGraph& g) { return a.graph(g); }, "graph"_a)  // any kind
         .def("clear", &gsp::Axis::clear, nb::rv_policy::reference);
 
     nb::class_<gsp::Figure>(m, "Figure")

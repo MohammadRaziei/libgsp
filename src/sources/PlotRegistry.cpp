@@ -108,15 +108,11 @@ std::vector<double> parseNumbers(const std::string& s, const std::string& what) 
 
 template <class P>
 PlotRegistry::Factory xyFactory() {
-    return [](const PlotRegistry::Config& c) -> std::shared_ptr<Plot> {
-        auto p = std::make_shared<P>();
-        try {
-            p->setData(parseNumbers(cfgGet(c, "x"), "x"), parseNumbers(cfgGet(c, "y"), "y"), parseNumbers(cfgGet(c, "z"), "z"));
-        } catch (const std::invalid_argument&) {
-            throw;
-        }
+    return [](const PlotRegistry::Config& c) -> Plot {
+        P p;
+        p.setData(parseNumbers(cfgGet(c, "x"), "x"), parseNumbers(cfgGet(c, "y"), "y"), parseNumbers(cfgGet(c, "z"), "z"));
         const std::string label = cfgGet(c, "label");
-        if (!label.empty()) p->setLabel(label);
+        if (!label.empty()) p.setLabel(label);
         return p;
     };
 }
@@ -127,8 +123,8 @@ PlotRegistry::PlotRegistry() {
     _map["scatter"] = xyFactory<ScatterPlot>();
     _map["line"] = xyFactory<LinePlot>();
     _map["stem"] = xyFactory<StemPlot>();
-    _map["raw_html"] = [](const Config& c) -> std::shared_ptr<Plot> {
-        return std::make_shared<RawHtmlPlot>(cfgGet(c, "html"));
+    _map["raw_html"] = [](const Config& c) -> Plot {
+        return RawHtmlPlot(cfgGet(c, "html"));
     };
 }
 
@@ -143,7 +139,7 @@ void PlotRegistry::add(const std::string& name, Factory factory) {
     _map[name] = std::move(factory);
 }
 
-std::shared_ptr<Plot> PlotRegistry::create(const std::string& name, const Config& cfg) const {
+Plot PlotRegistry::create(const std::string& name, const Config& cfg) const {
     Factory f;
     {
         std::lock_guard<std::mutex> g(_mtx);
@@ -151,9 +147,7 @@ std::shared_ptr<Plot> PlotRegistry::create(const std::string& name, const Config
         if (it == _map.end()) throw std::invalid_argument("PlotRegistry: unknown plot type '" + name + "'");
         f = it->second;
     }
-    auto p = f(cfg);
-    if (!p) throw std::invalid_argument("PlotRegistry: factory for '" + name + "' returned null");
-    return p;
+    return f(cfg);
 }
 
 bool PlotRegistry::has(const std::string& name) const {

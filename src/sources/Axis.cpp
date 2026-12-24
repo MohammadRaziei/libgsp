@@ -30,7 +30,7 @@ struct Snapshot {
     bool grid_set = false, aspect_set = false;  // chosen by the caller
     std::string width, height, view;
     std::optional<Isolation> isolation;
-    std::vector<std::shared_ptr<Plot>> plots;
+    std::vector<Plot> plots;
     uint64_t version = 0;
 };
 
@@ -60,22 +60,22 @@ Built buildModel(const Snapshot& s, const std::string& requested_view, const Ren
 
     // an axis that holds only graphs looks bare unless the caller chose otherwise
     const bool only_graphs = !s.plots.empty() && std::all_of(s.plots.begin(), s.plots.end(), [](const auto& p) {
-        return std::string(p->typeName()) == "graph";
+        return std::string(p.typeName()) == "graph";
     });
     if (only_graphs && !s.grid_set) b.model.spec.grid = b.model.spec.frame = false;
     if (only_graphs && !s.aspect_set) b.model.spec.equalAspect = true;
 
     std::map<PrimitiveKind, size_t> dropped;
     for (const auto& plot : s.plots) {
-        if (auto own = plot->renderFor(b.view_used, ctx)) {  // the plot draws itself in this view
+        if (auto own = plot.renderFor(b.view_used, ctx)) {  // the plot draws itself in this view
             b.raws.push_back(std::move(*own));
             continue;
         }
         Layer layer;
-        layer.label = plot->label();
-        layer.style = plot->style();
-        layer.colorbar = plot->colorbar();
-        auto prims = plot->primitives();
+        layer.label = plot.label();
+        layer.style = plot.style();
+        layer.colorbar = plot.colorbar();
+        auto prims = plot.primitives();
 
         bool all_ok = true;
         for (const auto& p : *prims) {
@@ -83,7 +83,7 @@ Built buildModel(const Snapshot& s, const std::string& requested_view, const Ren
         }
         if (all_ok) {
             layer.prims = prims;
-            layer.bounds = plot->bounds();
+            layer.bounds = plot.bounds();
         } else {
             auto kept = std::make_shared<std::vector<Primitive>>();
             for (const auto& p : *prims) {
@@ -233,7 +233,7 @@ struct Axis::Impl {
     std::string width = "100%", height = "400px", view = kDefaultView;
     std::optional<Isolation> isolation;
     bool hold = true;
-    std::vector<std::shared_ptr<Plot>> plots;
+    std::vector<Plot> plots;
     // version() = own_version + sum(plot versions). Removing a plot moves its version into
     // own_version, so version() never decreases.
     uint64_t own_version = 1;
@@ -242,12 +242,12 @@ struct Axis::Impl {
 
     uint64_t versionLocked() const {
         uint64_t v = own_version;
-        for (const auto& p : plots) v += p->version();
+        for (const auto& p : plots) v += p.version();
         return v;
     }
     void bump() { ++own_version; }
     void dropPlotsLocked() {
-        for (const auto& p : plots) own_version += p->version();
+        for (const auto& p : plots) own_version += p.version();
         plots.clear();
     }
 
@@ -372,30 +372,29 @@ Isolation Axis::isolation() const {
     return _impl->isolation.value_or(Isolation::Module);
 }
 
-LinePlot& Axis::line(std::vector<double> x, std::vector<double> y, std::vector<double> z) {
+LinePlot Axis::line(std::vector<double> x, std::vector<double> y, std::vector<double> z) {
     return add<LinePlot>(std::move(x), std::move(y), std::move(z));
 }
 
-ScatterPlot& Axis::scatter(std::vector<double> x, std::vector<double> y, std::vector<double> z) {
+ScatterPlot Axis::scatter(std::vector<double> x, std::vector<double> y, std::vector<double> z) {
     return add<ScatterPlot>(std::move(x), std::move(y), std::move(z));
 }
 
-StemPlot& Axis::stem(std::vector<double> x, std::vector<double> y, std::vector<double> z) {
+StemPlot Axis::stem(std::vector<double> x, std::vector<double> y, std::vector<double> z) {
     return add<StemPlot>(std::move(x), std::move(y), std::move(z));
 }
 
-GraphPlot& Axis::graph(const BaseGraph& graph) { return add<GraphPlot>(graph); }
+GraphPlot Axis::graph(const BaseGraph& graph) { return add<GraphPlot>(graph); }
 
-GraphPlot& Axis::graph(const BaseGraph& graph, const Signal<double>& signal) { return add<GraphPlot>(graph, signal); }
+GraphPlot Axis::graph(const BaseGraph& graph, const Signal<double>& signal) { return add<GraphPlot>(graph, signal); }
 
-Plot& Axis::plot(const std::string& type, const PlotRegistry::Config& config) {
-    auto p = PlotRegistry::global().create(type, config);
-    Plot& ref = *p;
-    attach(std::move(p));
-    return ref;
+Plot Axis::plot(const std::string& type, const PlotRegistry::Config& config) {
+    Plot p = PlotRegistry::global().create(type, config);
+    attach(p);
+    return p;
 }
 
-void Axis::attach(std::shared_ptr<Plot> p) {
+void Axis::attach(Plot p) {
     std::lock_guard<std::mutex> g(_impl->m);
     if (!_impl->hold) _impl->dropPlotsLocked();
     _impl->plots.push_back(std::move(p));

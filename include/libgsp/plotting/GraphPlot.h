@@ -10,11 +10,9 @@
 #define LIBGSP_PLOTTING_GRAPHPLOT_H
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <functional>
 #include <string>
-#include <tuple>
 #include <vector>
 
 #include "libgsp/plotting/Channel.h"
@@ -35,7 +33,7 @@ using TooltipStrategy = std::function<std::string(uint32_t node, double value, c
 GSP_API Color viridis(double t);
 GSP_API Color coolwarm(double t);
 
-class GSP_API GraphPlot : public Plot {
+class GSP_API GraphPlot : public PlotHandle<GraphPlot> {
    public:
     explicit GraphPlot(const BaseGraph& graph);
     GraphPlot(const BaseGraph& graph, const Signal<double>& signal);
@@ -60,28 +58,6 @@ class GSP_API GraphPlot : public Plot {
 
     size_t numNodes() const;
     size_t numEdges() const;  // after dropping self loops and duplicate undirected edges
-    const char* typeName() const override { return "graph"; }
-
-   protected:
-    std::vector<Primitive> computePrimitives() const override;
-    std::optional<Colorbar> computeColorbar() const override;
-
-   private:
-    std::vector<std::array<double, 3>> _coords;
-    std::vector<std::string> _names;
-    std::vector<std::tuple<uint32_t, uint32_t, double>> _edges;
-    std::vector<double> _signal;  // empty => no signal
-    double _signal_scale = 0.0;  // 0 => automatic
-    SignalStyle _style = SignalStyle::Auto;
-    std::array<double, 3> _stem_dir{0, 0, 0};  // 0 => automatic
-    bool _show_stems = true;
-    std::vector<double> _node_radius;    // empty => automatic
-    std::vector<double> _color_at;       // position in the colormap; empty => not set
-    double _color_min = 0.0, _color_max = 0.0;
-    std::vector<double> _edge_width;     // empty => 2 px
-    bool _show_labels = false;
-    ColorStrategy _colormap;
-    TooltipStrategy _tooltip;
 };
 
 }  // namespace gsp

@@ -41,9 +41,6 @@ bool anyWarningContains(const Fragment& f, const std::string& needle) {
     return false;
 }
 
-std::shared_ptr<ScatterPlot> scatterPlot(std::vector<double> x, std::vector<double> y) {
-    return std::make_shared<ScatterPlot>(std::move(x), std::move(y));
-}
 
 // Renderer that records the model it was given and can emit assets.
 class CaptureRenderer : public AxisRenderer {
@@ -161,15 +158,15 @@ TEST(AxisSpecTest, TicksAndLimits) {
 // Plots
 // ---------------------------------------------------------------------------
 TEST(PlotTest, BoundsCachedAndVersioned) {
-    auto p = scatterPlot({1, 2, 3}, {4, 5, 6});
-    const uint64_t v0 = p->version();
-    const auto b = p->bounds();
+    ScatterPlot p({1, 2, 3}, {4, 5, 6});
+    const uint64_t v0 = p.version();
+    const auto b = p.bounds();
     EXPECT_EQ(b.xmax, 3);
-    EXPECT_EQ(p->primitives().get(), p->primitives().get());  // same cached vector
-    p->setData({10}, {20});
-    EXPECT_GT(p->version(), v0);
-    EXPECT_EQ(p->bounds().xmax, 10);
-    EXPECT_THROW(p->setData({1, 2}, {1}), std::invalid_argument);
+    EXPECT_EQ(p.primitives().get(), p.primitives().get());  // same cached vector
+    p.setData({10}, {20});
+    EXPECT_GT(p.version(), v0);
+    EXPECT_EQ(p.bounds().xmax, 10);
+    EXPECT_THROW(p.setData({1, 2}, {1}), std::invalid_argument);
 }
 
 TEST(PlotTest, LineGapAndScatterSkipNonFinite) {
@@ -188,16 +185,16 @@ TEST(PlotTest, StemIs3DWhenZGiven) {
 }
 
 TEST(PlotTest, SettersAreThreadSafeWithRenders) {
-    auto p = scatterPlot({0}, {0});
+    ScatterPlot p({0}, {0});
     std::atomic<bool> stop{false};
     std::thread writer([&] {
-        for (int i = 0; i < 300; ++i) p->setData({double(i)}, {double(i)});
+        for (int i = 0; i < 300; ++i) p.setData({double(i)}, {double(i)});
         stop = true;
     });
     std::thread reader([&] {
         while (!stop) {
-            const auto b = p->bounds();
-            const auto prims = p->primitives();
+            const auto b = p.bounds();
+            const auto prims = p.primitives();
             ASSERT_EQ(prims->size(), 1u);
             ASSERT_EQ(b.xmin, b.xmax);
         }
@@ -247,7 +244,7 @@ TEST(AxisTest, VersionNeverDecreasesAndTracksPlots) {
         EXPECT_GT(nv, v) << what;
         v = nv;
     };
-    ScatterPlot& p = ax.scatter({0}, {0});
+    ScatterPlot p = ax.scatter({0}, {0});
                     step("plot");
     p.setData({1}, {1});        step("plot data");
     ax.setXLabel("x");          step("spec");
@@ -289,7 +286,7 @@ TEST(AxisTest, ToolbarAndLegendReachTheSceneViewer) {
 
 TEST(AxisTest, RenderCacheFollowsChanges) {
     Axis ax;
-    ScatterPlot& p = ax.scatter({0, 1}, {0, 1});
+    ScatterPlot p = ax.scatter({0, 1}, {0, 1});
     const std::string a = ax.render(RenderContext{}).html;
     EXPECT_EQ(a, ax.render(RenderContext{}).html);
     p.setData({0, 1, 2}, {0, 1, 2});
@@ -473,14 +470,14 @@ TEST(Registries, BuiltinsUseTheSameApi) {
 
 TEST(Registries, PlotFactoryFromConfig) {
     auto p = PlotRegistry::global().create("scatter", {{"x", "1, 2,3"}, {"y", "4,5,6"}, {"label", "L"}});
-    EXPECT_EQ(p->label(), "L");
-    EXPECT_EQ(p->primitives()->size(), 3u);
+    EXPECT_EQ(p.label(), "L");
+    EXPECT_EQ(p.primitives()->size(), 3u);
     EXPECT_THROW(PlotRegistry::global().create("nope"), std::invalid_argument);
     EXPECT_THROW(PlotRegistry::global().create("line", {{"x", "1,a"}, {"y", "1,2"}}), std::invalid_argument);
     EXPECT_THROW(PlotRegistry::global().create("line", {{"x", "1,2"}, {"y", "1"}}), std::invalid_argument);
 
-    PlotRegistry::global().add("test_user_plot", [](const PlotRegistry::Config&) { return std::make_shared<RawHtmlPlot>("<i>u</i>"); });
-    EXPECT_EQ(std::static_pointer_cast<RawHtmlPlot>(PlotRegistry::global().create("test_user_plot"))->html(), "<i>u</i>");
+    PlotRegistry::global().add("test_user_plot", [](const PlotRegistry::Config&) { return RawHtmlPlot("<i>u</i>"); });
+    EXPECT_EQ(PlotRegistry::global().create("test_user_plot").renderFor("svg", {})->html, "<i>u</i>");
 }
 
 TEST(Registries, AssetRegistry) {
@@ -771,7 +768,7 @@ TEST(GraphPlotTest, SignalSizeIsChecked) {
 TEST(GraphPlotTest, RendersInSvg2DWithoutWarningsAndWithTooltips) {
     SmallGraph g;
     Axis ax;
-    GraphPlot& gp = ax.graph(g.graph, g.signal);
+    GraphPlot gp = ax.graph(g.graph, g.signal);
     gp.setTooltip([](uint32_t i, double v, const std::string&) { return "n" + std::to_string(i) + "=" + std::to_string(int(v * 100)); });
     const Fragment f = ax.render(RenderContext{});
     EXPECT_TRUE(f.warnings.empty());
@@ -919,7 +916,7 @@ TEST(GraphPlotChannels, BadValuesThrow) {
 TEST(GraphPlotChannels, NodeColorBringsItsColorbarAndEdgesGetWidths) {
     SmallGraph g;
     Axis ax;
-    gsp::GraphPlot& plot = ax.graph(g.graph);
+    gsp::GraphPlot plot = ax.graph(g.graph);
     const auto n = plot.numNodes();
     std::vector<double> community(n, 2.0);
     community[0] = 5.0;
@@ -971,4 +968,25 @@ TEST(PlotOwnership, AxisCreatesEveryKindOfPlot) {
     EXPECT_STREQ(ax.graph(g.graph, g.signal).typeName(), "graph");
     EXPECT_STREQ(ax.plot("line", {{"x", "1"}, {"y", "2"}}).typeName(), "line");
     EXPECT_EQ(ax.plotCount(), 6u);
+}
+
+TEST(PlotOwnership, HandlesOutliveTheAxis) {
+    LinePlot kept = Axis().line({0, 1}, {1, 0});
+    Axis ax;
+    ScatterPlot dots = ax.scatter({0}, {0}).setLabel("a");
+    ax.clear();
+    dots.setData({1, 2}, {1, 2});
+    EXPECT_EQ(dots.size(), 2u);
+    EXPECT_EQ(dots.label(), "a");
+    EXPECT_EQ(kept.size(), 2u);
+}
+
+TEST(PlotOwnership, CopiesOfAPlotShareIt) {
+    Axis ax;
+    LinePlot line = ax.line({0}, {0});
+    LinePlot copy = std::move(line);
+    const uint64_t before = ax.version();
+    copy.setLabel("b");
+    EXPECT_EQ(line.label(), "b");  // a moved-from handle stays usable
+    EXPECT_NE(ax.version(), before);
 }
