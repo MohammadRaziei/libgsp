@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21...3.31)  # 3.21: the libstb package, RPATH_SET in the installed SDK; the range sets newer policies (CMP0177) to NEW
+cmake_minimum_required(VERSION 3.21...3.31)  # 3.21: RPATH_SET in the installed SDK; the range sets newer policies (CMP0177) to NEW
 
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
@@ -44,14 +44,14 @@ gsp_set_default_optimizations()
 # find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 
-# ---- native dependencies: httpp, libstb, novasvg ----------------------------------------------
+# ---- native dependency: httpp -------------------------------------------------------------------
 # Declared in pyproject.toml ([tool.polybind.deps.*]) and resolved by polybind. The resolver and the settings are vendored
 # (`polybind vendor --deps --root . cmake/vendor`, run it again after a change of [tool.polybind] or of polybind.lock:
 # `polybind vendor --check --deps --root . cmake/vendor`), so a C++ build needs no Python (polybind.lock is read). Where a dependency comes from:
-#   python   its wheel (httpp, libstb: the wheels the libgsp wheel depends on at run time; novasvg: the wheel it builds against):
+#   python   its wheel (the libgsp wheel depends on the httpp wheel at run time):
 #            headers, libraries and the CMake package from `<package>/sdk`. `auto` tries it first when an interpreter is found.
 #   fetch    git clone of the tag that fits the version range, built here.
-# -DPOLYBIND_DEPS_PROVIDER_HTTPP|LIBSTB|NOVASVG=fetch|python|uv|pip|system forces one for a dependency;
+# -DPOLYBIND_DEPS_PROVIDER_HTTPP=fetch|python|uv|pip|system forces one;
 # -DFETCHCONTENT_SOURCE_DIR_<DEP>=<checkout> makes `fetch` use a local checkout (a change tried together with libgsp);
 # -DPOLYBIND_DEPS_OFFLINE=ON installs and fetches nothing. The tags that passed the tests are recorded in polybind.lock
 # (target polybind_deps_record).
@@ -60,23 +60,18 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/polybind/PolybindDeps.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/polybind/polybind-config.cmake")
 polybind_deps_load(ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 polybind_resolve_dep(httpp)
-polybind_resolve_dep(libstb)     # before novasvg: novasvgConfig.cmake finds it
-polybind_resolve_dep(novasvg)
 if(PROJECT_IS_TOP_LEVEL)
     polybind_deps_record_target()   # no `polybind_deps_record` target in the parent's build when embedded
 endif()
 
-# One registry per process: httpp (the loggers) and libstb (fonts, caches) must be shared libraries, a static copy per module
-# would split them. novasvg is static on purpose (its SDK holds archives) and ends up inside libgsp.
-foreach(_gsp_dep_target IN ITEMS httpp::httpp_utils libstb::libstb)
+# One registry per process: httpp (the loggers) must be a shared library, a static copy per module would split them.
+foreach(_gsp_dep_target IN ITEMS httpp::httpp_utils)
     get_target_property(_gsp_dep_type ${_gsp_dep_target} TYPE)
     if(NOT _gsp_dep_type STREQUAL "SHARED_LIBRARY")
         message(FATAL_ERROR "libgsp requires ${_gsp_dep_target} as a shared library, got: ${_gsp_dep_type}")
     endif()
 endforeach()
 message(STATUS "libgsp: httpp ${POLYBIND_DEP_HTTPP_VERSION} (${POLYBIND_DEP_HTTPP_PROVIDER})")
-message(STATUS "libgsp: libstb ${POLYBIND_DEP_LIBSTB_VERSION} (${POLYBIND_DEP_LIBSTB_PROVIDER})")
-message(STATUS "libgsp: novasvg ${POLYBIND_DEP_NOVASVG_VERSION} (${POLYBIND_DEP_NOVASVG_PROVIDER})")
 
 include(GNUInstallDirs)
 if(APPLE)
@@ -86,7 +81,7 @@ else()
 endif()
 
 # Where the SDK (libgsp, headers, CMake package) is installed. A normal install: the usual prefix layout. A wheel (scikit-build-core
-# installs below the site-packages root): libgsp/sdk, like the httpp, libstb and novasvg wheels. The shared library is always installed
+# installs below the site-packages root): libgsp/sdk, like the httpp wheel. The shared library is always installed
 # in a wheel (the Python modules need it); the headers and the CMake package only with GSP_WHEEL_SDK.
 option(GSP_WHEEL_SDK "Wheel only: ship the C++ SDK (headers, CMake package) in libgsp/sdk, a few MB more" ON)
 if(SKBUILD)
@@ -154,11 +149,11 @@ target_include_directories(gsp PUBLIC
 target_include_directories(gsp PRIVATE src/third_party/tomlplusplus/include)
 # logging and the figure server: httpp is a shared library, see above. The shared libraries themselves (httpp::httpp_core, httpp::httpp_utils),
 # not the short wrappers httpp::core / httpp::utils: an installed libgsp finds only the former in the httpp package it installs with it. Its headers
-# are used by the public headers, libstb (shared too) is part of the interface.
-target_link_libraries(gsp PUBLIC httpp::httpp_core httpp::httpp_utils libstb::libstb)
-# novasvg is a static library: it ends up inside libgsp and is not part of its interface (consumers of a shared libgsp neither link
-# it nor see its headers; a static libgsp passes it on, see libgspConfig.cmake.in).
-target_link_libraries(gsp PRIVATE novasvg::novasvg)
+# are used by the public headers.
+target_link_libraries(gsp PUBLIC httpp::httpp_core httpp::httpp_utils)
+# std::thread (Threads.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(gsp PUBLIC Threads::Threads)
 target_compile_definitions(gsp PRIVATE PUGIXML_HEADER_ONLY)
 target_include_directories(gsp PRIVATE src/third_party/pugixml/src)
 target_link_libraries(gsp PUBLIC gsp_eigen)
@@ -180,8 +175,8 @@ target_compile_options(gsp PRIVATE ${GSP_EIGEN_WARNING_FLAGS})
 
 
 # ---- install: libgsp, the SDK and the CMake package ---------------------------------------------------------------------------------
-# libgsp.so beside the httpp and libstb libraries (installed with it, see below), found through $ORIGIN. In a wheel the runpath reaches
-# the httpp and libstb wheels (set with the Python modules below).
+# libgsp.so beside the httpp libraries (installed with it, see below), found through $ORIGIN. In a wheel the runpath reaches
+# the httpp wheel (set with the Python modules below).
 if(NOT SKBUILD)
     set_target_properties(gsp PROPERTIES INSTALL_RPATH "${_gsp_origin}")
 endif()
@@ -211,19 +206,18 @@ if(GSP_INSTALL)
     install(FILES src/third_party/nanoflann/COPYING DESTINATION ${_gsp_third_party} RENAME nanoflann.COPYING)
     install(TARGETS gsp_eigen EXPORT libgspTargets)
 
-    # The installation holds httpp and libstb too, so that find_package(libgsp) from the prefix finds them. `fetch`: they are built in
+    # The installation holds httpp too, so that find_package(libgsp) from the prefix finds them. `fetch`: they are built in
     # this tree and their own install() rules join ours. python/uv/pip: the SDK of their wheels (site-packages/<pkg>/sdk) is copied
     # below the prefix, so the installed binaries do not point into the environment of the build. system: they stay where they are
     # installed. A wheel (SKBUILD) does not take them along: it depends on their wheels.
     if(NOT SKBUILD)
         polybind_install_dep(httpp SDK)
-        polybind_install_dep(libstb SDK)
     endif()
     set(GSP_INSTALL_CMAKEDIR "${GSP_SDK_CMAKEDIR}" CACHE STRING
         "Where libgspConfig.cmake is installed (relative to the install prefix)")
     set(GSP_IN_WHEEL OFF)
     if(SKBUILD)
-        set(GSP_IN_WHEEL ON)   # libgspConfig.cmake then looks for httpp and libstb in the wheels beside this package
+        set(GSP_IN_WHEEL ON)   # libgspConfig.cmake then looks for httpp in the wheel beside this package
     endif()
     install(EXPORT libgspTargets
         FILE libgspTargets.cmake
@@ -330,14 +324,14 @@ if(DEFINED PYTHON_PROJECT_NAME)
         target_compile_definitions(${NB_MODULE}  PRIVATE NB_MODULE_NAME=${NB_MODULE})
     endforeach()
 
-    # httpp and libstb are shared libraries that their wheels provide (dependencies of the libgsp wheel), libgsp is the shared library
-    # of this wheel (libgsp/sdk/lib): the modules find all three through an rpath, Windows (no rpath) through polybind_runtime, which
+    # httpp is a shared library that its wheel provides (a dependency of the libgsp wheel), libgsp is the shared library
+    # of this wheel (libgsp/sdk/lib): the modules find both through an rpath, Windows (no rpath) through polybind_runtime, which
     # libgsp/__init__.py imports first. A development build in the build tree finds them where they were linked from.
-    set(_gsp_module_rpath "${_gsp_origin}/sdk/lib;${_gsp_origin}/../httpp/sdk/lib;${_gsp_origin}/../libstb/sdk/lib")
+    set(_gsp_module_rpath "${_gsp_origin}/sdk/lib;${_gsp_origin}/../httpp/sdk/lib")
     foreach(_core IN LISTS PYTHON_BIND_MODULES)
         set_target_properties(${_core} PROPERTIES
             INSTALL_RPATH "${_gsp_module_rpath}"
-            BUILD_RPATH "$<TARGET_FILE_DIR:httpp::httpp_utils>;$<TARGET_FILE_DIR:libstb::libstb>")
+            BUILD_RPATH "$<TARGET_FILE_DIR:httpp::httpp_utils>")
     endforeach()
 
     if(DEFINED SKBUILD)
@@ -346,10 +340,10 @@ if(DEFINED PYTHON_PROJECT_NAME)
             CONFIGURATIONS Release
             LIBRARY DESTINATION
             ${PYTHON_PROJECT_NAME})
-    # libgsp itself is installed in <package>/sdk/{lib,bin} (see the install section). Its own runpath reaches the httpp and libstb
-    # wheels (libgsp/sdk/lib -> site-packages: three levels up).
+    # libgsp itself is installed in <package>/sdk/{lib,bin} (see the install section). Its own runpath reaches the httpp
+    # wheel (libgsp/sdk/lib -> site-packages: three levels up).
     set_target_properties(gsp PROPERTIES
-        INSTALL_RPATH "${_gsp_origin}/../../../httpp/sdk/lib;${_gsp_origin}/../../../libstb/sdk/lib")
+        INSTALL_RPATH "${_gsp_origin}/../../../httpp/sdk/lib")
     # `libgsp py --cmake-dir`: a module next to the package, not in it, so that starting it does not import the package (and httpp).
     install(FILES ${PROJECT_SOURCE_DIR}/src/libgsp_cli.py DESTINATION .)
     else()

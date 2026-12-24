@@ -1,7 +1,7 @@
 # libgspConfig.cmake -- find_package(libgsp [version] CONFIG)
 #
 #   libgsp::libgsp   the library (shared by default: one copy of its registries per process), with its public dependencies httpp
-#                    (shared), libstb (shared), nanoflann, mustache, Eigen and Spectra (headers, installed with it)
+#                    (shared), nanoflann, mustache, Eigen and Spectra (headers, installed with it)
 #   libgsp::eigen    Eigen and Spectra alone, the copies libgsp was built with
 #
 #   target_link_libraries(app PRIVATE libgsp::libgsp)
@@ -10,25 +10,17 @@
 
 include(CMakeFindDependencyMacro)
 
-# In a wheel (site-packages/libgsp/sdk/lib/cmake/libgsp) httpp and libstb are the SDKs of the wheels next to the libgsp package: the
+# In a wheel (site-packages/libgsp/sdk/lib/cmake/libgsp) httpp is the SDK of the wheel next to the libgsp package: the
 # CMake package of a wheel only works in place, so it is used where it is.
-set(_libgsp_deps httpp libstb)
-# novasvg is a static library linked into libgsp: its package is needed only when libgsp itself is static
-if(NOT "@GSP_BUILD_SHARED_LIBS@")
-    list(APPEND _libgsp_deps novasvg)
-endif()
-foreach(_libgsp_dep IN LISTS _libgsp_deps)
-    if("@GSP_IN_WHEEL@" AND NOT ${_libgsp_dep}_DIR)
-        set(_libgsp_dep_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../../${_libgsp_dep}/sdk/lib/cmake/${_libgsp_dep}")
-        if(EXISTS "${_libgsp_dep_dir}/${_libgsp_dep}Config.cmake")
-            set(${_libgsp_dep}_DIR "${_libgsp_dep_dir}")
-        endif()
-        unset(_libgsp_dep_dir)
+find_dependency(Threads)
+if("@GSP_IN_WHEEL@" AND NOT httpp_DIR)
+    set(_libgsp_dep_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../../httpp/sdk/lib/cmake/httpp")
+    if(EXISTS "${_libgsp_dep_dir}/httppConfig.cmake")
+        set(httpp_DIR "${_libgsp_dep_dir}")
     endif()
-    find_dependency(${_libgsp_dep})
-endforeach()
-unset(_libgsp_deps)
-unset(_libgsp_dep)
+    unset(_libgsp_dep_dir)
+endif()
+find_dependency(httpp)
 
 include("${CMAKE_CURRENT_LIST_DIR}/libgspTargets.cmake")
 
