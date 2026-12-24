@@ -348,7 +348,7 @@ if(DEFINED PYTHON_PROJECT_NAME)
     file(COPY ${PROJECT_SOURCE_DIR}/src/${PROJECT_NAME} DESTINATION ${PYTHON_PROJECT_NAME})
 
     foreach(_core IN LISTS PYTHON_BIND_MODULES)
-        set_target_properties(${_core} PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PYTHON_PROJECT_NAME}/${PROJECT_NAME})
+        set_target_properties(${_core} PROPERTIES LIBRARY_OUTPUT_DIRECTORY $<1:${PYTHON_PROJECT_NAME}/${PROJECT_NAME}>)
     endforeach()
     endif()
 endif()

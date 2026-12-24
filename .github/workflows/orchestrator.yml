@@ -1,0 +1,119 @@
+name: Orchestration & Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master ]
+    tags: [ "v*" ]
+
+permissions:
+  contents: read
+
+jobs:
+  init:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_name: ${{ steps.init.outputs.release_name }}
+      is_tag: ${{ steps.init.outputs.is_tag }}
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Initialize
+      id: init
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+        if [[ "$GITHUB_REF" =~ ^refs/tags/v.*$ ]]; then
+          [[ "$version" == "${GITHUB_REF#refs/tags/v}" ]] || { echo "Version mismatch: pyproject.toml has $version"; exit 1; }
+          release_name="${GITHUB_REF#refs/tags/}"
+          is_tag=true
+        else
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/__beta__" --jq '.assets[].id' 2>/dev/null \
+            | xargs -r -I {} gh api "repos/$GITHUB_REPOSITORY/releases/assets/{}" -X DELETE 2>/dev/null || true
+          release_name=__beta__
+          is_tag=false
+        fi
+        echo "release_name=$release_name" | tee -a "$GITHUB_OUTPUT"
+        echo "is_tag=$is_tag" | tee -a "$GITHUB_OUTPUT"
+        sed -i -e "s/RELEASE_NAME/$release_name/g" -e "s/VERSION_STRING/$version/g" .github/workflows/release_template.md
+
+    - name: Initialize release body
+      uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ steps.init.outputs.release_name }}
+        name: ${{ steps.init.outputs.release_name }}
+        prerelease: ${{ steps.init.outputs.is_tag == 'false' }}
+        body_path: .github/workflows/release_template.md
+
+  cmake:
+    needs: [init]
+    uses: ./.github/workflows/cmake.yml
+
+  wheel:
+    needs: [init]
+    uses: ./.github/workflows/wheels.yml
+
+  release-wheels:
+    needs: [init, cmake, wheel]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: wheelhouse-*
+        path: dist
+        merge-multiple: true
+
+    - name: List dist directory
+      run: tree --du -shaC .
+
+    - name: Upload release assets
+      uses: softprops/action-gh-release@v3
+      with:
+        tag_name: ${{ needs.init.outputs.release_name }}
+        name: ${{ needs.init.outputs.release_name }}
+        prerelease: ${{ needs.init.outputs.is_tag == 'false' }}
+        files: dist/*
+        generate_release_notes: true
+
+    - name: Publish to PyPI
+      if: startsWith(github.ref, 'refs/tags/')
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        user: ${{ secrets.PYPI_USER }}
+        password: ${{ secrets.PYPI_PASS }}
+
+  deploy-pages:
+    needs: [cmake]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Collect the site
+      run: mkdir pages && cp -r docs/index.html docs/images pages/
+
+    - uses: actions/configure-pages@v5
+
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        name: github-pages-${{ github.run_attempt }}
+        path: pages
+
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@v4
+      with:
+        artifact_name: github-pages-${{ github.run_attempt }}

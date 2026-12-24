@@ -1,19 +1,16 @@
-name: PYTHON_BUILD_TEST_DEPLOY
+name: python build wheels
 
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
-  push:
-    branches:
-      - master
-    tags:
-      - "v*"
+    branches: [ master ]
 
 env:
   FORCE_COLOR: 3
 
 concurrency:
-  group: github.workflow−{{ github.workflow }}-{{ github.ref }}
+  group: wheels-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,16 +18,13 @@ jobs:
     name: Build SDist
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
       with:
-        submodules: false
+        submodules: true   # the sdist must carry the third-party headers
 
-    - uses: actions/setup-python@v4
+    - uses: actions/setup-python@v6
       with:
-        python-version: "3.x"
-
-#    - name: Ruff Check
-#      run: pipx run ruff check .
+        python-version: "3.11"
 
     - name: Build SDist
       run: pipx run build --sdist
@@ -38,87 +32,36 @@ jobs:
     - name: Check metadata
       run: pipx run twine check dist/*
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
+        name: wheelhouse-sdist
         path: dist/*.tar.gz
         overwrite: true
-
 
   build_wheels:
     name: Wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # no windows-11-arm: the httpp wheel is not published for it
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
       with:
         submodules: true
 
     - name: Build wheels
-      uses: pypa/cibuildwheel@v2.16.5
+      uses: pypa/cibuildwheel@v3.4.1
       env:
-#          CIBW_ARCHS_MACOS: universal2
-#          CIBW_ARCHS_WINDOWS: auto ARM64
-         # Disable building PyPy wheels on all platforms
-         CIBW_SKIP: pp*
-#         CIBW_PRERELEASE_PYTHONS: true
+        MACOSX_DEPLOYMENT_TARGET: "10.15"
+        CIBW_ARCHS_MACOS: universal2
+        CIBW_BUILD: "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
+        CIBW_SKIP: "cp314t-* *_i686"
 
-    - name: Verify clean directory
-      run: git diff --exit-code
-      shell: bash
-
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: wheelhouse-${{ matrix.os }}
         path: wheelhouse/*.whl
-        overwrite: false
-
-
-  release:
-    name: Release Assets and Upload to PyPI
-    needs: [build_wheels, build_sdist]
-    runs-on: ubuntu-latest
-
-    steps:
-      # Determine release type
-      - name: Determine release type
-        id: release_type
-        run: |
-          if [[ "${{ github.ref }}" =~ ^refs/tags/v.*$ ]]; then
-            echo "RELEASE_NAME=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-            echo "IS_TAG=true" >> $GITHUB_ENV
-          else
-            echo "RELEASE_NAME=__beta__" >> $GITHUB_ENV
-            echo "IS_TAG=false" >> $GITHUB_ENV
-          fi
-        shell: bash # Use bash for all platforms
-        
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-
-  
-      - name: List dist directory
-        run: tree --du -shaC . # Ensure the directory is not empty
-
-      - name: Create or update release
-        id: create_release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.RELEASE_NAME }}
-          name: ${{ env.RELEASE_NAME }}
-          draft: false
-          prerelease: ${{ env.IS_TAG == 'false' }}
-          files: dist/*
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publishing to PyPi
-        uses: pypa/gh-action-pypi-publish@release/v1
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          password: ${{ secrets.PYPI_PASS }}
-          user: ${{ secrets.PYPI_USER }}
+        overwrite: true
