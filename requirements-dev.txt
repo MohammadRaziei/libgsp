@@ -1,7 +1,7 @@
 # Everything needed to build and test from a checkout (used by CI)
 nanobind>=2.11.0
 polybind>=0.11.0
-httpp~=0.11.1
+httpp~=0.12.0
 ninja
 pytest
 numpy

@@ -89,7 +89,7 @@ schema = 1
 # `fetch` builds it from git when there is no wheel.
 [tool.polybind.deps.httpp]
 description  = "logging and HTTP server (shared library)"
-version-spec = "~=0.11.1"
+version-spec = "~=0.12.0"
 targets      = ["httpp::httpp_core", "httpp::httpp_utils", "httpp::urlparser"]   # the shared libraries themselves: httpp::core / httpp::utils are INTERFACE wrappers around them
 runtime      = true
 buildtime    = true
