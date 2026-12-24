@@ -75,6 +75,7 @@ Eigen::MatrixXd SparseStress::compute(std::uint32_t num_nodes, const EdgeList& e
     const auto edges = detail::normalizedEdges(n, edge_list);
     if (n == 0) return Eigen::MatrixXd::Zero(0, 3);
     if (n == 1) return Eigen::MatrixXd::Zero(1, 3);
+    if (auto packed = detail::packComponents(*this, n, edges, dim, scale_)) return *packed;
     const auto adj = detail::buildAdjacency(n, edges);
     const std::uint32_t k = std::min<std::uint32_t>(pivots_ == 0 ? 100u : static_cast<std::uint32_t>(pivots_), n);
 

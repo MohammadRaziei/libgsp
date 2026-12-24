@@ -69,6 +69,75 @@ void checkDim(int dim, const char* who) {
     if (dim != 2 && dim != 3) throw std::invalid_argument(std::string(who) + ": dim must be 2 or 3");
 }
 
+std::vector<std::uint32_t> componentLabels(std::uint32_t n, const std::vector<Edge>& edges, std::uint32_t& count) {
+    std::vector<std::uint32_t> parent(n);
+    std::iota(parent.begin(), parent.end(), 0u);
+    const auto find = [&parent](std::uint32_t v) {
+        while (parent[v] != v) v = parent[v] = parent[parent[v]];
+        return v;
+    };
+    for (const Edge& e : edges) {
+        const std::uint32_t a = find(e.a), b = find(e.b);
+        if (a != b) parent[std::max(a, b)] = std::min(a, b);  // the root is the smallest node
+    }
+    std::vector<std::uint32_t> label(n);
+    count = 0;
+    for (std::uint32_t v = 0; v < n; ++v) {
+        const std::uint32_t root = find(v);
+        label[v] = root == v ? count++ : label[root];
+    }
+    return label;
+}
+
+Eigen::MatrixXd packBoxes(const std::vector<std::uint32_t>& label, std::vector<Eigen::MatrixXd> parts, int dim,
+                          double scale) {
+    const std::size_t count = parts.size();
+    constexpr double kGap = 1.0;
+    std::vector<double> width(count), height(count);
+    double area = 0.0, widest = 0.0;
+    for (std::size_t c = 0; c < count; ++c) {
+        Eigen::MatrixXd& p = parts[c];
+        const Eigen::RowVectorXd mid = (p.colwise().minCoeff() + p.colwise().maxCoeff()) / 2.0;
+        p.rowwise() -= mid;
+        // every component gets a size that follows its node count, so the node spacing is about the same everywhere
+        const double extent = p.cwiseAbs().maxCoeff();
+        if (extent > 0.0) p *= 0.8 * std::pow(static_cast<double>(p.rows()), 1.0 / dim) / extent;
+        width[c] = p.col(0).maxCoeff() - p.col(0).minCoeff() + kGap;
+        height[c] = p.col(1).maxCoeff() - p.col(1).minCoeff() + kGap;
+        area += width[c] * height[c];
+        widest = std::max(widest, width[c]);
+    }
+
+    std::vector<std::size_t> order(count);
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return height[a] > height[b]; });
+
+    const double row_width = std::max(widest, 1.4 * std::sqrt(area));  // wider than tall, like a plot
+    std::vector<Eigen::RowVector3d> centre(count, Eigen::RowVector3d::Zero());
+    double x = 0.0, y = 0.0, row_height = 0.0;
+    for (std::size_t c : order) {
+        if (x > 0.0 && x + width[c] > row_width) {
+            x = 0.0;
+            y -= row_height;
+            row_height = 0.0;
+        }
+        centre[c] << x + width[c] / 2.0, y - height[c] / 2.0, 0.0;
+        x += width[c];
+        row_height = std::max(row_height, height[c]);
+    }
+
+    const std::uint32_t n = static_cast<std::uint32_t>(label.size());
+    std::vector<Eigen::Index> next(count, 0);
+    std::vector<double> pos(static_cast<std::size_t>(n) * dim);
+    for (std::uint32_t v = 0; v < n; ++v) {
+        const std::uint32_t c = label[v];
+        const Eigen::Index row = next[c]++;
+        for (int d = 0; d < dim; ++d) pos[static_cast<std::size_t>(v) * dim + d] = parts[c](row, d) + centre[c](d);
+    }
+    centerAndScale(pos, n, dim, scale);
+    return toMatrix(pos, n, dim);
+}
+
 void centerAndScale(std::vector<double>& pos, std::uint32_t n, int dim, double scale) {
     if (n == 0) return;
     for (int d = 0; d < dim; ++d) {
@@ -270,6 +339,10 @@ Eigen::MatrixXd Spring::compute(std::uint32_t num_nodes, const EdgeList& edge_li
     const std::vector<Edge> edges = normalizedEdges(n, edge_list);
     Eigen::MatrixXd result = Eigen::MatrixXd::Zero(n, 3);
     if (n == 0) return result;
+    // positions given by the caller are kept: no packing then
+    if (!has_initial) {
+        if (auto packed = detail::packComponents(*this, n, edges, dim, scale_)) return *packed;
+    }
 
     // start positions
     std::vector<double> pos(static_cast<std::size_t>(n) * dim);

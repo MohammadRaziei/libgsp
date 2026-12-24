@@ -154,6 +154,9 @@ Eigen::MatrixXd Stress::compute(std::uint32_t num_nodes, const EdgeList& edge_li
 
     const std::vector<detail::Edge> edges = detail::normalizedEdges(n, edge_list);
     if (n == 0) return Eigen::MatrixXd::Zero(0, 3);
+    if (!has_initial) {
+        if (auto packed = detail::packComponents(*this, n, edges, dim, scale_)) return *packed;
+    }
     if (n == 1) return Eigen::MatrixXd::Zero(1, 3);
 
     std::vector<double> pos(static_cast<std::size_t>(n) * dim);

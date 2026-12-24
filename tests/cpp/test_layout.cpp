@@ -664,3 +664,31 @@ TEST(GeneratorsEdgeGraph, BuildsTheSameGraphWithoutAMatrix) {
     EXPECT_EQ(Eigen::MatrixXd(edges.coords()), Eigen::MatrixXd(sparse.coords()));
     EXPECT_EQ(gg::Ring(0).build<gsp::EdgeGraph>().numNodes(), 0u);
 }
+
+TEST(LayoutComponents, AnIsolatedNodeStaysCloseToTheRest) {
+    // a ring of 30 nodes and one node without edges
+    gl::EdgeList edges;
+    for (int i = 0; i < 30; ++i) edges.emplace_back(i, (i + 1) % 30, 1.0);
+    const auto check = [&](const gl::Layout& layout) {
+        const Eigen::MatrixXd x = layout.compute(31, edges);
+        ASSERT_TRUE(x.allFinite());
+        const Eigen::MatrixXd ring = x.topRows(30);
+        const Eigen::RowVectorXd lo = ring.colwise().minCoeff(), hi = ring.colwise().maxCoeff();
+        const double width = (hi - lo).maxCoeff();
+        const double gap = (x.row(30) - x.row(30).cwiseMax(lo).cwiseMin(hi)).norm();
+        EXPECT_GT(gap, 0.0);
+        EXPECT_LT(gap, 0.5 * width);
+        EXPECT_EQ(x, layout.compute(31, edges));
+    };
+    check(gl::Spring().setDim(2));
+    check(gl::ForceAtlas2().setDim(2));
+    check(gl::Stress().setDim(2));
+    check(gl::SparseStress().setDim(2));
+}
+
+TEST(LayoutComponents, NodesWithoutEdgesDoNotOverlap) {
+    const Eigen::MatrixXd x = gl::Spring().setDim(2).compute(9, gl::EdgeList{});
+    for (int i = 0; i < 9; ++i)
+        for (int j = i + 1; j < 9; ++j) EXPECT_GT((x.row(i) - x.row(j)).norm(), 0.1);
+    EXPECT_NEAR(x.cwiseAbs().maxCoeff(), 1.0, 1e-9);
+}

@@ -207,6 +207,7 @@ Eigen::MatrixXd ForceAtlas2::compute(std::uint32_t num_nodes, const EdgeList& ed
     if (n == 0) return Eigen::MatrixXd::Zero(0, 3);
 
     const int dim = effectiveDim();
+    if (auto packed = detail::packComponents(*this, n, edges, dim, scale_)) return *packed;
     std::vector<double> pos = dim == 2 ? run<2>(n, edges, *this) : run<3>(n, edges, *this);
     detail::centerAndScale(pos, n, dim, scale_);
     return detail::toMatrix(pos, n, dim);
