@@ -4,6 +4,7 @@
 
 #include "libgsp/plotting/FigureManager.h"
 
+#include <chrono>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -110,8 +111,7 @@ public:
         _svr.get("/figure/{id}", [this](const httpp::server_request& req, httpp::response& res) { getFigureRoute(req, res); });
     }
 
-    bool listen(const char* host, const int port) { return _svr.listen(host, port); }
-    httpp::server& server() { return _svr; }
+        httpp::server& server() { return _svr; }
 
 private:
     // CORS stays open like before (the figures are meant to be embedded from other pages).
@@ -255,7 +255,7 @@ std::string FigureManager::renderFigure(size_t i, RenderContext ctx) const {
     return fig.render(ctx);
 }
 
-void serve(std::initializer_list<Figure> figures, int port, const std::string& host) {
+void serve(const std::vector<Figure>& figures, int port, const std::string& host) {
     FigureManager manager("serve");
     for (const Figure& figure : figures) manager.add(figure);
     manager.serve(port, host);
@@ -266,9 +266,11 @@ void serve(std::initializer_list<Figure> figures, int port, const std::string& h
 void FigureManager::serve(int port, const std::string& host) {
     FigureManagerServer server(this);
 
-    GSP_LOG(_logger, info) << "Starting server on http://" << host << ":" << port << "/";
+    if (!server.server().bind(host, port))
+        throw std::runtime_error("FigureManager: cannot listen on " + host + ":" + std::to_string(port));
+    GSP_LOG(_logger, info) << "Serving on " << server.server().url() << " (Ctrl+C stops)";
     _logger.info("routes: /, /figure/{id}, /status");
-    if (!server.listen(host.c_str(), port)) GSP_LOG(_logger, error) << "Cannot listen on " << host << ":" << port;
+    server.server().listen_until_signal(std::chrono::seconds(1));
 }
 
 // ---------------- Static Export (no server) ----------------

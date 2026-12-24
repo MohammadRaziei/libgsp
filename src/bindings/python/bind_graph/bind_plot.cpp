@@ -20,6 +20,7 @@
 
 #include "buffers.hpp"
 #include "graph_kinds.hpp"
+#include "libgsp/plotting/FigureManager.h"
 #include "libgsp/plotting/Axis.h"
 #include "libgsp/plotting/Figure.h"
 #include "libgsp/plotting/GraphPlot.h"
@@ -102,4 +103,7 @@ void bind_plots(nb::module_& m) {
              nb::rv_policy::reference_internal)
         .def("render", [](const gsp::Figure& f) { return f.render(); })
         .def("save_html", &gsp::Figure::saveHtml, "path"_a);
+
+    m.def("serve", &gsp::serve, "figures"_a, "port"_a = 8080, "host"_a = "127.0.0.1",
+          nb::call_guard<nb::gil_scoped_release>(), "Serve the figures and block until Ctrl+C.");
 }

@@ -6,7 +6,6 @@
 #define LIBGSP_FIGUREMANAGER_H
 #pragma once
 
-#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -20,8 +19,8 @@
 
 namespace gsp {
 
-// Serve `figures` and block, without touching any named manager.
-GSP_API void serve(std::initializer_list<Figure> figures, int port = 8080, const std::string& host = "127.0.0.1");
+// Serve `figures` and block until Ctrl+C (SIGINT/SIGTERM), without touching any named manager.
+GSP_API void serve(const std::vector<Figure>& figures, int port = 8080, const std::string& host = "127.0.0.1");
 
 // Registry of figures + the render pipeline and assets they share. Thread safe.
 class GSP_API FigureManager {
@@ -55,7 +54,9 @@ class GSP_API FigureManager {
     std::string renderFigure(size_t i, RenderContext ctx = {}) const;
 
     // --- output ---
-    // Blocking HTTP server (httpp). Listens on `host` (default: loopback only).
+    // Blocks until Ctrl+C (SIGINT/SIGTERM); std::runtime_error if the port cannot be bound.
+    // It owns the process signal handlers meanwhile, so run one server at a time.
+    // HTTP server (httpp). Listens on `host` (default: loopback only).
     void serve(int port = 8080, const std::string& host = "127.0.0.1");
     // No server needed. save(path) writes the index to `path` and the figures next to it
     // as <stem>-figure-N.html; saveDir(dir) writes dir/index.html and dir/figure-N.html.
@@ -63,7 +64,7 @@ class GSP_API FigureManager {
     void saveDir(const std::string& dir);
 
    private:
-    friend GSP_API void serve(std::initializer_list<Figure>, int, const std::string&);
+    friend GSP_API void serve(const std::vector<Figure>&, int, const std::string&);
 
     explicit FigureManager(const std::string& name);
     void writeSite(const std::string& dir, const std::string& index_name, const std::string& figure_prefix);
