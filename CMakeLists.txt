@@ -151,9 +151,6 @@ target_include_directories(gsp PRIVATE src/third_party/tomlplusplus/include)
 # not the short wrappers httpp::core / httpp::utils: an installed libgsp finds only the former in the httpp package it installs with it. Its headers
 # are used by the public headers.
 target_link_libraries(gsp PUBLIC httpp::httpp_core httpp::httpp_utils)
-# std::thread (Threads.cpp)
-find_package(Threads REQUIRED)
-target_link_libraries(gsp PUBLIC Threads::Threads)
 target_compile_definitions(gsp PRIVATE PUGIXML_HEADER_ONLY)
 target_include_directories(gsp PRIVATE src/third_party/pugixml/src)
 target_link_libraries(gsp PUBLIC gsp_eigen)

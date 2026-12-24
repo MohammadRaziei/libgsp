@@ -12,7 +12,6 @@ include(CMakeFindDependencyMacro)
 
 # In a wheel (site-packages/libgsp/sdk/lib/cmake/libgsp) httpp is the SDK of the wheel next to the libgsp package: the
 # CMake package of a wheel only works in place, so it is used where it is.
-find_dependency(Threads)
 if("@GSP_IN_WHEEL@" AND NOT httpp_DIR)
     set(_libgsp_dep_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../../httpp/sdk/lib/cmake/httpp")
     if(EXISTS "${_libgsp_dep_dir}/httppConfig.cmake")
