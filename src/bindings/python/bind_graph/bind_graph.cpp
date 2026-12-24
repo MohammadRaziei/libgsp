@@ -23,9 +23,17 @@
 #include <vector>
 
 #include "graph_kinds.hpp"
+#include "libgsp/GraphOps.h"
+#include "libgsp/algorithms/Paths.h"
 #include "libgsp/spectral/PageRank.h"
 #include "libgsp/Graph.h"
 #include "libgsp/iterators/EdgeGenerator.h"
+
+// the results of the path algorithms: classes bound by nanobind
+template <>
+struct polybind::nanobind_backend::kind<gsp::algorithms::ShortestPaths> : polybind::class_kind<gsp::algorithms::ShortestPaths> {};
+template <>
+struct polybind::nanobind_backend::kind<gsp::algorithms::PathResult> : polybind::class_kind<gsp::algorithms::PathResult> {};
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -117,6 +125,16 @@ nb::class_<gsp::Graph<Matrix>, gsp::BaseGraph> bind_graph_class(nb::module_& m, 
 }  // namespace
 
 void bind_graphs(nb::module_& m) {
+    namespace algo = gsp::algorithms;
+    nb::class_<algo::ShortestPaths>(m, "ShortestPaths")
+        .def_ro("source", &algo::ShortestPaths::source)
+        .def_ro("distance", &algo::ShortestPaths::distance, "inf where there is no path")
+        .def_ro("parent", &algo::ShortestPaths::parent)
+        .def("path", &algo::ShortestPaths::path, "target"_a);
+    nb::class_<algo::PathResult>(m, "PathResult")
+        .def_ro("vertices", &algo::PathResult::vertices)
+        .def_ro("cost", &algo::PathResult::cost);
+
     // Structs
     nb::class_<gsp::Coord>(m, "Coord")
         .def(nb::init<>())
@@ -247,4 +265,24 @@ void bind_graphs(nb::module_& m) {
 
     // changes the graph and gives it back
     polybind::def_dispatch(m, both(), "add_inplace", gsp_py::graph_kinds, [](auto& g, const auto& other) { g.iadd(other); }, "g"_a, "other"_a);
+
+    // graph operations (GraphOps.h) and paths (algorithms/Paths.h)
+    polybind::def_dispatch(m, both(), "transform_weights_inplace", gsp_py::graph_kinds, [](auto& g, const nb::callable& f) {
+        const nb::gil_scoped_acquire gil;  // def_dispatch releases it, and the callback is Python
+        gsp::transformWeights(g, [&f](double w) { return nb::cast<double>(f(w)); });
+    }, "g"_a, "f"_a);
+    polybind::def_dispatch(m, both(), "filter_edges_inplace", gsp_py::graph_kinds, [](auto& g, const nb::callable& keep) {
+        const nb::gil_scoped_acquire gil;  // def_dispatch releases it, and the callback is Python
+        gsp::filterEdges(g, [&keep](const gsp::Edge& e) { return nb::cast<bool>(keep(e.detach())); });
+    }, "g"_a, "keep"_a);
+    polybind::def_dispatch(m, both(), "induced_subgraph", gsp_py::graph_kinds,
+                           [](const auto& g, const std::vector<uint32_t>& nodes) { return gsp::inducedSubgraph(g, nodes); }, "g"_a, "nodes"_a);
+    polybind::def_dispatch(m, both(), "bfs", gsp_py::graph_kinds,
+                           [](const auto& g, uint32_t source) { return gsp::algorithms::bfs(g, source); }, "g"_a, "source"_a);
+    polybind::def_dispatch(m, both(), "dijkstra", gsp_py::graph_kinds,
+                           [](const auto& g, uint32_t source) { return gsp::algorithms::dijkstra(g, source); }, "g"_a, "source"_a);
+    polybind::def_dispatch(m, both(), "astar", gsp_py::graph_kinds, [](const auto& g, uint32_t source, uint32_t target, const nb::callable& h) {
+        const nb::gil_scoped_acquire gil;  // def_dispatch releases it, and the callback is Python
+        return gsp::algorithms::astar(g, source, target, [&h](uint32_t v) { return nb::cast<double>(h(v)); });
+    }, "g"_a, "source"_a, "target"_a, "heuristic"_a);
 }
