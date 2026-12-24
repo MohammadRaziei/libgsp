@@ -113,8 +113,8 @@ class gsp::BaseGraph : public gsp::VertexGraph {
     auto to(double thresh = 0.0) const {
         using Result = std::conditional_t<std::is_base_of_v<gsp::BaseGraph, Target>, Target, gsp::Graph<Target>>;
         Result graph(static_cast<const gsp::VertexGraph*>(this));
-        auto edges = this->iterEdges(thresh);
-        graph.setEdges(edges, this->isDirected());
+        // edges(), not iterEdges(): the generator type is still incomplete here, which Clang rejects
+        graph.setEdges(this->edges(thresh), this->isDirected());
         return graph;
     }
 
