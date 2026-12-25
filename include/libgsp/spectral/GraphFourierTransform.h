@@ -91,7 +91,7 @@ public:
     /// A signal living on a graph; the graph must have size() vertices. The graph itself is NOT used (the transform belongs to the
     /// matrix it was built from): this only checks the size.
     template <class Matrix, class T>
-    gsp::Signal<double> forward(GraphSignal<Matrix, T>& graphSignal) {
+    gsp::Signal<double> forward(const GraphSignal<Matrix, T>& graphSignal) {
         if (static_cast<Eigen::Index>(graphSignal.graph().numNodes()) != size())
             throw std::invalid_argument("GraphFourierTransform::forward: the graph of the signal has a different number of vertices");
         const densevector x = graphSignal.signal().signal().template cast<double>();

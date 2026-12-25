@@ -243,3 +243,15 @@ def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=os.environ.copy(), check=False)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "[]"
+
+
+@pytest.mark.parametrize(("graph_kind", "graph_signal"), [(graph.SparseGraph, graph.SparseGraphSignal), (graph.DenseGraph, graph.DenseGraphSignal)])
+def test_a_graph_signal_keeps_one_value_per_node(graph_kind, graph_signal):
+    gs = graph_signal(path(graph_kind), graph.SignalDouble([1.0, 2.0, 3.0]))
+    gs.signal.resize(10)  # a copy
+    assert len(gs.signal) == 3
+    with pytest.raises(ValueError, match="does not match"):
+        gs.signal = graph.SignalDouble([1.0])
+    gs.set_mask(0, False)
+    gs.set(-1, 7.0)
+    assert gs.signal.to_list() == [None, 2.0, 7.0]

@@ -3,9 +3,12 @@
 #pragma once
 
 #include "libgsp/utils/Export.h"
+#include <algorithm>
 #include <functional>
 #include <optional>
+#include <stdexcept>
 #include <type_traits>
+#include <vector>
 
 #include <Eigen/Sparse>
 #include <Eigen/Dense>
@@ -43,35 +46,40 @@ public:
 
     SignalMask& operator+=(const SignalMask& other);
 
+    // An output is missing when a missing input contributes to it (a non-zero coefficient of A).
     template <typename Scalar>
     SignalMask& imul(const Eigen::SparseMatrix<Scalar>& A) {
-        if (size_ != static_cast<uint32_t>(A.cols())) {
-            throw std::invalid_argument("SignalMask::imul_structure(sparse): size mismatch with A.cols()");
-        }
+        checkCols(A.cols());
 
-        SparseComplementMask new_comp(A.rows());
-
-        // Iterate only invalid inputs (1 in complement means false column)
+        std::vector<Eigen::Index> rows;
         for (SparseComplementMask::InnerIterator it(sparse_complement_); it; ++it) {
-            const int col = it.index();
-            for (typename Eigen::SparseMatrix<Scalar>::InnerIterator jt(A, col); jt; ++jt) {
-                if (jt.value() != Scalar(0)) {
-                    // directly insert row as false in complement
-                    new_comp.insertBack(jt.row()) = uint8_t(1);
-                }
+            for (typename Eigen::SparseMatrix<Scalar>::InnerIterator jt(A, it.index()); jt; ++jt) {
+                if (jt.value() != Scalar(0)) rows.push_back(jt.row());
             }
         }
+        std::sort(rows.begin(), rows.end());
+        rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
 
-        new_comp.finalize();
-        size_ = static_cast<uint32_t>(A.rows());
-        sparse_complement_ = std::move(new_comp);
+        assign(A.rows(), rows);
         return *this;
     }
 
     template <typename Scalar>
     SignalMask& imul(const Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>& A) {
-        const Eigen::SparseMatrix<Scalar> A_sparse = A.sparseView(1e-12);
-        return imul(A_sparse);
+        checkCols(A.cols());
+
+        std::vector<Eigen::Index> rows;
+        for (Eigen::Index row = 0; row < A.rows(); ++row) {
+            for (SparseComplementMask::InnerIterator it(sparse_complement_); it; ++it) {
+                if (A(row, it.index()) != Scalar(0)) {
+                    rows.push_back(row);
+                    break;
+                }
+            }
+        }
+
+        assign(A.rows(), rows);
+        return *this;
     }
 
     template <typename Scalar>
@@ -97,6 +105,19 @@ public:
     [[nodiscard]] uint32_t nnz() const;
 
 private:
+    void checkCols(Eigen::Index cols) const {
+        if (cols != static_cast<Eigen::Index>(size_)) {
+            throw std::invalid_argument("SignalMask::imul: size mismatch with A.cols()");
+        }
+    }
+
+    // `missing` is sorted and has no duplicates, as insertBack requires
+    void assign(Eigen::Index size, const std::vector<Eigen::Index>& missing) {
+        resize(static_cast<uint32_t>(size));
+        sparse_complement_.reserve(static_cast<Eigen::Index>(missing.size()));
+        for (const Eigen::Index idx : missing) sparse_complement_.insertBack(idx) = uint8_t(1);
+    }
+
     uint32_t size_{0};
     SparseComplementMask sparse_complement_;
     inline static gsp::logging::Logger logger_ = gsp::logging::getLogger("SignalMask");   // one for all objects: they stay assignable
@@ -141,7 +162,7 @@ public:
     Signal(const std::initializer_list<T>& vec, const std::initializer_list<uint8_t>& mask)
         : signal_(Eigen::Map<const VectorT>(vec.begin(), static_cast<uint32_t>(vec.size()))),
           mask_(mask) {
-        if (mask.size() != mask_.size()) {
+        if (vec.size() != mask.size()) {
             const std::string msg = httpp::str_cat("Signal size mismatch: ", vec.size(), " != ", mask.size());
             GSP_LOG(logger_, error) << msg;
             throw std::invalid_argument(msg);
@@ -189,6 +210,11 @@ public:
     }
 
     void setComplementMask(const SignalMask::SparseComplementMask& m) {
+        if (m.size() != signal_.size()) {
+            const std::string msg = httpp::str_cat("setComplementMask: size mismatch ", size(), " != ", m.size());
+            GSP_LOG(logger_, error) << msg;
+            throw std::invalid_argument(msg);
+        }
         mask_.setComplementMask(m);
     }
 
@@ -197,41 +223,33 @@ public:
     [[nodiscard]] bool mask(uint32_t idx) const { return mask_.at(idx); }
 
 
-    const double& operator[](uint32_t idx) const {
-        if (idx >= size()) {
-            throw std::out_of_range("idx is out of range");
-        }
-        return signal_[idx];
+    const T& operator[](uint32_t idx) const {
+        checkIndex(idx);
+        return signal_(idx);
     }
 
-    double& operator[](uint32_t idx) {
-        if (idx >= size()) {
-            throw std::out_of_range("idx is out of range");
-        }
-        return signal_[idx];
+    T& operator[](uint32_t idx) {
+        checkIndex(idx);
+        return signal_(idx);
     }
 
     // vector API
     const VectorT& signal() const { return signal_; }
-    VectorT& signal() { return signal_; }
-
-
+    // The values are writable, the length is not: it stays equal to the size of the mask (see resize)
+    Eigen::Ref<VectorT> signal() { return signal_; }
 
     T signal(uint32_t idx) const { checkIndex(idx); return signal_(idx); }
     T& signal(uint32_t idx) { checkIndex(idx); return signal_(idx); }
 
 
     // Dereference operator
-    VectorT& operator*() {
+    Eigen::Ref<VectorT> operator*() {
         return signal_;
     }
     const VectorT& operator*() const {
         return signal_;
     }
-    // Pointer operator
-    VectorT* operator->() {
-        return &signal_;
-    }
+    // Pointer operator (read only)
     const VectorT* operator->() const {
         return &signal_;
     }
@@ -264,30 +282,26 @@ public:
     }
 
     Signal<T> mul(const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& M) const {
-        checkCols(M.cols());
-        return Signal<T>(M * signal_, mask_.mul(M));
+        Signal<T> out(*this);
+        out.imul(M);
+        return out;
     }
 
     // Out-of-place multiply (sparse)
     Signal<T> mul(const Eigen::SparseMatrix<T>& M) const {
-        checkCols(M.cols());
-        return Signal<T>(M * signal_, mask_.mul(M));
+        Signal<T> out(*this);
+        out.imul(M);
+        return out;
     }
 
     // In-place multiply (dense)
     Signal<T>& imul(const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& M) {
-        checkCols(M.cols());
-        signal_ = M * signal_;
-        mask_.imul(M);
-        return applyMask();
+        return multiply(M);
     }
 
     // In-place multiply (sparse)
     Signal<T>& imul(const Eigen::SparseMatrix<T>& M) {
-        checkCols(M.cols());
-        signal_ = M * signal_;
-        mask_.imul(M);
-        return applyMask();
+        return multiply(M);
     }
 
 
@@ -308,9 +322,9 @@ public:
     }
 
     Signal<T> operator/(const Signal<T>& other) const {
-        checkSameSize(other);
-        VectorT out(signal_.array() / other.signal_.array());  // (a vector / a vector is not defined by Eigen: it is element-wise on arrays)
-        return Signal<T>(out, mask_ + other.mask_);
+        Signal<T> out(*this);
+        out /= other;
+        return out;
     }
 
     Signal<T>& operator*=(const Signal<T>& other) {
@@ -334,10 +348,23 @@ public:
         return applyMask();
     }
 
+    // Missing samples are not divided. An integer division of a present sample by zero throws; floating point follows IEEE.
     Signal<T>& operator/=(const Signal<T>& other) {
         checkSameSize(other);
-        signal_.array() /= other.signal_.array();
-        mask_ += other.mask_;
+        const SignalMask mask = mask_ + other.mask_;
+        VectorT divisor = other.signal_;
+        for (SignalMask::SparseComplementMask::InnerIterator it(mask.complement()); it; ++it) {
+            divisor(it.index()) = T(1);
+        }
+        if constexpr (std::is_integral_v<T>) {
+            if ((divisor.array() == T(0)).any()) {
+                const std::string msg = "Signal: integer division by zero";
+                GSP_LOG(logger_, error) << msg;
+                throw std::domain_error(msg);
+            }
+        }
+        signal_.array() /= divisor.array();
+        mask_ = mask;
         return applyMask();
     }
 
@@ -372,10 +399,8 @@ public:
 
     // applyMask masked-out elements (set them to zero)
     Signal<T>& applyMask() {
-        for (int i = 0; i < size(); ++i) {
-            if (!mask_.at(i)) {
-                signal_(i) = T{};
-            }
+        for (SignalMask::SparseComplementMask::InnerIterator it(mask_.complement()); it; ++it) {
+            signal_(it.index()) = T{};
         }
         return *this;
     }
@@ -425,6 +450,16 @@ private:
             GSP_LOG(logger_, error) << msg;
             throw std::invalid_argument(msg);
         }
+    }
+
+    // Missing samples are zeroed first: a hidden NaN or Inf must not reach the present outputs through 0 * NaN
+    template <typename Matrix>
+    Signal<T>& multiply(const Matrix& M) {
+        checkCols(M.cols());
+        applyMask();
+        mask_.imul(M);
+        signal_ = M * signal_;
+        return applyMask();
     }
 
     VectorT signal_;

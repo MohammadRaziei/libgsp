@@ -2,6 +2,7 @@
 #include "conftest.hpp"
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
+#include <limits>
 #include <optional>
 #include "libgsp/Signal.h"
 
@@ -270,4 +271,65 @@ TYPED_TEST(SignalFixture, MultiplyAssignIsElementWiseLikeMultiply) {
     EXPECT_EQ(*a.get(0), T(10));
     EXPECT_FALSE(a.get(1).has_value());
     EXPECT_EQ(*a.get(2), T(28));
+}
+
+// ---- invariants of the mask and of the length ----
+
+TEST(SignalMaskInvariant, RevealedSampleDoesNotPropagate) {
+  SignalMask mask(3);
+  mask.set(1, false);
+  mask.set(1, true);
+  EXPECT_EQ(mask.complement().nonZeros(), 0);
+  mask.imul(Eigen::SparseMatrix<double>(Eigen::MatrixXd::Ones(3, 3).sparseView()));
+  EXPECT_EQ(mask.nnz(), 3u);
+}
+
+TEST(SignalMaskInvariant, ProductRowsAreUniqueAndSorted) {
+  Eigen::MatrixXd A(3, 3);
+  A << 1, 1, 0,
+       0, 1, 1,
+       1, 0, 1;
+  SignalMask mask(3, {{0, false}, {1, false}});
+
+  const SignalMask dense = mask.mul(A);
+  const SignalMask sparse = mask.mul(Eigen::SparseMatrix<double>(A.sparseView()));
+  for (const SignalMask* out : {&dense, &sparse}) {
+    EXPECT_EQ(out->complement().nonZeros(), 3);
+    EXPECT_EQ(out->nnz(), 0u);
+  }
+}
+
+TEST(SignalInvariant, FloatElementAccess) {
+  Signal<float> s(3);
+  s[0] = 1.5f;
+  const Signal<float>& view = s;
+  EXPECT_EQ(view[0], 1.5f);
+  EXPECT_THROW(s[3], std::out_of_range);
+}
+
+TEST(SignalInvariant, LengthMatchesMask) {
+  EXPECT_THROW((Signal<double>({1, 2, 3, 4}, {1, 0})), std::invalid_argument);
+  Signal<double> s(3);
+  EXPECT_THROW(s.setComplementMask(SignalMask::SparseComplementMask(2)), std::invalid_argument);
+}
+
+TEST(SignalInvariant, HiddenNanDoesNotReachPresentOutputs) {
+  Signal<double> s({std::numeric_limits<double>::quiet_NaN(), 2.0});
+  s.setMask(0, false);
+  Eigen::MatrixXd A(2, 2);
+  A << 1, 0,
+       0, 1;
+  const auto out = s.mul(A);
+  EXPECT_FALSE(out.get(0).has_value());
+  EXPECT_EQ(*out.get(1), 2.0);
+}
+
+TEST(SignalDivision, IntegerDivisionSkipsMissingSamples) {
+  Signal<int> a({10, 20});
+  Signal<int> b({2, 0});
+  EXPECT_THROW(a / b, std::domain_error);
+  b.setMask(1, false);
+  const auto out = a / b;
+  EXPECT_EQ(*out.get(0), 5);
+  EXPECT_FALSE(out.get(1).has_value());
 }

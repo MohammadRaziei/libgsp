@@ -168,9 +168,16 @@ void bind_graph_signal(nb::module_& m, const char* name) {
     using GS = gsp::GraphSignal<Matrix, double>;
     nb::class_<GS>(m, name)
         // the graph is not copied: the signal keeps it alive
-        .def(nb::init<const G&, const gsp::Signal<double>&>(), "graph"_a, "signal"_a, nb::keep_alive<1, 2>())
+        .def(nb::init<const G&, gsp::Signal<double>>(), "graph"_a, "signal"_a, nb::keep_alive<1, 2>())
         .def_prop_ro("graph", [](const GS& gs) -> const G& { return gs.graph(); }, nb::rv_policy::reference_internal)
-        .def_prop_ro("signal", [](GS& gs) -> gsp::Signal<double>& { return gs.signal(); }, nb::rv_policy::reference_internal)
+        // a copy: changing it cannot break the size; assign it back, or use set / set_mask
+        .def_prop_rw("signal", [](const GS& gs) -> gsp::Signal<double> { return gs.signal(); },
+                     [](GS& gs, const gsp::Signal<double>& s) { gs.setSignal(s); })
+        .def("set", [](GS& gs, std::int64_t i, const std::optional<double>& v) { gs.set(index_of(i, gs.signal().size()), v); },
+             "idx"_a, "value"_a.none())
+        .def("set_mask", [](GS& gs, std::int64_t i, bool v) {
+            gs.setMask(static_cast<uint32_t>(index_of(i, gs.signal().size())), v);
+        }, "idx"_a, "value"_a)
         .def("__repr__", [name](const GS& gs) {
             return std::string(name) + "(num_nodes=" + std::to_string(gs.graph().numNodes()) + ")";
         });

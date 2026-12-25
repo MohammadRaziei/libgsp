@@ -45,8 +45,10 @@ void SignalMask::set(uint32_t idx, bool value) {
 
     if (value) {
         // logical true -> default -> ensure complement at idx is 0
+        // the entry is removed, not only zeroed: every stored entry means "missing"
         if (sparse_complement_.coeff(idx)) {
             sparse_complement_.coeffRef(idx) = static_cast<uint8_t>(0);
+            sparse_complement_.prune([](uint8_t v) { return v != 0; });
         }
     } else {
         // logical false -> store 1 in complement
@@ -82,11 +84,12 @@ void SignalMask::setMask(const DenseMask& mask) {
 
 void SignalMask::setComplementMask(const SparseComplementMask& complement) {
     resize(static_cast<int>(complement.size()));
-    sparse_complement_ = complement;  // shallow copy of sparse structure/content
+    sparse_complement_ = complement;
+    sparse_complement_.prune([](uint8_t v) { return v != 0; });
 }
 
 uint32_t SignalMask::nnz() const {
-    return size_ - sparse_complement_.cast<uint32_t>().sum();
+    return size_ - static_cast<uint32_t>(sparse_complement_.nonZeros());
 }
 
 

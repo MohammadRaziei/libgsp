@@ -23,22 +23,38 @@ namespace gsp {
 template <class Matrix, class T>
 class GraphSignal {
    public:
-    GraphSignal(const gsp::Graph<Matrix>& graph, const gsp::Signal<T>& signal)
-        : graph_(&graph), signal_(signal), logger_(gsp::logging::getLogger("GraphSignal")) {
-        if (graph_->numNodes() != signal_.size()) {
-            const std::string msg = httpp::str_cat("Signal size ", signal_.size(), " does not match graph size ", graph_->numNodes());
+    using VectorT = typename gsp::Signal<T>::VectorT;
+
+    GraphSignal(const gsp::Graph<Matrix>& graph, gsp::Signal<T> signal)
+        : graph_(&graph), signal_(std::move(signal)), logger_(gsp::logging::getLogger("GraphSignal")) {
+        checkSize(signal_);
+    }
+    // the graph is not owned: a temporary one would dangle
+    GraphSignal(const gsp::Graph<Matrix>&&, gsp::Signal<T>) = delete;
+
+    // graph_ points to a const graph: the accessor must say so (returning it as a non-const reference does not compile)
+    const gsp::Graph<Matrix>& graph() const { return *graph_; }
+    const gsp::Signal<T>& signal() const { return signal_; }
+
+    // every mutation keeps one sample per node
+    void setSignal(gsp::Signal<T> signal) {
+        checkSize(signal);
+        signal_ = std::move(signal);
+    }
+    Eigen::Ref<VectorT> values() { return signal_.signal(); }
+    void set(int idx, const std::optional<T>& value) { signal_.set(idx, value); }
+    void setMask(uint32_t idx, bool value) { signal_.setMask(idx, value); }
+
+
+   private:
+    void checkSize(const gsp::Signal<T>& signal) {
+        if (graph_->numNodes() != signal.size()) {
+            const std::string msg = httpp::str_cat("Signal size ", signal.size(), " does not match graph size ", graph_->numNodes());
             GSP_LOG(logger_, error) << msg;
             throw std::length_error(msg);
         }
     }
 
-    // graph_ points to a const graph: the accessor must say so (returning it as a non-const reference does not compile)
-    const gsp::Graph<Matrix>& graph() const { return *graph_; }
-    gsp::Signal<T>& signal() { return signal_; }
-    const gsp::Signal<T>& signal() const { return signal_; }
-
-
-   private:
     const gsp::Graph<Matrix>* graph_;
     gsp::Signal<T> signal_;
     gsp::logging::Logger logger_;
