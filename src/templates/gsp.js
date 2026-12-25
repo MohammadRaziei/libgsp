@@ -112,33 +112,64 @@
     }
     function shown(l) { return !(d.hidden && d.hidden[l]); }
     // the focused node (clicked, else hovered): its edges are drawn last and strong, the rest fades
-    var f = d.pinned != null ? d.pinned : d.hover, near = {}, lit = [];
+    var f = d.pinned != null ? d.pinned : d.hover, near = {}, items = [];
     if (f != null && !shown(d.nodes[f].l)) f = null;
     if (f != null) near[f] = true;
+    // An edge is cut into pieces that are depth sorted with the stems and the nodes. It starts and ends on the surface
+    // of its balls, not at their centres.
+    var PIECES = 16;
+    function addEdge(e, line, head) {
+      var p = e[0].slice(), q = e[1].slice(), v = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], len = Math.hypot(v[0], v[1], v[2]);
+      var r0 = e[3] >= 0 ? d.nodes[e[3]].r / cam.k : 0, r1 = e[4] >= 0 ? d.nodes[e[4]].r / cam.k : 0;
+      if (len > r0 + r1) {
+        for (var c = 0; c < 3; c++) { p[c] += v[c] / len * r0; q[c] -= v[c] / len * r1; }
+        var from = map(p), to = map(q), c0 = map(e[0]), c1 = map(e[1]);  // keep the sideways offset of two-way edges
+        line.a = [from[0] + line.a[0] - c0[0], from[1] + line.a[1] - c0[1], from[2], from[3]];
+        if (!head) line.b = [to[0] + line.b[0] - c1[0], to[1] + line.b[1] - c1[1], to[2], to[3]];
+      }
+      function at(t) { return [0, 1, 2, 3].map(function (c) { return line.a[c] + (line.b[c] - line.a[c]) * t; }); }
+      for (var i = 0; i < PIECES; i++) {
+        var a = at(i / PIECES), b = at((i + 1) / PIECES);
+        items.push({ z: (a[2] + b[2]) / 2, s: [{ k: 'line', a: a, b: b, c: line.c, w: line.w, o: line.o }] });
+      }
+      if (head) {
+        head.c = line.c; head.a = line.o != null ? line.o : 1;
+        items.push({ z: line.b[2] + 1e-6, s: [head] });
+      }
+    }
     d.edges.forEach(function (e) {
       if (!shown(e[2])) return;
       var line = { k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 };
-      var depthScale = (line.a[3] + line.b[3]) / 2;
+      var depthScale = (line.a[3] + line.b[3]) / 2, head = null;
+      if (e[5] && e[4] >= 0) {  // directed: an arrow head that ends on the surface of the target ball
+        var a = line.a, b = line.b, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        var ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+        if (d.edges.some(function (o) { return o[3] === e[4] && o[4] === e[3]; })) {  // u->v and v->u side by side
+          a = [a[0] - uy * 5 * a[3], a[1] + ux * 5 * a[3], a[2], a[3]];
+          b = [b[0] - uy * 5 * b[3], b[1] + ux * 5 * b[3], b[2], b[3]];
+        }
+        var r = d.nodes[e[4]].r * b[3], size = 14 * b[3], half = 6 * b[3];
+        var tip = [b[0] - ux * r, b[1] - uy * r], x = tip[0] - ux * size, y = tip[1] - uy * size;
+        line.a = a; line.b = [x, y, b[2], b[3]];
+        head = { k: 'poly', p: [tip, [x - uy * half, y + ux * half], [x + uy * half, y - ux * half], tip] };
+      }
       if (f != null && (e[3] === f || e[4] === f)) {
         near[e[3]] = near[e[4]] = true;
         line.c = !e[5] ? 'var(--gsp-fg)' : e[3] === f ? '#f97316' : '#8b5cf6';  // directed: out orange, in violet
         line.w = 3;
         line.w *= depthScale;
-        lit.push(line);
       } else {
         if (f != null) line.o = 0.12;
         line.w *= depthScale;
-        out.push(line);
       }
+      addEdge(e, line, head);
     });
-    out.push.apply(out, lit);
     function fade(i) { return f == null || near[i] ? 1 : 0.15; }
     function haze(s) { return Math.max(0.7, Math.min(1, 1 - (1 - s) * 2)); }
-    var items = [];
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
@@ -146,7 +177,7 @@
       if (len < 2) return;
       var ux = dx / len, uy = dy / len, ra = t.r * a[3], to = [b[0] + ux * t.r * b[3], b[1] + uy * t.r * b[3]];
       var s = [{ k: 'line', a: [a[0] + ux * ra, a[1] + uy * ra], b: to, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: to, r: 4 * b[3], c: t.c }];
-      if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14, to[1] + uy * 14], s: t.s, c: t.c, size: 12 * b[3] });
+      if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14 * b[3], to[1] + uy * 14 * b[3]], s: t.s, c: t.c, size: 12 * b[3] });
       if (f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); })) s.forEach(function (x) { x.o = 0.15; });
       s.forEach(function (x) { x.o = (x.o != null ? x.o : 1) * haze(a[3] / cam.zoom); });
       items.push({ z: b[2] >= a[2] ? a[2] + 1e-6 : a[2] - 1e-6, s: s });
@@ -189,11 +220,12 @@
 
   function glView(canvas) {
     var gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
+    var sharp = gl && gl.getExtension('OES_standard_derivatives');
     if (!gl) return null;
     function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
     var prog = gl.createProgram();
     gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 p,u;attribute vec4 c;attribute float m;varying vec2 v;varying vec4 k;varying float t;void main(){v=u;k=c;t=m;gl_Position=vec4(p.x/400.-1.,1.-p.y/250.,0,1);}'));
-    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;varying vec4 k;varying float t;void main(){float r=length(v);float a=k.a*(1.-smoothstep(.9,1.,r));vec3 col=k.rgb;'
+    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, (sharp ? '#extension GL_OES_standard_derivatives : enable\n' : '') + 'precision mediump float;varying vec2 v;varying vec4 k;varying float t;void main(){float r=length(v);float a=k.a*(1.-smoothstep(' + (sharp ? '1.-1.5*fwidth(r)' : '.9') + ',1.,r));vec3 col=k.rgb;'
       + 'if(t>.5){vec3 n=vec3(v,sqrt(max(0.,1.-r*r))),l=normalize(vec3(-.5,-.6,.65)),h=normalize(l+vec3(0,0,1));col=k.rgb*(.4+.75*max(dot(n,l),0.))+.45*pow(max(dot(n,h),0.),32.);}'
       + 'if(t>2.5&&v.y>(t-3.)*sqrt(max(0.,1.-v.x*v.x)))a*=.4;gl_FragColor=vec4(col*a,a);}'));
     gl.linkProgram(prog); gl.useProgram(prog);
