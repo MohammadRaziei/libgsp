@@ -1,25 +1,27 @@
-#ifndef LIBGSP_SPECTRAL_BANDENGINE_H
-#define LIBGSP_SPECTRAL_BANDENGINE_H
+#ifndef LIBGSP_SPECTRAL_BANDFRAMEFOURIER_H
+#define LIBGSP_SPECTRAL_BANDFRAMEFOURIER_H
 #pragma once
 
 #include "libgsp/utils/Export.h"
 #include <functional>
 
-#include "libgsp/spectral/detail/SpectralEngine.h"
+#include "libgsp/spectral/detail/FourierAlgorithmReport.h"
+#include "libgsp/spectral/detail/FourierConfig.h"
+#include "libgsp/spectral/detail/SpectralTransform.h"
 
 namespace gsp::detail {
 
 /// An invertible tight frame of `bandCount` Chebyshev-filtered band signals g_b(A) x of a symmetric operator A with
 /// spectrum inside [lo, hi]; sum_b g_b^2 = 1 (up to the polynomial truncation).  It needs nothing but mat-vecs, so A
 /// may be a structured operator that is never formed.  x_hat has bandCount * n entries and no eigenvalues.
-class GSP_API BandEngine : public SpectralEngine {
+class GSP_API BandFrameFourier : public SpectralTransform {
 public:
     using MatVec = std::function<void(const Vec&, Vec&)>;
     using RowMat = gsp::densematrix_row;
 
     /// `matvecNs` is a rough cost of one mat-vec, to decide whether threads pay.  `report` is what the caller already
     /// knows (interval, why the band frame was chosen, ...); the degree and defect are added to it.
-    BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const EngineReport& known);
+    BandFrameFourier(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const FourierAlgorithmReport& known);
 
     Index size() const override { return n_; }
     Index coefficientCount() override { return static_cast<Index>(nb_) * n_; }
@@ -27,7 +29,7 @@ public:
     Mat backward(const Mat& Xhat) override;
     const Vec& theta() override { return theta_; }
     BasisReport basisReport() const override;
-    const EngineReport& report() const override { return report_; }
+    const FourierAlgorithmReport& report() const { return report_; }
 
 private:
     /// (nb x m) Chebyshev coefficients of the windows
@@ -47,9 +49,9 @@ private:
     Mat C_;
     double defect_ = 0.0;  ///< sup_t |sum_b g_b(t)^2 - 1|: bounds the round-trip and Parseval errors (relative to |x|)
     Vec theta_;            ///< always empty: a band frame has no eigenvalues
-    EngineReport report_;
+    FourierAlgorithmReport report_;
 };
 
 }  // namespace gsp::detail
 
-#endif  // LIBGSP_SPECTRAL_BANDENGINE_H
+#endif  // LIBGSP_SPECTRAL_BANDFRAMEFOURIER_H

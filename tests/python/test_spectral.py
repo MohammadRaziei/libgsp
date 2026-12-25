@@ -69,7 +69,7 @@ def test_init_does_the_work_once_and_forward_does_it_if_you_did_not(kind):
     assert lazy.is_initialized
     s = spectral.SparseGraphFourier(g)
     assert s.init() is s
-    assert s.reason  # the sparse engine has decided, and says why
+    assert s.reason  # the sparse algorithm has decided, and says why
 
 
 def test_the_builder_of_the_sparse_engine_chains_and_comes_before_init():
@@ -127,12 +127,12 @@ def test_the_shift_is_a_name_or_the_enum_and_an_unknown_one_lists_the_right_ones
         spectral.SparseGraphFourier(g, "combinatorial")
 
 
-@pytest.mark.parametrize("engine", [spectral.DenseGraphFourier, spectral.SparseGraphFourier])
-def test_a_graph_that_has_no_real_fourier_basis_is_refused(engine):
+@pytest.mark.parametrize("algorithm", [spectral.DenseGraphFourier, spectral.SparseGraphFourier])
+def test_a_graph_that_has_no_real_fourier_basis_is_refused(algorithm):
     g = graph.DenseGraph(3, directed=True)
     g.set_edges([(0, 1, 1.0)], directed=True)
     with pytest.raises(ValueError, match="symmetric"):
-        engine(g, "weights")
+        algorithm(g, "weights")
 
 
 def test_a_graph_is_what_goes_in():
@@ -142,7 +142,7 @@ def test_a_graph_is_what_goes_in():
         spectral.SparseGraphFourier(3)
 
 
-# ---- the exact engine: the mathematics -------------------------------------------------------------------------------------------
+# ---- the exact algorithm: the mathematics -------------------------------------------------------------------------------------------
 
 
 def test_the_dense_engine_is_orthonormal_and_diagonalizes_the_laplacian():
@@ -312,8 +312,8 @@ def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
         for kind in (graph.SparseGraph, graph.DenseGraph):
             g = kind(8)
             g.set_edges([(i, (i + 1) % 8, 1.0) for i in range(8)], directed=False)
-            engines = [spectral.DenseGraphFourier(g)] + [spectral.SparseGraphFourier(g).set_method(m) for m in ("auto", "shift_invert", "band")]
-            for f in engines:
+            algorithms = [spectral.DenseGraphFourier(g)] + [spectral.SparseGraphFourier(g).set_method(m) for m in ("auto", "shift_invert", "band")]
+            for f in algorithms:
                 x = f.init().forward([float(i) for i in range(8)])
                 f.backward(x); f.theta(); memoryview(x); x.__dlpack__()
                 f.complete

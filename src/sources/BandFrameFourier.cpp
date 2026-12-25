@@ -1,4 +1,4 @@
-#include "libgsp/spectral/detail/BandEngine.h"
+#include "libgsp/spectral/detail/BandFrameFourier.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,9 +10,9 @@
 
 namespace gsp::detail {
 
-double BandEngine::ramp(double u) { return u * u * u * u * (35.0 - 84.0 * u + 70.0 * u * u - 20.0 * u * u * u); }
+double BandFrameFourier::ramp(double u) { return u * u * u * u * (35.0 - 84.0 * u + 70.0 * u * u - 20.0 * u * u * u); }
 
-double BandEngine::window(int b, int nb, double lo, double hi, double lam) {
+double BandFrameFourier::window(int b, int nb, double lo, double hi, double lam) {
     const double w = (hi - lo) / (nb - 1);
     auto c = [&](int i) { return lo + w * i; };
     double out = 0.0;
@@ -23,7 +23,7 @@ double BandEngine::window(int b, int nb, double lo, double hi, double lam) {
     return out;
 }
 
-BandEngine::Mat BandEngine::coefficients(int nb, int m, double lo, double hi) {
+BandFrameFourier::Mat BandFrameFourier::coefficients(int nb, int m, double lo, double hi) {
     const Index N = static_cast<Index>(8) * m;
     Vec lam(N);
     for (Index k = 0; k < N; ++k) {
@@ -44,7 +44,7 @@ BandEngine::Mat BandEngine::coefficients(int nb, int m, double lo, double hi) {
 }
 
 
-double BandEngine::frameDefect(const Mat& C) {
+double BandFrameFourier::frameDefect(const Mat& C) {
     const int nb = static_cast<int>(C.rows()), m = static_cast<int>(C.cols());
     const int K = 4 * m + 64;
     double err = 0.0;
@@ -60,7 +60,7 @@ double BandEngine::frameDefect(const Mat& C) {
 
 
 // degree: given, or the smallest one whose frame defect is at most 0.7 * tolerance (graph independent, deterministic)
-BandEngine::BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const EngineReport& known)
+BandFrameFourier::BandFrameFourier(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const FourierAlgorithmReport& known)
     : n_(n), mv_(std::move(mv)), lo_(lo - 1e-9), hi_(hi), matvecNs_(matvecNs), nb_(std::max(2, config.bandCount)), report_(known) {
     const int degree = config.bandDegree;
     const double tolerance = config.tolerance;
@@ -82,7 +82,7 @@ BandEngine::BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs
     report_.band.defect = defect_;
 }
 
-BasisReport BandEngine::basisReport() const {
+BasisReport BandFrameFourier::basisReport() const {
     BasisReport r;
     r.frame = true;  // a frame, not eigenpairs: complete by construction
     r.kept = n_;
@@ -92,7 +92,7 @@ BasisReport BandEngine::basisReport() const {
 // Chebyshev recurrence applied to the columns of X; columns are independent (one per signal), and so are the bands
 // that each term is accumulated into, so both loops go through parallel_for (which stays on the calling thread
 // unless the work is big enough to pay for a thread).
-BandEngine::Mat BandEngine::forward(const Mat& X) {
+BandFrameFourier::Mat BandFrameFourier::forward(const Mat& X) {
     const double c0 = 0.5 * (hi_ + lo_), h = 0.5 * (hi_ - lo_);
     Mat out(static_cast<Index>(nb_) * n_, X.cols());
     const double perColumnNs = static_cast<double>(m_) * (matvecNs_ + static_cast<double>(nb_) * static_cast<double>(n_));
@@ -122,7 +122,7 @@ BandEngine::Mat BandEngine::forward(const Mat& X) {
 // x = sum_b g_b(A) y_b.  The bands are independent, so they are done one at a time with a few vectors of length n
 // (instead of n x nb matrices): same number of mat-vecs, memory O(n) instead of O(n * nb).  Bands are shared between
 // threads when the work pays for them (each thread accumulates its own sum).
-BandEngine::Mat BandEngine::backward(const Mat& Xh) {
+BandFrameFourier::Mat BandFrameFourier::backward(const Mat& Xh) {
     const double c0 = 0.5 * (hi_ + lo_), h = 0.5 * (hi_ - lo_);
     if (Xh.rows() != static_cast<Index>(nb_) * n_)
         throw std::invalid_argument("SparseGraphFourier::backward: x_hat part has " + std::to_string(Xh.rows()) + " rows, expected bandCount*n = " +

@@ -1,6 +1,6 @@
-// What choosing and preparing an engine found out. Internal: the public face is the getters of SparseGraphFourier.
-#ifndef LIBGSP_SPECTRAL_ENGINEREPORT_H
-#define LIBGSP_SPECTRAL_ENGINEREPORT_H
+// What choosing and preparing an algorithm found out. Internal: the public face is the getters of SparseGraphFourier.
+#ifndef LIBGSP_SPECTRAL_FOURIERALGORITHMREPORT_H
+#define LIBGSP_SPECTRAL_FOURIERALGORITHMREPORT_H
 #pragma once
 
 #include <Eigen/Core>
@@ -15,7 +15,7 @@ struct SpectrumBounds {
     double lo = 0.0, hi = 0.0;  ///< interval used for the spectrum
 };
 
-/// The probes of the exact engine (kept when it is refused: they are why).
+/// The probes of the exact algorithm (kept when it is refused: they are why).
 struct ShiftInvertStats {
     double fillPerVertex = -1.0;  ///< (nnz(L)+nnz(U)) / n of the factor; just above fillLimit when counting stopped there; -1 if not probed
     double fillLimit = 0.0;
@@ -29,7 +29,7 @@ struct BandStats {
     double defect = 0.0;  ///< sup |sum g_b^2 - 1|: the guaranteed round-trip error
 };
 
-struct EngineReport {
+struct FourierAlgorithmReport {
     FourierMethod method = FourierMethod::Auto;
     std::string reason;
     SpectrumBounds spectrum;
@@ -39,4 +39,4 @@ struct EngineReport {
 
 }  // namespace gsp::detail
 
-#endif  // LIBGSP_SPECTRAL_ENGINEREPORT_H
+#endif  // LIBGSP_SPECTRAL_FOURIERALGORITHMREPORT_H

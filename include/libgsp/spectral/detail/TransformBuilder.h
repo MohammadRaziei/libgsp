@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-#include "libgsp/spectral/detail/EngineReport.h"
+#include "libgsp/spectral/detail/FourierAlgorithmReport.h"
 #include "libgsp/spectral/detail/FourierConfig.h"
 #include "libgsp/spectral/detail/SpectralTransform.h"
 #include "libgsp/spectral/detail/StructuredOperator.h"
@@ -18,7 +18,7 @@ namespace gsp::detail {
 ///
 ///   1. twin vertices        -> TwinReduction (exact, decorates the rest)
 ///   2. small pieces         -> DenseBlock    (exact, one per connected piece of at most tinyBlock vertices)
-///   3. everything else      -> a SpectralEngine chosen by EngineSelector
+///   3. everything else      -> an iterative algorithm chosen by FourierAlgorithmSelector
 ///
 /// and reports what it did.
 class GSP_API TransformBuilder {
@@ -26,19 +26,19 @@ public:
     using Index = Eigen::Index;
     using SpRow = gsp::sparsematrix;
 
-    /// What the exact stages took away, and what was left for the engine.
+    /// What the exact stages took away, and what was left for the algorithm.
     struct Reductions {
         Index reducedSize = 0;  ///< size of the quotient after the twin reduction
         Index twinClasses = 0;  ///< twin classes with at least two vertices
         Index twinVectors = 0;  ///< exact eigenvectors they give
         Index tinyBlocks = 0;   ///< small connected pieces diagonalized exactly
         Index tinyVertices = 0;
-        Index engineSize = 0;   ///< 0: everything was analytic
+        Index solvedSize = 0;   ///< 0: everything was analytic
     };
 
     struct Result {
         std::unique_ptr<SpectralTransform> root;
-        EngineReport engine;
+        FourierAlgorithmReport report;
         Reductions reductions;
     };
 
@@ -51,7 +51,7 @@ public:
     /// `M` is symmetric (see symmetrized()).
     Result build(SpRow M) const;
 
-    /// The band engine on a structured operator (it has no factorization, so no other engine applies).
+    /// The band algorithm on a structured operator (it has no factorization, so no other algorithm applies).
     Result buildStructured(std::shared_ptr<const StructuredOperator> op) const;
 
 private:

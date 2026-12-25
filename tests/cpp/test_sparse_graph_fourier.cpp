@@ -70,7 +70,7 @@ Vec signalOf(int n, unsigned seed) {
 }
 
 // Everything an exact (non-band) transform promises, compared with the dense eigendecomposition of L.
-// The default tolerance is 1e-3; on these graphs the exact engine is far better (round trip 1e-7 .. 1e-12), so
+// The default tolerance is 1e-3; on these graphs the exact algorithm is far better (round trip 1e-7 .. 1e-12), so
 // the checks use 1e-5: 100 times stricter than the promise, 10+ times looser than what is observed.
 void expectMatchesDense(const Sp& L, SGF& f, double tol = 1e-5) {
     const int n = static_cast<int>(L.rows());
@@ -174,7 +174,7 @@ TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
         const Sp L = laplacianOf(n, E);
         SGF f(L);
         f.init();
-        EXPECT_EQ(f.engineSize(), 0);
+        EXPECT_EQ(f.solvedSize(), 0);
         expectMatchesDense(L, f);
     }
     {
@@ -185,7 +185,7 @@ TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
         const Sp L = laplacianOf(n, E);
         SGF f(L);
         f.init();
-        EXPECT_EQ(f.engineSize(), 0);
+        EXPECT_EQ(f.solvedSize(), 0);
         expectMatchesDense(L, f);
     }
 }
@@ -210,10 +210,10 @@ TEST(SparseGraphFourier, TinyMatricesUseTheExactSmallSolver) {
     const Sp L = laplacianOf(5, {{0, 1}, {1, 2}, {2, 3}, {3, 4}});
     SGF f(L);
     f.init();
-    EXPECT_EQ(f.engineSize(), 0);
+    EXPECT_EQ(f.solvedSize(), 0);
     expectMatchesDense(L, f);
     SGF strict(L);
-    strict.setExactPieceSize(0);  // no tiny solver: the engine needs 24 vertices
+    strict.setExactPieceSize(0);  // no tiny solver: the algorithm needs 24 vertices
     EXPECT_THROW(strict.init(), std::invalid_argument);
 }
 
@@ -356,9 +356,9 @@ TEST(SparseGraphFourier, HeavilyRepeatedEigenvalueGoesToBandInsteadOfBreakingThe
     f.setTwinReduction(false).setExactPieceSize(0).init();
     EXPECT_EQ(f.method(), SGF::Method::Band);
     EXPECT_NE(f.reason().find("repeated eigenvalue"), std::string::npos) << f.reason();
-    SGF g(L);  // with the reductions it is solved exactly and needs no engine at all
+    SGF g(L);  // with the reductions it is solved exactly and needs no algorithm at all
     g.init();
-    EXPECT_EQ(g.engineSize(), 0);
+    EXPECT_EQ(g.solvedSize(), 0);
 }
 
 TEST(SparseGraphFourier, BandDegreeFollowsTheTolerance) {

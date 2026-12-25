@@ -12,8 +12,8 @@ namespace gsp::detail {
 /// The settings of one SparseGraphFourier, as the stages below the facade see them (the facade fills it from its
 /// set...() calls).
 struct FourierConfig {
-    /// Smallest piece the iterative engine accepts.
-    static constexpr Eigen::Index minEngineSize = 24;
+    /// Smallest piece the iterative algorithm accepts.
+    static constexpr Eigen::Index minIterativeSize = 24;
 
     FourierMethod method = FourierMethod::Auto;
     /// the caller promises that the matrix is positive semidefinite (saves one Lanczos run); otherwise it is detected
@@ -25,8 +25,8 @@ struct FourierConfig {
     double timeBudgetHours = 2.0;
     /// eigenvalues per window (shift-invert); 0 = automatic (16, or 32 when the factor is expensive)
     int windowSize = 0;
-    /// target NORMALIZED error (relative to |x|).  Band engine: a guaranteed bound on the round-trip and Parseval error
-    /// (the frame defect is at most 0.7 * tolerance).  Exact engine: the eigenvectors solve M v = theta v to about
+    /// target NORMALIZED error (relative to |x|).  Band algorithm: a guaranteed bound on the round-trip and Parseval error
+    /// (the frame defect is at most 0.7 * tolerance).  Exact algorithm: the eigenvectors solve M v = theta v to about
     /// tolerance * 1e-2 relative to the spectral radius; its basis is always orthonormalized, so the round trip stays
     /// exact and a tighter tolerance only costs time.
     double tolerance = 1e-3;
@@ -37,7 +37,7 @@ struct FourierConfig {
     /// exact structure reductions (O(nnz); they remove the eigenvalues of large multiplicity)
     bool twins = true;
     /// connected pieces with at most this many vertices (after the twin reduction) are diagonalized exactly by a tiny
-    /// dense solver (O(s^2) memory per piece); 0 switches that off (then every piece needs minEngineSize vertices)
+    /// dense solver (O(s^2) memory per piece); 0 switches that off (then every piece needs minIterativeSize vertices)
     int tinyBlock = 48;
     /// seeds every pseudo-random choice (all choices are deterministic)
     std::uint64_t seed = 0;

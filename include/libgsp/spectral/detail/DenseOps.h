@@ -2,7 +2,7 @@
 #define LIBGSP_SPECTRAL_DENSEOPS_H
 #pragma once
 
-// Small dense helpers shared by the spectral engines.
+// Small dense helpers shared by the spectral algorithms.
 
 #include <Eigen/Dense>
 

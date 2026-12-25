@@ -1,15 +1,15 @@
 // GraphFourierTransform - what every graph Fourier transform is (a Strategy).
 //
 // A transform of a symmetric matrix L = U diag(theta) U^T maps a signal x on the vertices to its spectrum x_hat (forward) and back
-// (backward). How it does that is the engine's business: DenseGraphFourier forms U (exact, O(n^3), for graphs that fit),
+// (backward). How it does that is the algorithm's business: DenseGraphFourier forms U (exact, O(n^3), for graphs that fit),
 // SparseGraphFourier never does (exact or approximate, O(n log n) memory). Code that only transforms signals (filters, learning,
 // the bindings) takes a GraphFourierTransform and does not care which one it got; you choose it by the class, and tune the sparse one with its set...() calls.
 //
-// The vector and matrix versions are the engine's; the Signal / GraphSignal versions are written once, here (a Template Method on the
+// The vector and matrix versions are the algorithm's; the Signal / GraphSignal versions are written once, here (a Template Method on the
 // vector ones): missing samples enter the transform as zeros (Signal::masked), and the spectrum comes back as an unmasked
 // Signal of coefficientCount() samples.
 //
-// Not thread-safe: init() is lazy and an engine may cache what it computes about the MATRIX (nothing about a signal is kept), so one object
+// Not thread-safe: init() is lazy and an algorithm may cache what it computes about the MATRIX (nothing about a signal is kept), so one object
 // is for one thread at a time.
 #ifndef LIBGSP_GRAPHFOURIERTRANSFORM_H
 #define LIBGSP_GRAPHFOURIERTRANSFORM_H
@@ -38,7 +38,7 @@ public:
     virtual ~GraphFourierTransform() = default;
 
     /// Prepare the transform (the eigendecomposition, the factorization: this is where the time goes). Idempotent; forward() and
-    /// backward() call it when it has not been called. The engines return themselves (a covariant type), so calls chain.
+    /// backward() call it when it has not been called. The algorithms return themselves (a covariant type), so calls chain.
     virtual GraphFourierTransform& init() = 0;
     virtual bool isInitialized() const = 0;                  ///< has init() run?
     /// Is the transform invertible (no eigenvector missing)? Calls init(), and generates the basis if that is needed to know.

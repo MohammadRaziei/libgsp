@@ -24,7 +24,7 @@ PieceSet::Mat PieceSet::forward(const Mat& X) {
         for (size_t i = 0; i < p.vertices.size(); ++i) G.row(static_cast<Index>(i)) = X.row(p.vertices[i]);
         parts.push_back(p.transform->forward(G));
     }
-    if (parts.size() == 1) return std::move(parts[0]);  // one piece (e.g. only the engine): no second copy of x_hat
+    if (parts.size() == 1) return std::move(parts[0]);  // one piece (e.g. only the algorithm): no second copy of x_hat
     Index rows = 0;
     for (const Mat& P : parts) rows += P.rows();
     Mat out(rows, k);
@@ -41,7 +41,7 @@ PieceSet::Mat PieceSet::backward(const Mat& Xh) {
     Index off = 0;
     for (size_t q = 0; q < pieces_.size(); ++q) {
         Piece& p = pieces_[q];
-        // the last piece takes whatever is left: an engine knows its own count and reports a mismatch itself
+        // the last piece takes whatever is left: an algorithm knows its own count and reports a mismatch itself
         const Index take = (q + 1 == pieces_.size()) ? Xh.rows() - off : p.transform->coefficientCount();
         const Mat R = p.transform->backward(Xh.middleRows(off, take));
         for (size_t i = 0; i < p.vertices.size(); ++i) Yq.row(p.vertices[i]) += R.row(static_cast<Index>(i));
@@ -61,7 +61,7 @@ const PieceSet::Vec& PieceSet::theta() {
     std::vector<const Vec*> parts;
     Index total = 0;
     for (Piece& p : pieces_) {
-        parts.push_back(&p.transform->theta());  // may generate the basis of an engine
+        parts.push_back(&p.transform->theta());  // may generate the basis of an algorithm
         total += parts.back()->size();
     }
     Vec t(total);

@@ -5,9 +5,9 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "libgsp/spectral/detail/BandEngine.h"
+#include "libgsp/spectral/detail/BandFrameFourier.h"
 #include "libgsp/spectral/detail/DenseBlock.h"
-#include "libgsp/spectral/detail/EngineSelector.h"
+#include "libgsp/spectral/detail/FourierAlgorithmSelector.h"
 #include "libgsp/spectral/detail/PieceSet.h"
 #include "libgsp/spectral/detail/SpectrumProbe.h"
 #include "libgsp/spectral/detail/TwinReduction.h"
@@ -83,7 +83,7 @@ std::vector<int> TransformBuilder::components(const SpRow& M, int& count) {
 TransformBuilder::Result TransformBuilder::build(SpRow M) const {
     using Mat = gsp::densematrix;
     Result result;
-    EngineReport& chosen = result.engine;
+    FourierAlgorithmReport& chosen = result.report;
     Reductions& red = result.reductions;
     const Index n = M.rows();
     const bool psd = config_.psdKnown || diagDominantPsd(M);
@@ -105,7 +105,7 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
     const Index m = Mr->rows();
     const Index twinCount = twins ? twins->vectors() : 0;
 
-    // 2. connected pieces of the quotient: small ones are diagonalized exactly, the rest go to the engine
+    // 2. connected pieces of the quotient: small ones are diagonalized exactly, the rest go to the algorithm
     int ncomp = 0;
     const std::vector<int> label = components(*Mr, ncomp);
     std::vector<Index> csize(static_cast<size_t>(ncomp), 0);
@@ -118,15 +118,15 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
             tinyVertices.emplace_back();
         }
     std::vector<int> local(static_cast<size_t>(m), -1);
-    std::vector<int> engineVertices;
+    std::vector<int> solvedVertices;
     for (Index v = 0; v < m; ++v) {
         const int c = label[v];
         if (tinyId[c] >= 0) {
             local[v] = static_cast<int>(tinyVertices[tinyId[c]].size());
             tinyVertices[tinyId[c]].push_back(static_cast<int>(v));
         } else {
-            local[v] = static_cast<int>(engineVertices.size());
-            engineVertices.push_back(static_cast<int>(v));
+            local[v] = static_cast<int>(solvedVertices.size());
+            solvedVertices.push_back(static_cast<int>(v));
         }
     }
     auto pieces = std::make_unique<PieceSet>(m);
@@ -140,25 +140,27 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
         pieces->add(std::move(idx), std::make_unique<DenseBlock>(B));
     }
 
-    // 3. the engine, on the union of the big pieces
-    const SpectralEngine* engine = nullptr;
-    if (!engineVertices.empty()) {
-        const EngineSelector selector(config_, psd);
-        std::unique_ptr<SpectralEngine> eng;
-        if (!twins && static_cast<Index>(engineVertices.size()) == m) {
-            eng = selector.select(std::move(M));  // everything goes to the engine: no extraction, no copy
+    // 3. the algorithm, on the union of the big pieces
+    const SpectralTransform* algorithm = nullptr;
+    FourierAlgorithmReport algorithmReport;
+    if (!solvedVertices.empty()) {
+        const FourierAlgorithmSelector selector(config_, psd);
+        FourierAlgorithmSelector::Choice choice;
+        if (!twins && static_cast<Index>(solvedVertices.size()) == m) {
+            choice = selector.select(std::move(M));  // everything goes to the algorithm: no extraction, no copy
         } else {
-            const Index ne = static_cast<Index>(engineVertices.size());
+            const Index ne = static_cast<Index>(solvedVertices.size());
             std::vector<Eigen::Triplet<double>> t;
             for (Index i = 0; i < ne; ++i)
-                for (SpRow::InnerIterator it(*Mr, engineVertices[i]); it; ++it) t.emplace_back(static_cast<int>(i), local[it.col()], it.value());
+                for (SpRow::InnerIterator it(*Mr, solvedVertices[i]); it; ++it) t.emplace_back(static_cast<int>(i), local[it.col()], it.value());
             SpRow ME(ne, ne);
             ME.setFromTriplets(t.begin(), t.end());
-            eng = selector.select(std::move(ME));
+            choice = selector.select(std::move(ME));
         }
-        engine = eng.get();
-        chosen = eng->report();
-        pieces->add(std::move(engineVertices), std::move(eng));
+        algorithm = choice.transform.get();
+        algorithmReport = std::move(choice.report);
+        chosen = algorithmReport;
+        pieces->add(std::move(solvedVertices), std::move(choice.transform));
     }
 
     // 4. summary
@@ -167,17 +169,17 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
     red.twinVectors = twinCount;
     red.tinyBlocks = static_cast<Index>(tinyVertices.size());
     red.tinyVertices = tinyCount;
-    red.engineSize = engine ? engine->size() : 0;
+    red.solvedSize = algorithm ? algorithm->size() : 0;
     std::ostringstream why;
-    if (engine) {
+    if (algorithm) {
         why << chosen.reason;
     } else {
         chosen.method = FourierMethod::ShiftInvert;
-        why << "fully analytic: twins and small pieces cover the whole matrix, no iterative engine needed";
+        why << "fully analytic: twins and small pieces cover the whole matrix, no iterative algorithm needed";
     }
     if (twins || red.tinyBlocks > 0)
         why << "; reductions: " << twinCount << " twin vectors in " << red.twinClasses << " classes, " << red.tinyBlocks << " small pieces ("
-            << tinyCount << " vertices) solved exactly, engine on " << red.engineSize << " of " << n << " vertices";
+            << tinyCount << " vertices) solved exactly, algorithm on " << red.solvedSize << " of " << n << " vertices";
     chosen.reason = why.str();
     try {
         GSP_LOG(gsp::logging::getLogger("SparseGraphFourier"), debug) << chosen.reason;
@@ -199,16 +201,16 @@ TransformBuilder::Result TransformBuilder::buildStructured(std::shared_ptr<const
     const bool psd = config_.psdKnown;
     const SpectrumProbe probe([op](const gsp::densevector_t<double>& x, gsp::densevector_t<double>& y) { op->apply(x, y); }, n);
     const SpectrumProbe::Interval spectrum = probe.interval(op->gershgorin(), psd, config_.seed);
-    EngineReport known;
+    FourierAlgorithmReport known;
     known.spectrum = {psd, spectrum.lo, spectrum.hi};
-    known.reason = "structured operator S + U B U^T (never formed): band engine, mat-vec cost nnz(S) + n";
-    auto engine = std::make_unique<BandEngine>(
+    known.reason = "structured operator S + U B U^T (never formed): band algorithm, mat-vec cost nnz(S) + n";
+    auto algorithm = std::make_unique<BandFrameFourier>(
         n, [op](const gsp::densevector_t<double>& x, gsp::densevector_t<double>& y) { op->apply(x, y); }, spectrum.lo, spectrum.hi, op->matvecCost(),
         config_, known);
-    result.engine = engine->report();
-    result.reductions.engineSize = n;
+    result.report = algorithm->report();
+    result.reductions.solvedSize = n;
     result.reductions.reducedSize = n;
-    result.root = std::move(engine);
+    result.root = std::move(algorithm);
     return result;
 }
 

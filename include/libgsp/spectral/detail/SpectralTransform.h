@@ -11,7 +11,7 @@ namespace gsp::detail {
 /// What a transform knows about its basis once (and if) it has been generated.  Reports of the parts of a composite
 /// transform are added together.
 struct BasisReport {
-    bool known = true;         ///< false while some engine has not generated its basis yet
+    bool known = true;         ///< false while some algorithm has not generated its basis yet
     bool frame = false;        ///< some part is a band frame (complete by construction, no eigenpairs)
     Eigen::Index kept = 0;     ///< coefficients backed by eigenvectors (or frame vectors)
     Eigen::Index shortfall = 0;
@@ -28,7 +28,7 @@ struct BasisReport {
 };
 
 /// A linear map  x (size() entries) -> x_hat (coefficientCount() entries)  and its inverse.  The exact stages (twin
-/// vertices, small pieces) and the iterative engines all implement it, and the composite and decorator stages
+/// vertices, small pieces) and the iterative algorithms all implement it, and the composite and decorator stages
 /// (PieceSet, TwinReduction) are built from the same interface, so each layer only knows the one below it.
 class SpectralTransform {
 public:

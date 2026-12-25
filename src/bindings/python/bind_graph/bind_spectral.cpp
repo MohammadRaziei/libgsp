@@ -2,14 +2,14 @@
 // `libgsp.graph` (one copy of libgsp in the process, and the graphs, signals and Arrays they speak of are right there); `libgsp.spectral`
 // is a Python file that gives the same names a place of their own.
 //
-// The two engines have the same three steps, and the class is the choice:
+// The two algorithms have the same three steps, and the class is the choice:
 //     f = spectral.DenseGraphFourier(g)        # exact: init() does the eigendecomposition L = U diag(theta) U^T, O(n^3), O(n^2) memory
 //     f = spectral.SparseGraphFourier(g)       # large sparse graphs, O(n log n) memory
 //     f.set_tolerance(1e-4).set_seed(7)        # the builder of SparseGraphFourier: every set_...() returns f, before init()
 //     f.init()                                  # when the time is spent; forward() and backward() run it if you did not
 //     xhat = f.forward(x);  x = f.backward(xhat)
 // Either kind of graph goes into either class (a SparseGraph into DenseGraphFourier is made dense, a DenseGraph into SparseGraphFourier
-// sparse). GraphFourierTransform is what both are (isinstance): the code that transforms signals does not care which. What the engine
+// sparse). GraphFourierTransform is what both are (isinstance): the code that transforms signals does not care which. What the algorithm
 // decided and found is read from properties of the transform (f.method, f.reason, f.complete). shift and method are names ("laplacian", "shift_invert": any case, - or _) or the enum
 // itself; an unknown name is a ValueError that lists the right ones.
 // The transform belongs to the matrix as it was when it was made: a graph that changes later does not change it.
@@ -140,12 +140,12 @@ void bind_spectral(nb::module_& m) {
         .value("laplacian", gsp::ShiftType::Laplacian)
         .value("normalized_weights", gsp::ShiftType::NormalizedWeights)
         .value("normalized_laplacian", gsp::ShiftType::NormalizedLaplacian);
-    nb::enum_<gsp::FourierMethod>(m, "FourierMethod", "The engine of a graph Fourier transform.")
+    nb::enum_<gsp::FourierMethod>(m, "FourierMethod", "The algorithm of a graph Fourier transform.")
         .value("auto", gsp::FourierMethod::Auto)
         .value("shift_invert", gsp::FourierMethod::ShiftInvert)
         .value("band", gsp::FourierMethod::Band);
 
-    // the interface and its engines
+    // the interface and its algorithms
     nb::class_<Transform> transform(m, "GraphFourierTransform",
                                     "What DenseGraphFourier and SparseGraphFourier are: init(), forward(x) the spectrum of x, backward(xhat) the signal of a spectrum.");
     transform
@@ -220,7 +220,7 @@ void bind_spectral(nb::module_& m) {
         .def_prop_ro("twin_vectors", &Sparse::twinVectors)
         .def_prop_ro("tiny_blocks", &Sparse::tinyBlocks)
         .def_prop_ro("tiny_vertices", &Sparse::tinyVertices)
-        .def_prop_ro("engine_size", &Sparse::engineSize)
+        .def_prop_ro("solved_size", &Sparse::solvedSize)
         .def_prop_ro("kept", &Sparse::kept)
         .def_prop_ro("shortfall", &Sparse::shortfall)
         .def_prop_ro("block_fills", &Sparse::blockFills)

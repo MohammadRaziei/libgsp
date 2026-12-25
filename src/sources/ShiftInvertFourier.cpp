@@ -1,4 +1,4 @@
-#include "libgsp/spectral/detail/ShiftInvertEngine.h"
+#include "libgsp/spectral/detail/ShiftInvertFourier.h"
 
 #include <Spectra/SymEigsShiftSolver.h>
 
@@ -16,11 +16,11 @@
 
 namespace gsp::detail {
 
-ShiftInvertEngine::Index ShiftInvertEngine::Lanczos::basisSize(Index k, Index n) const {
+ShiftInvertFourier::Index ShiftInvertFourier::Lanczos::basisSize(Index k, Index n) const {
     return std::min<Index>(n - 1, static_cast<Index>(basisScale * static_cast<double>(k)) + basisExtra);
 }
 
-ShiftInvertEngine::ShiftInvertEngine(SpRow M, const FourierConfig& config, bool psd, const Interval& spectrum)
+ShiftInvertFourier::ShiftInvertFourier(SpRow M, const FourierConfig& config, bool psd, const Interval& spectrum)
     : config_(config), M_(std::move(M)), spectrum_(spectrum) {
     eigTol_ = std::min(1e-6, std::max(1e-12, config_.tolerance * 1e-3));
     acceptTol_ = std::min(1e-5, std::max(1e-11, config_.tolerance * 1e-2));
@@ -44,18 +44,18 @@ ShiftInvertEngine::ShiftInvertEngine(SpRow M, const FourierConfig& config, bool 
     report_.spectrum.hi = spectrum_.hi;
 }
 
-ShiftFactor& ShiftInvertEngine::factor(size_t k) {
+ShiftFactor& ShiftInvertFourier::factor(size_t k) {
     while (factors_.size() <= k) factors_.emplace_back(new ShiftFactor(Mc_, I_, specNorm_, pivots_));
     return *factors_[k];
 }
 
-ShiftInvertEngine::Method ShiftInvertEngine::decide() {
+ShiftInvertFourier::Method ShiftInvertFourier::decide() {
     const Method m = probe();
     report_.method = m;
     return m;
 }
 
-void ShiftInvertEngine::ensureWindows() {
+void ShiftInvertFourier::ensureWindows() {
     if (windows_) return;
     const SpectrumProbe spectrumProbe(M_);
     windows_.reset(new SpectralWindows(spectrumProbe.equalCountBoundaries(spectrum_.hi, windowSize_, config_.seed), spectrum_.lo, spectrum_.hi, windowPad_));
@@ -68,7 +68,7 @@ void ShiftInvertEngine::ensureWindows() {
 
 // eigenvalues of window i (exact, by inertia), counted on first use and then cached (-1 = not counted yet).  Each
 // window writes only its own slot, so windows can be counted from several threads.
-ShiftInvertEngine::Index ShiftInvertEngine::windowCount(ShiftFactor& f, size_t i) {
+ShiftInvertFourier::Index ShiftInvertFourier::windowCount(ShiftFactor& f, size_t i) {
     if (expectedCount_[i] < 0) {
         const SpectralWindows::Range range = windows_->padded(i);
         const Index cHi = f.countBelow(range.hi), cLo = f.countBelow(range.lo);
@@ -78,7 +78,7 @@ ShiftInvertEngine::Index ShiftInvertEngine::windowCount(ShiftFactor& f, size_t i
 }
 
 // count every window; stops at the first one with more than stopAbove eigenvalues (returns false then)
-bool ShiftInvertEngine::countAllWindows(ShiftFactor& f, double stopAbove) {
+bool ShiftInvertFourier::countAllWindows(ShiftFactor& f, double stopAbove) {
     const size_t W = windows_->count();
     for (size_t i = 0; i < W; ++i) {
         maxExpected_ = std::max(maxExpected_, windowCount(f, i));
@@ -89,7 +89,7 @@ bool ShiftInvertEngine::countAllWindows(ShiftFactor& f, double stopAbove) {
 
 // A scattered sample of windows (low-discrepancy), at least 5 and 5% of them, at most 40.  The cost of a window is very
 // uneven (a heavily repeated eigenvalue costs far more than its neighbours), hence a spread-out sample.
-std::vector<size_t> ShiftInvertEngine::pilotPicks() const {
+std::vector<size_t> ShiftInvertFourier::pilotPicks() const {
     const size_t W = windows_->count();
     const size_t want = std::min<size_t>(W, std::min<size_t>(40, std::max<size_t>(5, static_cast<size_t>(std::ceil(0.05 * static_cast<double>(W))))));
     std::vector<size_t> pick;
@@ -111,7 +111,7 @@ std::vector<size_t> ShiftInvertEngine::pilotPicks() const {
 // count passes `cap`.  This is Davis' column-count walk over the elimination tree, whose work is the number of factor
 // entries it visits, so a hopeless matrix (an expander: nnz(L) in the billions, past the 32-bit indices of the
 // factorization) costs about `cap` steps instead of the full symbolic analysis and its allocations.
-bool ShiftInvertEngine::fillWithinCap(double cap) const {
+bool ShiftInvertFourier::fillWithinCap(double cap) const {
     Eigen::AMDOrdering<int> amd;
     Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic, int> Pinv;
     amd(Mc_, Pinv);
@@ -137,7 +137,7 @@ bool ShiftInvertEngine::fillWithinCap(double cap) const {
     return true;
 }
 
-ShiftInvertEngine::Method ShiftInvertEngine::probe() {
+ShiftInvertFourier::Method ShiftInvertFourier::probe() {
     // symbolic analysis only: the exact fill is known before a single factor entry is computed
     ShiftFactor& w0 = factor(0);
     const double limit = config_.memFactor * std::log2(static_cast<double>(n_));
@@ -166,7 +166,7 @@ ShiftInvertEngine::Method ShiftInvertEngine::probe() {
         return Method::Band;
     }
     // Order matters: the exact per-window count is cheap for a handful of windows and costs two factorizations per window
-    // for all of them, so (1) count and check the sampled windows, (2) time the sample, and only (3) if the exact engine
+    // for all of them, so (1) count and check the sampled windows, (2) time the sample, and only (3) if the exact algorithm
     // is still plausible, count everything.  A window is materialized (n x count doubles), so a heavily repeated
     // eigenvalue breaks the memory budget no matter how small the factor is (a star: fill ~2/vertex, one eigenvalue of
     // multiplicity n-2).
@@ -225,7 +225,7 @@ ShiftInvertEngine::Method ShiftInvertEngine::probe() {
         report_.reason = s.str();
         return Method::Band;
     }
-    if (!forced && !countAllWindows(w0, windowLimit)) {  // the exact engine is plausible: look at every window before committing
+    if (!forced && !countAllWindows(w0, windowLimit)) {  // the exact algorithm is plausible: look at every window before committing
         heavy(maxExpected_);
         return Method::Band;
     }
@@ -236,7 +236,7 @@ ShiftInvertEngine::Method ShiftInvertEngine::probe() {
 }
 
 // block subspace iteration on the same factor, for eigenvalues of large multiplicity
-void ShiftInvertEngine::blockFill(ShiftFactor& w_, const Mat& Y, double wlo, double whi, Index need, DeterministicRandom& rng, Mat& Yb, Vec& tb) {
+void ShiftInvertFourier::blockFill(ShiftFactor& w_, const Mat& Y, double wlo, double whi, Index need, DeterministicRandom& rng, Mat& Yb, Vec& tb) {
     const Index k = std::min<Index>(need + 8, n_ - Y.cols());
     Yb = Mat(n_, 0);
     tb = Vec(0);
@@ -285,7 +285,7 @@ void ShiftInvertEngine::blockFill(ShiftFactor& w_, const Mat& Y, double wlo, dou
 }
 
 // all eigenpairs with theta in [a - pad*w, b + pad*w) of window i; their number is known exactly (inertia)
-ShiftInvertEngine::RawWindow ShiftInvertEngine::rawWindow(size_t i, ShiftFactor& wk) {
+ShiftInvertFourier::RawWindow ShiftInvertFourier::rawWindow(size_t i, ShiftFactor& wk) {
     const SpectralWindows::Range range = windows_->padded(i);
     const double wlo = range.lo, whi = range.hi;
     double sg = 0.5 * (wlo + whi);
@@ -388,7 +388,7 @@ ShiftInvertEngine::RawWindow ShiftInvertEngine::rawWindow(size_t i, ShiftFactor&
 
 // make the basis of every (near-)degenerate eigenspace a function of the SUBSPACE only, so that two passes
 // (and two processes) regenerate bit-identical bases even though Lanczos vectors inside an eigenspace are arbitrary
-void ShiftInvertEngine::canonicalClusters(Mat& Y, Vec& th, double delta) {
+void ShiftInvertFourier::canonicalClusters(Mat& Y, Vec& th, double delta) {
     const Index k = Y.cols();
     if (k < 2) return;
     std::vector<Index> o_(static_cast<size_t>(k));
@@ -433,7 +433,7 @@ void ShiftInvertEngine::canonicalClusters(Mat& Y, Vec& th, double delta) {
 // thread_count() windows are computed at the same time; the cheap cleanup chain (which orthogonalizes against the
 // windows before it) runs in order afterwards.  The result does not depend on the number of threads.
 template <class F>
-void ShiftInvertEngine::pass(F&& f) {
+void ShiftInvertFourier::pass(F&& f) {
     ensureWindows();
     const size_t W = windows_->count();
     std::vector<Mat> keptY;
@@ -534,7 +534,7 @@ void ShiftInvertEngine::pass(F&& f) {
     }
 }
 
-ShiftInvertEngine::Mat ShiftInvertEngine::forward(const Mat& X) {
+ShiftInvertFourier::Mat ShiftInvertFourier::forward(const Mat& X) {
     std::vector<Mat> parts;
     Index total = 0;
     pass([&](const Mat& Y, const Vec&) {
@@ -550,7 +550,7 @@ ShiftInvertEngine::Mat ShiftInvertEngine::forward(const Mat& X) {
     return out;
 }
 
-ShiftInvertEngine::Mat ShiftInvertEngine::backward(const Mat& Xh) {
+ShiftInvertFourier::Mat ShiftInvertFourier::backward(const Mat& Xh) {
     Mat y = Mat::Zero(n_, Xh.cols());
     Index off = 0;
     pass([&](const Mat& Y, const Vec&) {
@@ -565,12 +565,12 @@ ShiftInvertEngine::Mat ShiftInvertEngine::backward(const Mat& Xh) {
 }
 
 // the eigenvalues are known after one pass with nothing to do per window
-const ShiftInvertEngine::Vec& ShiftInvertEngine::theta() {
+const ShiftInvertFourier::Vec& ShiftInvertFourier::theta() {
     if (!basisDone_) pass([](const Mat&, const Vec&) {});
     return theta_;
 }
 
-BasisReport ShiftInvertEngine::basisReport() const {
+BasisReport ShiftInvertFourier::basisReport() const {
     BasisReport r;
     r.known = basisDone_;
     if (basisDone_) {

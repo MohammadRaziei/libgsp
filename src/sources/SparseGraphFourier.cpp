@@ -19,7 +19,7 @@ struct SparseGraphFourier::Impl {
     using SpRow = gsp::sparsematrix;
 
     detail::FourierConfig config;
-    detail::EngineReport engine;
+    detail::FourierAlgorithmReport report;
     detail::TransformBuilder::Reductions reductions;
     Index n = 0;
     SpRow M;  // the symmetrized matrix, until init() has built the transform from it
@@ -47,7 +47,7 @@ struct SparseGraphFourier::Impl {
         detail::TransformBuilder builder(config);
         detail::TransformBuilder::Result built = structured ? builder.buildStructured(structured) : builder.build(std::move(M));
         root = std::move(built.root);
-        engine = std::move(built.engine);
+        report = std::move(built.report);
         reductions = built.reductions;
         M = SpRow();  // not needed any more
         inited = true;
@@ -98,7 +98,7 @@ SparseGraphFourier& SparseGraphFourier::operator=(SparseGraphFourier&&) noexcept
 // ---- settings -------------------------------------------------------------------------------------------------
 SparseGraphFourier& SparseGraphFourier::setMethod(Method method) {
     if (method == Method::ShiftInvert && impl_->structured)
-        throw std::invalid_argument("SparseGraphFourier::setMethod: a structured operator supports only the Band engine (it has no factorization)");
+        throw std::invalid_argument("SparseGraphFourier::setMethod: a structured operator supports only the Band algorithm (it has no factorization)");
     impl_->settings().method = method;
     return *this;
 }
@@ -166,26 +166,26 @@ SparseGraphFourier& SparseGraphFourier::init() {
 }
 
 Eigen::Index SparseGraphFourier::size() const { return impl_->n; }
-SparseGraphFourier::Method SparseGraphFourier::method() const { return impl_->engine.method; }
-const std::string& SparseGraphFourier::reason() const { return impl_->engine.reason; }
+SparseGraphFourier::Method SparseGraphFourier::method() const { return impl_->report.method; }
+const std::string& SparseGraphFourier::reason() const { return impl_->report.reason; }
 
 bool SparseGraphFourier::isInitialized() const { return impl_->inited; }
-bool SparseGraphFourier::psd() const { return impl_->engine.spectrum.psd; }
-double SparseGraphFourier::lo() const { return impl_->engine.spectrum.lo; }
-double SparseGraphFourier::hi() const { return impl_->engine.spectrum.hi; }
-double SparseGraphFourier::fillPerVertex() const { return impl_->engine.shiftInvert.fillPerVertex; }
-double SparseGraphFourier::fillLimit() const { return impl_->engine.shiftInvert.fillLimit; }
-double SparseGraphFourier::modelHours() const { return impl_->engine.shiftInvert.modelHours; }
-int SparseGraphFourier::windowSize() const { return impl_->engine.shiftInvert.windowSize; }
-Eigen::Index SparseGraphFourier::windows() const { return impl_->engine.shiftInvert.windows; }
-int SparseGraphFourier::bandDegree() const { return impl_->engine.band.degree; }
-double SparseGraphFourier::bandDefect() const { return impl_->engine.band.defect; }
+bool SparseGraphFourier::psd() const { return impl_->report.spectrum.psd; }
+double SparseGraphFourier::lo() const { return impl_->report.spectrum.lo; }
+double SparseGraphFourier::hi() const { return impl_->report.spectrum.hi; }
+double SparseGraphFourier::fillPerVertex() const { return impl_->report.shiftInvert.fillPerVertex; }
+double SparseGraphFourier::fillLimit() const { return impl_->report.shiftInvert.fillLimit; }
+double SparseGraphFourier::modelHours() const { return impl_->report.shiftInvert.modelHours; }
+int SparseGraphFourier::windowSize() const { return impl_->report.shiftInvert.windowSize; }
+Eigen::Index SparseGraphFourier::windows() const { return impl_->report.shiftInvert.windows; }
+int SparseGraphFourier::bandDegree() const { return impl_->report.band.degree; }
+double SparseGraphFourier::bandDefect() const { return impl_->report.band.defect; }
 Eigen::Index SparseGraphFourier::reducedSize() const { return impl_->reductions.reducedSize; }
 Eigen::Index SparseGraphFourier::twinClasses() const { return impl_->reductions.twinClasses; }
 Eigen::Index SparseGraphFourier::twinVectors() const { return impl_->reductions.twinVectors; }
 Eigen::Index SparseGraphFourier::tinyBlocks() const { return impl_->reductions.tinyBlocks; }
 Eigen::Index SparseGraphFourier::tinyVertices() const { return impl_->reductions.tinyVertices; }
-Eigen::Index SparseGraphFourier::engineSize() const { return impl_->reductions.engineSize; }
+Eigen::Index SparseGraphFourier::solvedSize() const { return impl_->reductions.solvedSize; }
 
 bool SparseGraphFourier::complete() const {
     const detail::BasisReport r = basis();

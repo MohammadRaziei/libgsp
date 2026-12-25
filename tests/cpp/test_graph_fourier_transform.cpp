@@ -114,8 +114,8 @@ TEST(DenseGraphFourier, EveryShiftOfEitherKindOfGraphIsTheSameTransform) {
 
 TEST(GraphFourierTransform, SignalsAndGraphSignalsGoThroughTheVersionsOfTheVectors) {
     const auto g = makeRing<gsp::DenseGraph>(10);
-    DenseGraphFourier engine = DenseGraphFourier::fromGraph(g);
-    GraphFourierTransform& f = engine;
+    DenseGraphFourier algorithm = DenseGraphFourier::fromGraph(g);
+    GraphFourierTransform& f = algorithm;
     gsp::Signal<double> s(sampleSignal(10));
     s.set(3, std::nullopt);  // masked: enters the transform as zero
     Vec x = sampleSignal(10);
@@ -156,7 +156,7 @@ TEST(SparseGraphFourier, AGraphOfEitherKindGoesIn) {
 }
 
 TEST(GraphFourierTransform, TheSparseAndTheDenseEngineAgreeOnASpectralFilter) {
-    // f(L) x does not depend on the basis: the same result from two engines that share nothing
+    // f(L) x does not depend on the basis: the same result from two algorithms that share nothing
     const auto sparse = makeRing<gsp::SparseGraph>(90);
     SparseGraphFourier sp = SparseGraphFourier::fromGraph(sparse);
     sp.setMethod(FourierMethod::ShiftInvert).setTolerance(1e-9).init();

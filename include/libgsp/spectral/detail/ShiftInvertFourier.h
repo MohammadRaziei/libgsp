@@ -1,5 +1,5 @@
-#ifndef LIBGSP_SPECTRAL_SHIFTINVERTENGINE_H
-#define LIBGSP_SPECTRAL_SHIFTINVERTENGINE_H
+#ifndef LIBGSP_SPECTRAL_SHIFTINVERTFOURIER_H
+#define LIBGSP_SPECTRAL_SHIFTINVERTFOURIER_H
 #pragma once
 
 #include "libgsp/utils/Export.h"
@@ -7,21 +7,23 @@
 #include <vector>
 
 #include "libgsp/spectral/detail/ShiftFactor.h"
-#include "libgsp/spectral/detail/SpectralEngine.h"
+#include "libgsp/spectral/detail/FourierAlgorithmReport.h"
+#include "libgsp/spectral/detail/FourierConfig.h"
+#include "libgsp/spectral/detail/SpectralTransform.h"
 #include "libgsp/spectral/detail/SpectralWindows.h"
 #include "libgsp/spectral/detail/SpectrumProbe.h"
 #include "libgsp/utils/Random.h"
 
 namespace gsp::detail {
 
-/// The exact engine: an orthonormal eigenbasis of ONE sparse symmetric matrix, built window by window (sparse LDL^T of
+/// The exact algorithm: an orthonormal eigenbasis of ONE sparse symmetric matrix, built window by window (sparse LDL^T of
 /// M - sigma I, Lanczos in shift-invert mode, the number of eigenvalues of each window certified by Sylvester's law of
 /// inertia) and regenerated deterministically on every pass, so it is never stored.
 ///
-/// A new engine only knows the matrix: decide() probes whether the method is affordable (memory rule on the factor
-/// fill, memory rule on the window sizes, a time model measured on pilot windows) and says so.  EngineSelector uses it
-/// to choose between this engine and BandEngine; an engine for which decide() answered Band must not be transformed.
-class GSP_API ShiftInvertEngine : public SpectralEngine {
+/// A new algorithm only knows the matrix: decide() probes whether the method is affordable (memory rule on the factor
+/// fill, memory rule on the window sizes, a time model measured on pilot windows) and says so.  FourierAlgorithmSelector uses it
+/// to choose between this algorithm and BandFrameFourier; an algorithm for which decide() answered Band must not be transformed.
+class GSP_API ShiftInvertFourier : public SpectralTransform {
 public:
     using Method = FourierMethod;
     using SpRow = gsp::sparsematrix;
@@ -40,13 +42,13 @@ public:
         Index basisSize(Index k, Index n) const;
     };
 
-    /// `M` is symmetric with at least FourierConfig::minEngineSize rows; `spectrum` bounds its eigenvalues.
-    ShiftInvertEngine(SpRow M, const FourierConfig& config, bool psd, const Interval& spectrum);
+    /// `M` is symmetric with at least FourierConfig::minIterativeSize rows; `spectrum` bounds its eigenvalues.
+    ShiftInvertFourier(SpRow M, const FourierConfig& config, bool psd, const Interval& spectrum);
     // not copyable; said explicitly because MSVC defines every special member of an exported class
-    ShiftInvertEngine(const ShiftInvertEngine&) = delete;
-    ShiftInvertEngine& operator=(const ShiftInvertEngine&) = delete;
+    ShiftInvertFourier(const ShiftInvertFourier&) = delete;
+    ShiftInvertFourier& operator=(const ShiftInvertFourier&) = delete;
 
-    /// Probe the method.  Fills report() (reason, fill, windows, time model) and returns ShiftInvert if this engine can
+    /// Probe the method.  Fills report() (reason, fill, windows, time model) and returns ShiftInvert if this algorithm can
     /// do the job, Band if the band frame should be used instead.  Throws only when ShiftInvert was forced and fails.
     Method decide();
 
@@ -59,7 +61,7 @@ public:
     Mat backward(const Mat& Xhat) override;
     const Vec& theta() override;
     BasisReport basisReport() const override;
-    const EngineReport& report() const override { return report_; }
+    const FourierAlgorithmReport& report() const { return report_; }
 
 private:
     /// eigenpairs of a window before the cleanup chain
@@ -84,7 +86,7 @@ private:
     void pass(F&& f);
 
     FourierConfig config_;
-    EngineReport report_;
+    FourierAlgorithmReport report_;
     Index n_ = 0;
     SpRow M_;   // row-major (mat-vecs)
     SpCol Mc_;  // same matrix, column-major, with the full diagonal stored (LDL^T)
@@ -92,7 +94,7 @@ private:
     Interval spectrum_;
     double specNorm_ = 1.0;
 
-    // accuracy of the exact engine, derived from FourierConfig::tolerance (defaults: 1e-6, 1e-5, 1e-4).  The basis is
+    // accuracy of the exact algorithm, derived from FourierConfig::tolerance (defaults: 1e-6, 1e-5, 1e-4).  The basis is
     // always orthonormalized, so the round trip stays exact; these only decide how well each vector solves M v = theta v.
     double eigTol_ = 1e-6;       // Lanczos convergence (Spectra)
     double acceptTol_ = 1e-5;    // a Ritz pair is accepted only with a true residual below this (relative to the spectral radius)
@@ -115,4 +117,4 @@ private:
 
 }  // namespace gsp::detail
 
-#endif  // LIBGSP_SPECTRAL_SHIFTINVERTENGINE_H
+#endif  // LIBGSP_SPECTRAL_SHIFTINVERTFOURIER_H
