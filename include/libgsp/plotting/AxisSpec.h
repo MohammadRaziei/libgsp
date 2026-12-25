@@ -54,7 +54,7 @@ struct GSP_API AxisSpec {
 
     // Union of all layers' bounds -> concrete limits. Never returns NaN or an empty range.
     // `aspect` is (plot area width / height) in px; only used when equalAspect is set (0 = unknown).
-    GSP_API ResolvedLimits resolveLimits(const Bounds& b, double aspect = 0.0) const;
+    ResolvedLimits resolveLimits(const Bounds& b, double aspect = 0.0) const;
 };
 
 // "Nice" tick positions (1, 2, 5 x 10^k) inside [lo, hi]. Empty if the range is degenerate.
