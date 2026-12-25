@@ -58,20 +58,26 @@
     if (!keep) {  // the camera distance follows the size of the data, so it stays put while rotating
       var R = 1e-9;
       pts.forEach(function (p) { R = Math.max(R, Math.hypot(p[0], p[1], p[2])); });
-      cam.dist = 2.5 * R;
+      cam.dist = 4 * R;
     }
-    pts.forEach(function (p) {
-      var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
-      ex = Math.max(ex, Math.abs(q[0]) * s); ey = Math.max(ey, Math.abs(q[1]) * s);
-    });
-    d.stems.forEach(function (t) {  // room for the tips of the upright stems
-      var h = upright(t);
-      if (h == null) return;
-      var q = rotate(t.p, cam.az, cam.el), s = persp(q, cam);
-      ey = Math.max(ey, Math.abs((q[1] + h) * s));
-    });
+    // one scale that holds the graph at every camera angle: rotating then never clips it and never changes its size
+    for (var az = 0; az < 360 && !keep; az += 15) {
+      for (var el = 0; el <= 90; el += 15) {
+        var eye = { dist: cam.dist };
+        pts.forEach(function (p) {
+          var q = rotate(p, az, el), s = persp(q, eye);
+          ex = Math.max(ex, Math.abs(q[0]) * s); ey = Math.max(ey, Math.abs(q[1]) * s);
+        });
+        d.stems.forEach(function (t) {  // room for the tips of the upright stems
+          var h = upright(t);
+          if (h == null) return;
+          var q = rotate(t.p, az, el);
+          ey = Math.max(ey, Math.abs((q[1] + h) * persp(q, eye)));
+        });
+      }
+    }
     var right = d.bar.length ? 70 : 0;
-    if (!keep) cam.k = Math.min((W - 120 - right) / (2 * ex), (H - 110) / (2 * ey));
+    if (!keep) cam.k = Math.min((W - 60 - right) / (2 * ex), (H - 50) / (2 * ey));
     cam.x = 0; cam.y = 0; cam.w = (W - right) / 2;
   }
 
@@ -88,6 +94,15 @@
     // the plane under the stems; without stems it fades out towards the top view
     var shade = d.stems.length ? 0.05 : 0.05 * Math.min(1, (90 - cam.el) / 30);
     if (d.planar && shade > 0) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: shade });
+    if (d.planar && shade > 0 && d.nodes.length) {
+      var pc = planeCorners(d), x0 = pc[0][0], y0 = pc[0][1], x1 = pc[2][0], y1 = pc[2][1];
+      var step = Math.max(x1 - x0, y1 - y0) / 10, op = 0.16 * shade / 0.05;
+      var seg = function (p, q) { var a = map(p), b = map(q); out.push({ k: 'line', a: a, b: b, c: 'var(--gsp-fg)', w: a[3] * 0.5 + b[3] * 0.5, o: op }); };
+      if (step > 0) {
+        for (var i = Math.ceil(x0 / step); i * step <= x1; i++) seg([i * step, y0, 0], [i * step, y1, 0]);
+        for (var j = Math.ceil(y0 / step); j * step <= y1; j++) seg([x0, j * step, 0], [x1, j * step, 0]);
+      }
+    }
     function shown(l) { return !(d.hidden && d.hidden[l]); }
     // the focused node (clicked, else hovered): its edges are drawn last and strong, the rest fades
     var f = d.pinned != null ? d.pinned : d.hover, near = {}, lit = [];
@@ -111,11 +126,12 @@
     });
     out.push.apply(out, lit);
     function fade(i) { return f == null || near[i] ? 1 : 0.15; }
+    function haze(s) { return Math.max(0.7, Math.min(1, 1 - (1 - s) * 2)); }
     var items = [];
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3]) }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3]) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
@@ -125,6 +141,7 @@
       var s = [{ k: 'line', a: [a[0] + ux * ra, a[1] + uy * ra], b: to, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: to, r: 4 * b[3], c: t.c }];
       if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14, to[1] + uy * 14], s: t.s, c: t.c, size: 12 * b[3] });
       if (f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); })) s.forEach(function (x) { x.o = 0.15; });
+      s.forEach(function (x) { x.o = (x.o != null ? x.o : 1) * haze(a[3]); });
       items.push({ z: b[2] >= a[2] ? a[2] + 1e-6 : a[2] - 1e-6, s: s });
     });
     items.sort(function (a, b) { return a.z - b.z; }).forEach(function (i) { out.push.apply(out, i.s); });

@@ -212,7 +212,7 @@ std::string svgBody(const AxisModel& model) {
         if (!upright(t)) reach(t.q);
     if (s.planar && (s.el <= 80 || !s.stems.empty()))
         for (const Vec3& c : planeCorners(s)) reach(c);
-    const double dist = 2.5 * radius;
+    const double dist = 4 * radius;
     auto scaleAt = [&](const P2& q) { return dist / std::max(dist - q.depth, 0.25 * dist); };
     auto view = [&](const Vec3& p) {
         P2 q = rotate(p, s.az, s.el);
