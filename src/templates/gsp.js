@@ -137,16 +137,10 @@
         items.push({ z: line.b[2] + 1e-6, s: [head] });
       }
     }
-<<<<<<< ours
-    d.edges.forEach(function (e) {
-      if (!shown(e[2])) return;
-      var line = { k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: 2 };
-=======
     var thin = Math.max(0.25, Math.min(1, Math.sqrt(200 / Math.max(1, d.edges.length))));  // many edges: translucent
     d.edges.forEach(function (e) {
       if (!shown(e[2])) return;
       var line = { k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: e[6] || 2, o: thin };
->>>>>>> theirs
       var depthScale = (line.a[3] + line.b[3]) / 2, head = null;
       if (e[5] && e[4] >= 0) {  // directed: an arrow head that ends on the surface of the target ball
         var a = line.a, b = line.b, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -155,11 +149,7 @@
           a = [a[0] - uy * 5 * a[3], a[1] + ux * 5 * a[3], a[2], a[3]];
           b = [b[0] - uy * 5 * b[3], b[1] + ux * 5 * b[3], b[2], b[3]];
         }
-<<<<<<< ours
-        var r = d.nodes[e[4]].r * b[3], size = 14 * b[3], half = 6 * b[3];
-=======
         var r = d.nodes[e[4]].r * b[3], size = Math.max(4, 0.875 * d.nodes[e[4]].r) * b[3], half = 0.43 * size;
->>>>>>> theirs
         var tip = [b[0] - ux * r, b[1] - uy * r], x = tip[0] - ux * size, y = tip[1] - uy * size;
         line.a = a; line.b = [x, y, b[2], b[3]];
         head = { k: 'poly', p: [tip, [x - uy * half, y + ux * half], [x + uy * half, y - ux * half], tip] };
@@ -181,11 +171,7 @@
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-<<<<<<< ours
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
-=======
       items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
->>>>>>> theirs
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
