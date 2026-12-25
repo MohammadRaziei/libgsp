@@ -12,6 +12,9 @@
 #include <memory>
 #include <type_traits>
 #include <optional>
+#include <algorithm>
+#include <cmath>
+#include <string>
 #include <stdexcept>
 
 #include <Eigen/Core>
@@ -21,6 +24,7 @@
 #include "libgsp/utils/Types.h"
 #include "libgsp/utils/GraphMatrices.h"
 #include "libgsp/utils/Logging.h"
+#include "libgsp/spectral/detail/SpectrumProbe.h"
 
 // ============================================================
 // gsp::Graph
@@ -76,6 +80,22 @@ public:
     normalized_matrix asymmetricNormalizedWeight() const;
 
     densevector degrees() const;
+
+    // Spectrum and differential operators.  Both need an undirected graph with non-negative weights.
+    using float_type = gsp::types::float_of<scalar_type>;
+    using incidence_matrix = gsp::sparsematrix_t<float_type>;
+
+    // Upper bound of the largest eigenvalue of the laplacian (a few Lanczos steps, capped by max d_i + d_j).
+    double lmax(std::uint64_t seed = 0) const;
+
+    // nodes x edges, B(i, e) = -sqrt(w) and B(j, e) = +sqrt(w) for the edge e = (i < j), so that L = B B^T.
+    // Edges are ordered by (i, j); self-loops are skipped.
+    incidence_matrix incidence() const;
+
+    // grad: node signals -> edge signals (B^T x).  div: edge signals -> node signals (B y).  div(grad(x)) = L x.
+    // Each call builds the incidence matrix: keep incidence() to apply it many times.
+    gsp::densematrix_t<float_type> grad(const gsp::densematrix_t<float_type>& x) const;
+    gsp::densematrix_t<float_type> div(const gsp::densematrix_t<float_type>& y) const;
 
     // Edge iteration
     gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
@@ -333,6 +353,77 @@ typename gsp::Graph<Matrix>::normalized_matrix gsp::Graph<Matrix>::normalizedLap
 template <class Matrix>
 typename gsp::Graph<Matrix>::normalized_matrix gsp::Graph<Matrix>::asymmetricNormalizedWeight() const {
     return gsp::matrix::asymmetricNormalizedWeight(weights_);
+}
+
+// ---- spectrum and differential operators ----
+
+template <class Matrix>
+typename gsp::Graph<Matrix>::incidence_matrix gsp::Graph<Matrix>::incidence() const {
+    if (is_directed_) {
+        const std::string msg = "incidence() and lmax() need an undirected graph.";
+        GSP_LOG(logger_, error) << msg;
+        throw std::invalid_argument(msg);
+    }
+
+    const auto n = static_cast<Eigen::Index>(this->numNodes());
+    std::vector<Eigen::Triplet<float_type>> triplets;
+    Eigen::Index num_edges = 0;
+
+    const auto append = [&](Eigen::Index i, Eigen::Index j, float_type w) {
+        if (j <= i || w == float_type(0)) return;
+        if (!(w > float_type(0))) throw std::invalid_argument("Edge weights must be non-negative.");
+        const float_type root = std::sqrt(w);
+        triplets.emplace_back(i, num_edges, -root);
+        triplets.emplace_back(j, num_edges, root);
+        ++num_edges;
+    };
+
+    if constexpr (gsp::types::is_eigen_sparse<Matrix>::value) {
+        const gsp::sparsematrix_t<float_type> w = weights_.template cast<float_type>();
+        for (Eigen::Index i = 0; i < w.outerSize(); ++i)
+            for (typename gsp::sparsematrix_t<float_type>::InnerIterator it(w, i); it; ++it) append(it.row(), it.col(), it.value());
+    } else {
+        // an empty weight matrix means no edges
+        for (Eigen::Index i = 0; i < weights_.rows(); ++i)
+            for (Eigen::Index j = i + 1; j < weights_.cols(); ++j) append(i, j, static_cast<float_type>(weights_(i, j)));
+    }
+
+    incidence_matrix b(n, num_edges);
+    b.setFromTriplets(triplets.begin(), triplets.end());
+    return b;
+}
+
+template <class Matrix>
+double gsp::Graph<Matrix>::lmax(std::uint64_t seed) const {
+    const gsp::sparsematrix b = incidence().template cast<double>();
+    if (b.cols() == 0) return 0.0;
+
+    const gsp::densevector_t<double> d = b.cwiseProduct(b) * gsp::densevector_t<double>::Ones(b.cols());
+    const gsp::sparsematrix bt = b.transpose();
+
+    // lambda_max <= max over edges of d_i + d_j
+    double bound = 0.0;
+    for (Eigen::Index e = 0; e < bt.outerSize(); ++e) {
+        double sum = 0.0;
+        for (gsp::sparsematrix::InnerIterator it(bt, e); it; ++it) sum += d(it.col());
+        bound = std::max(bound, sum);
+    }
+
+    const gsp::sparsematrix l = b * bt;
+    return gsp::detail::SpectrumProbe(l).upperBound(bound, 1.0, seed);
+}
+
+template <class Matrix>
+gsp::densematrix_t<typename gsp::Graph<Matrix>::float_type> gsp::Graph<Matrix>::grad(const gsp::densematrix_t<float_type>& x) const {
+    if (x.rows() != static_cast<Eigen::Index>(this->numNodes())) throw std::invalid_argument("grad: x must have one row per node.");
+    return incidence().transpose() * x;
+}
+
+template <class Matrix>
+gsp::densematrix_t<typename gsp::Graph<Matrix>::float_type> gsp::Graph<Matrix>::div(const gsp::densematrix_t<float_type>& y) const {
+    const incidence_matrix b = incidence();
+    if (y.rows() != b.cols()) throw std::invalid_argument("div: y must have one row per edge.");
+    return b * y;
 }
 
 // ---------------- operators ----------------
