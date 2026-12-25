@@ -24,7 +24,6 @@
 #include "libgsp/utils/Types.h"
 #include "libgsp/utils/GraphMatrices.h"
 #include "libgsp/utils/Logging.h"
-#include "libgsp/spectral/detail/SpectrumProbe.h"
 
 // ============================================================
 // gsp::Graph
@@ -81,19 +80,18 @@ public:
 
     densevector degrees() const;
 
-    // Spectrum and differential operators.  Both need an undirected graph with non-negative weights.
+    // Differential operators.  They need an undirected graph with non-negative weights.
     using float_type = gsp::types::float_of<scalar_type>;
     using incidence_matrix = gsp::sparsematrix_t<float_type>;
 
-    // Upper bound of the largest eigenvalue of the laplacian (a few Lanczos steps, capped by max d_i + d_j).
-    double lmax(std::uint64_t seed = 0) const;
-
     // nodes x edges, B(i, e) = -sqrt(w) and B(j, e) = +sqrt(w) for the edge e = (i < j), so that L = B B^T.
     // Edges are ordered by (i, j); self-loops are skipped.
+    // n = number of nodes, E = number of edges.  Memory O(n + E); time O(n + E) for a sparse graph, O(n^2) for dense.
     incidence_matrix incidence() const;
 
     // grad: node signals -> edge signals (B^T x).  div: edge signals -> node signals (B y).  div(grad(x)) = L x.
     // Each call builds the incidence matrix: keep incidence() to apply it many times.
+    // With m signals (columns): memory O(n + E + E m) for grad, O(n + E + n m) for div.
     gsp::densematrix_t<float_type> grad(const gsp::densematrix_t<float_type>& x) const;
     gsp::densematrix_t<float_type> div(const gsp::densematrix_t<float_type>& y) const;
 
@@ -355,12 +353,12 @@ typename gsp::Graph<Matrix>::normalized_matrix gsp::Graph<Matrix>::asymmetricNor
     return gsp::matrix::asymmetricNormalizedWeight(weights_);
 }
 
-// ---- spectrum and differential operators ----
+// ---- differential operators ----
 
 template <class Matrix>
 typename gsp::Graph<Matrix>::incidence_matrix gsp::Graph<Matrix>::incidence() const {
     if (is_directed_) {
-        const std::string msg = "incidence() and lmax() need an undirected graph.";
+        const std::string msg = "incidence() needs an undirected graph.";
         GSP_LOG(logger_, error) << msg;
         throw std::invalid_argument(msg);
     }
@@ -391,26 +389,6 @@ typename gsp::Graph<Matrix>::incidence_matrix gsp::Graph<Matrix>::incidence() co
     incidence_matrix b(n, num_edges);
     b.setFromTriplets(triplets.begin(), triplets.end());
     return b;
-}
-
-template <class Matrix>
-double gsp::Graph<Matrix>::lmax(std::uint64_t seed) const {
-    const gsp::sparsematrix b = incidence().template cast<double>();
-    if (b.cols() == 0) return 0.0;
-
-    const gsp::densevector_t<double> d = b.cwiseProduct(b) * gsp::densevector_t<double>::Ones(b.cols());
-    const gsp::sparsematrix bt = b.transpose();
-
-    // lambda_max <= max over edges of d_i + d_j
-    double bound = 0.0;
-    for (Eigen::Index e = 0; e < bt.outerSize(); ++e) {
-        double sum = 0.0;
-        for (gsp::sparsematrix::InnerIterator it(bt, e); it; ++it) sum += d(it.col());
-        bound = std::max(bound, sum);
-    }
-
-    const gsp::sparsematrix l = b * bt;
-    return gsp::detail::SpectrumProbe(l).upperBound(bound, 1.0, seed);
 }
 
 template <class Matrix>
