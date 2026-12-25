@@ -21,7 +21,6 @@
 namespace gsp {
     class EdgeGenerator;
     class ConstEdgeGenerator;
-    class EdgeRange;
     class Edge;
     class BaseGraph;
     class EdgeRef;
@@ -105,9 +104,6 @@ class GSP_API gsp::BaseGraph : public gsp::VertexGraph {
 
     virtual std::vector<gsp::Edge> edges(double thresh = 0.0) const;
 
-    /// The edges for range-for and <algorithm>, without copying them all; see iterators/EdgeRange.h.
-    gsp::EdgeRange edgeRange(double thresh = 0.0) const&;
-    gsp::EdgeRange edgeRange(double thresh = 0.0) const&& = delete;  // the range would outlive the graph
 
     // The same graph as a graph of another type, whatever the type of this one: Target is the graph type
     // (to<gsp::DenseGraph>(), to<gsp::EdgeGraph>()) or the matrix type of a Graph<Matrix>. The vertex data is

@@ -252,7 +252,9 @@ def test_a_signal_on_a_graph_goes_in(kind, graph_signal):
     f = spectral.DenseGraphFourier(g)
     gs = graph_signal(g, graph.SignalDouble(sample(10)))
     assert type(f.forward(gs)) is graph.SignalDouble
-    assert f.forward(gs).to_list() == f.forward(sample(10)).tolist()
+    from_signal = f.forward(gs).to_list()  # on separate lines, so that a failure shows which call raised
+    from_array = f.forward(sample(10))
+    assert from_signal == from_array.tolist()
     other = graph_signal(ring(kind, 8), graph.SignalDouble(sample(8)))
     with pytest.raises(ValueError, match="different number of vertices"):
         f.forward(other)
