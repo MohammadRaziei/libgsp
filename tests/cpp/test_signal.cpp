@@ -1,5 +1,6 @@
 // tests/test_signal.cpp
 #include "conftest.hpp"
+#include <sstream>
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 #include <limits>
@@ -349,4 +350,15 @@ TEST(SignalMasked, MaskUnionMergesBothIndexLists) {
   a += b;
   EXPECT_EQ(a.complement().nonZeros(), 3);
   EXPECT_EQ(a.nnz(), 2u);
+}
+
+TEST(SignalString, ExplicitConversionMatchesStream) {
+  static_assert(!std::is_convertible_v<Signal<double>, std::string>);
+  static_assert(!std::is_convertible_v<SignalMask, std::string>);
+  const Signal<double> s({1, 2});
+  std::ostringstream signal_out, mask_out;
+  signal_out << s;
+  mask_out << s.mask();
+  EXPECT_EQ(signal_out.str(), static_cast<std::string>(s));
+  EXPECT_EQ(mask_out.str(), static_cast<std::string>(s.mask()));
 }

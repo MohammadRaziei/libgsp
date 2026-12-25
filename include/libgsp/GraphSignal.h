@@ -14,6 +14,8 @@
 // #include "libgsp/utils/types.h"
 #include <Eigen/Sparse>
 #include <Eigen/Dense>
+#include <ostream>
+#include <string>
 
 
 namespace gsp {
@@ -35,6 +37,9 @@ class GraphSignal {
     // graph_ points to a const graph: the accessor must say so (returning it as a non-const reference does not compile)
     const gsp::Graph<Matrix>& graph() const { return *graph_; }
     const gsp::Signal<T>& signal() const { return signal_; }
+
+    std::string str() const { return signal_.str(); }
+    explicit operator std::string() const { return str(); }
 
     // every mutation keeps one sample per node
     void setSignal(gsp::Signal<T> signal) {
@@ -59,6 +64,12 @@ class GraphSignal {
     gsp::Signal<T> signal_;
     gsp::logging::Logger logger_;
 };
+
+template <typename Matrix, typename T>
+std::ostream& operator<<(std::ostream& os, const GraphSignal<Matrix, T>& signal) {
+    return os << signal.str();
+}
+
 } // namespace gsp
 
 

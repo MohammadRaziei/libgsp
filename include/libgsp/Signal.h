@@ -97,6 +97,7 @@ public:
     }
 
     std::string str() const;
+    explicit operator std::string() const { return str(); }
 
     // Getters
     [[nodiscard]] const SparseComplementMask& complement() const { return sparse_complement_; }
@@ -123,6 +124,10 @@ private:
     inline static gsp::logging::Logger logger_ = gsp::logging::getLogger("SignalMask");   // one for all objects: they stay assignable
 };
 
+
+inline std::ostream& operator<<(std::ostream& os, const SignalMask& mask) {
+    return os << mask.str();
+}
 
 template <typename T>
 class Signal {
@@ -368,7 +373,7 @@ public:
         return applyMask();
     }
 
-    operator std::string() const {
+    explicit operator std::string() const {
         return str();
     }
 
