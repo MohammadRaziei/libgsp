@@ -59,6 +59,7 @@
       var R = 1e-9;
       pts.forEach(function (p) { R = Math.max(R, Math.hypot(p[0], p[1], p[2])); });
       cam.dist = 4 * R;
+      cam.zoom = 1;
     }
     // one scale that holds the graph at every camera angle: rotating then never clips it and never changes its size
     for (var az = 0; az < 360 && !keep; az += 15) {
@@ -82,7 +83,13 @@
   }
 
   // Perspective: the camera looks at the pivot from the distance cam.dist; nearer things (larger depth) look bigger.
-  function persp(q, cam) { return cam.dist / Math.max(cam.dist - q[2], 0.25 * cam.dist); }
+  // Zooming moves the camera towards the pivot, so everything grows and the perspective gets stronger. The camera stops
+  // before it would enter the graph (MAX_DOLLY); zooming further only magnifies.
+  var MAX_DOLLY = 2.8;
+  function persp(q, cam) {
+    var z = cam.zoom || 1, D = cam.dist / Math.min(z, MAX_DOLLY);
+    return z * D / Math.max(D - q[2], 0.25 * D);
+  }
 
   /* The scene as a flat, far-to-near list of 2D shapes: both backends draw this list. */
   function shapes(d, cam) {
@@ -131,7 +138,7 @@
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3]), cut: d.planar && shade > 0 ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3]) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
@@ -141,7 +148,7 @@
       var s = [{ k: 'line', a: [a[0] + ux * ra, a[1] + uy * ra], b: to, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: to, r: 4 * b[3], c: t.c }];
       if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14, to[1] + uy * 14], s: t.s, c: t.c, size: 12 * b[3] });
       if (f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); })) s.forEach(function (x) { x.o = 0.15; });
-      s.forEach(function (x) { x.o = (x.o != null ? x.o : 1) * haze(a[3]); });
+      s.forEach(function (x) { x.o = (x.o != null ? x.o : 1) * haze(a[3] / cam.zoom); });
       items.push({ z: b[2] >= a[2] ? a[2] + 1e-6 : a[2] - 1e-6, s: s });
     });
     items.sort(function (a, b) { return a.z - b.z; }).forEach(function (i) { out.push.apply(out, i.s); });
@@ -543,7 +550,7 @@
 
     var ui = d.ui || {};
     function view(az, el) { cam.az = az; cam.el = el; fit(d, cam); render(); }
-    function zoom(f) { cam.k *= f; render(); }
+    function zoom(f) { cam.zoom = Math.max(0.25, Math.min(8, cam.zoom * f)); render(); }
     function saveFile() {
       if (current === 'svg') {
         var copy = svg.cloneNode(true);
@@ -605,9 +612,9 @@
     }
     // Moves a node with its edges and stems by (dx, dy) drawing units. A tilted planar graph stays in its plane.
     function moveNode(id, dx, dy) {
-      var a = cam.az * Math.PI / 180, t = cam.el * Math.PI / 180, D = cam.dist;
+      var a = cam.az * Math.PI / 180, t = cam.el * Math.PI / 180, D = cam.dist / Math.min(cam.zoom, MAX_DOLLY);
       var q = rotate(d.nodes[id].p, cam.az, cam.el), f = persp(q, cam);
-      var sx = q[0] * f + dx / cam.k, sy = q[1] * f - dy / cam.k;  // where the node has to appear
+      var sx = (q[0] * f + dx / cam.k) / cam.zoom, sy = (q[1] * f - dy / cam.k) / cam.zoom;  // where the node has to appear
       var m;
       if (d.planar && cam.el > 10) {  // intersect the view ray with the graph plane
         var den = D * Math.sin(t) - sy * Math.cos(t);
@@ -615,7 +622,7 @@
         var Y = sy * D / den, X = sx * (D + Y * Math.cos(t)) / D, p = d.nodes[id].p;
         m = [Math.cos(a) * X + Math.sin(a) * Y - p[0], Math.cos(a) * Y - Math.sin(a) * X - p[1], 0];
       } else {  // keep the depth of the node
-        var u = sx / f - q[0], v = sy / f - q[1], y = v * Math.sin(t);
+        var u = sx * cam.zoom / f - q[0], v = sy * cam.zoom / f - q[1], y = v * Math.sin(t);
         m = [Math.cos(a) * u + Math.sin(a) * y, Math.cos(a) * y - Math.sin(a) * u, v * Math.cos(t)];
       }
       function shift(p) { p[0] += m[0]; p[1] += m[1]; p[2] += m[2]; }
@@ -662,7 +669,7 @@
       drag.x = e.clientX; drag.y = e.clientY; fit(d, cam, true); render();
     });
     window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.pinned != null) { d.pinned = null; render(); } });
-    stage.addEventListener('wheel', function (e) { e.preventDefault(); cam.k *= Math.exp(-e.deltaY * 0.001); render(); }, { passive: false });
+    stage.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
 
     use(mode === 'webgl' ? 'webgl' : 'svg');
   }
