@@ -9,13 +9,13 @@ namespace {
 
 // The edges of an EdgeGraph in storage order, skipping those with |weight| <= thresh. Read only: writing an
 // edge is EdgeGraph::setEdgeWeight, reached through the EdgeRef that EdgeGenerator wraps around each edge.
-class EdgeGraphCursor final : public gsp::BaseStateEdgeGenerator {
+class EdgeGraphCursor {
 public:
     EdgeGraphCursor(const gsp::EdgeGraph* graph, double thresh) : graph_(graph), thresh_(thresh) {}
 
-    void reset() override { next_ = 0; }
+    void reset() { next_ = 0; }
 
-    std::optional<gsp::Edge> nextValue() override {
+    std::optional<gsp::Edge> next() {
         const auto& edge_set = graph_->edgeSet();
         const auto& weights = graph_->edgeWeights();
         while (next_ < weights.size()) {
@@ -106,11 +106,11 @@ void gsp::EdgeGraph::setEdgeWeight(uint32_t source, uint32_t target, double weig
 }
 
 gsp::ConstEdgeGenerator gsp::EdgeGraph::iterEdges(double thresh) const {
-    return gsp::ConstEdgeGenerator(std::make_shared<EdgeGraphCursor>(this, thresh));
+    return gsp::ConstEdgeGenerator(gsp::detail::EdgeCursor(EdgeGraphCursor(this, thresh)));
 }
 
 gsp::EdgeGenerator gsp::EdgeGraph::iterEdges(double thresh) {
-    return gsp::EdgeGenerator(std::make_shared<EdgeGraphCursor>(this, thresh), this);
+    return gsp::EdgeGenerator(gsp::detail::EdgeCursor(EdgeGraphCursor(this, thresh)), this);
 }
 
 gsp::DenseGraph gsp::EdgeGraph::toDense(double thresh) const {

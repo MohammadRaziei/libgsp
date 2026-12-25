@@ -137,7 +137,7 @@ private:
 // ============================================================
 
 #include "libgsp/utils/Matrix.h"
-#include "libgsp/iterators/StateMatrixGraph.h"
+#include "libgsp/iterators/MatrixCursor.h"
 
 // ---------------- Graph ----------------
 
@@ -276,12 +276,12 @@ const Matrix& gsp::Graph<Matrix>::weights() const {
 
 template <class Matrix>
 gsp::ConstEdgeGenerator gsp::Graph<Matrix>::iterEdges(double thresh) const {
-    return gsp::ConstEdgeGenerator(std::make_shared<gsp::StateMatrixGraph<Matrix>>(&weights_, is_directed_, thresh));
+    return gsp::ConstEdgeGenerator(gsp::detail::EdgeCursor(gsp::detail::MatrixCursor<Matrix>(&weights_, is_directed_, thresh)));
 }
 
 template <class Matrix>
 gsp::EdgeGenerator gsp::Graph<Matrix>::iterEdges(double thresh) {
-    return gsp::EdgeGenerator(std::make_shared<gsp::StateMatrixGraph<Matrix>>(&weights_, is_directed_, thresh), this);
+    return gsp::EdgeGenerator(gsp::detail::EdgeCursor(gsp::detail::MatrixCursor<Matrix>(&weights_, is_directed_, thresh)), this);
 }
 
 template <class Matrix>

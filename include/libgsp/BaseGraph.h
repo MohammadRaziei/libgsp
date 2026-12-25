@@ -37,7 +37,8 @@ namespace gsp {
 // the base subobject and silently skip the write-through (C++ Core Guidelines C.67).
 class GSP_API gsp::Edge {
 public:
-    Edge(uint32_t source, uint32_t target, double weight = 1.0);
+    // inline: every traversal makes one Edge per edge
+    Edge(uint32_t source, uint32_t target, double weight = 1.0) : source_(source), target_(target), weight_(weight) {}
     Edge(const gsp::Edge& other) = default;
     Edge& operator=(const gsp::Edge& other) = delete;
     virtual ~Edge() = default;
@@ -69,7 +70,8 @@ protected:
 // The handle points at its graph: it must not outlive it.
 class GSP_API gsp::EdgeRef final : public gsp::Edge {
 public:
-    EdgeRef(uint32_t source, uint32_t target, double weight, gsp::BaseGraph* graph);
+    EdgeRef(uint32_t source, uint32_t target, double weight, gsp::BaseGraph* graph)
+        : gsp::Edge(source, target, weight), graph_(graph) {}
     using gsp::Edge::operator=;
 
     void setWeight(double weight) override;

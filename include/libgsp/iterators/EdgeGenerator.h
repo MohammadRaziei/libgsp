@@ -9,6 +9,7 @@
 #include "libgsp/utils/Export.h"
 #include <vector>
 #include <cstddef>
+#include <new>
 #include <iterator>
 #include <optional>
 #include <type_traits>
@@ -19,13 +20,43 @@
 namespace gsp {
     class EdgeGenerator;
     class ConstEdgeGenerator;
-    class BaseStateEdgeGenerator;
 } // namespace gsp
 
 namespace gsp::detail {
 
+/// The position of one traversal of the edges of a graph: a small value, so no allocation and copies move
+/// independently. It erases the storage type with two function pointers. `State` is a trivially copyable struct with
+/// `std::optional<gsp::Edge> next()` and `void reset()`; a new kind of graph only has to write one.
+class EdgeCursor {
+public:
+    template <class State>
+    explicit EdgeCursor(const State& state) : next_(&nextOf<State>), reset_(&resetOf<State>) {
+        static_assert(std::is_trivially_copyable_v<State>, "a cursor state is copied byte by byte");
+        static_assert(sizeof(State) <= kSize && alignof(State) <= alignof(std::max_align_t), "cursor state too large");
+        ::new (static_cast<void*>(storage_)) State(state);
+    }
+    std::optional<gsp::Edge> next() { return next_(storage_); }
+    void reset() { reset_(storage_); }
+
+private:
+    static constexpr std::size_t kSize = 48;
+
+    template <class State>
+    static std::optional<gsp::Edge> nextOf(void* state) { return std::launder(static_cast<State*>(state))->next(); }
+    template <class State>
+    static void resetOf(void* state) { std::launder(static_cast<State*>(state))->reset(); }
+
+    alignas(std::max_align_t) unsigned char storage_[kSize];
+    std::optional<gsp::Edge> (*next_)(void*);
+    void (*reset_)(void*);
+};
+
+}  // namespace gsp::detail
+
+namespace gsp::detail {
+
 /// begin()/end() of the edge generators, so that they work with range-for and <algorithm>. An input iterator: one
-/// pass, and it shares the position of its generator. The structure of the graph must not change while it is in use.
+/// pass; it walks its own copy of the generator, so the generator is not moved. The structure of the graph must not change while it is in use.
 template <class Generator, class Value, class Reference>
 class GeneratorIterator {
 public:
@@ -85,7 +116,7 @@ public:
     iterator end() const;
 
     // `graph` is the graph the edges belong to: the handles of next() write into it.
-    EdgeGenerator(std::shared_ptr<gsp::BaseStateEdgeGenerator> state, gsp::BaseGraph* graph);
+    EdgeGenerator(const gsp::detail::EdgeCursor& cursor, gsp::BaseGraph* graph);
     ~EdgeGenerator();
 
     void reset();
@@ -93,7 +124,7 @@ public:
     std::optional<gsp::EdgeRef> next();
 
 private:
-    std::shared_ptr<gsp::BaseStateEdgeGenerator> state_;
+    gsp::detail::EdgeCursor cursor_;
     gsp::BaseGraph* graph_;
 };
 
@@ -104,7 +135,7 @@ public:
     iterator begin() const;
     iterator end() const;
 
-    explicit ConstEdgeGenerator(std::shared_ptr<BaseStateEdgeGenerator> state);
+    explicit ConstEdgeGenerator(const gsp::detail::EdgeCursor& cursor);
     // Conversion from EdgeGenerator -> ConstEdgeGenerator
     ConstEdgeGenerator(const gsp::EdgeGenerator& other);
 
@@ -118,19 +149,27 @@ public:
     ConstEdgeGenerator& operator=(const gsp::EdgeGenerator& other);
 
 private:
-    std::shared_ptr<gsp::BaseStateEdgeGenerator> state_;
+    gsp::detail::EdgeCursor cursor_;
 };
 
+inline gsp::EdgeGenerator::EdgeGenerator(const gsp::detail::EdgeCursor& cursor, gsp::BaseGraph* graph) : cursor_(cursor), graph_(graph) {}
+inline gsp::ConstEdgeGenerator::ConstEdgeGenerator(const gsp::detail::EdgeCursor& cursor) : cursor_(cursor) {}
+inline gsp::ConstEdgeGenerator::ConstEdgeGenerator(const gsp::EdgeGenerator& other) : cursor_(other.cursor_) {}
+inline gsp::ConstEdgeGenerator& gsp::ConstEdgeGenerator::operator=(const gsp::EdgeGenerator& other) {
+    cursor_ = other.cursor_;
+    return *this;
+}
+inline gsp::EdgeGenerator::~EdgeGenerator() = default;
+inline gsp::ConstEdgeGenerator::~ConstEdgeGenerator() = default;
+inline void gsp::EdgeGenerator::reset() { cursor_.reset(); }
+inline void gsp::ConstEdgeGenerator::reset() { cursor_.reset(); }
+inline std::optional<gsp::EdgeRef> gsp::EdgeGenerator::next() {
+    const std::optional<gsp::Edge> edge = cursor_.next();
+    if (!edge) return std::nullopt;
+    return gsp::EdgeRef(edge->source(), edge->target(), edge->weight(), graph_);
+}
+inline std::optional<gsp::Edge> gsp::ConstEdgeGenerator::next() { return cursor_.next(); }
 
-// The traversal of the edges of a graph, read only: it only ever hands out plain edge values. Writing is the
-// graph's business (BaseGraph::setEdgeWeight), reached through the EdgeRef that EdgeGenerator wraps around each edge.
-class GSP_API gsp::BaseStateEdgeGenerator {
-public:
-    BaseStateEdgeGenerator();
-    virtual ~BaseStateEdgeGenerator();
-    virtual void reset() = 0;
-    virtual std::optional<gsp::Edge> nextValue() = 0;
-};
 inline gsp::EdgeGenerator::iterator gsp::EdgeGenerator::begin() const { return iterator(*this); }
 inline gsp::EdgeGenerator::iterator gsp::EdgeGenerator::end() const { return {}; }
 inline gsp::ConstEdgeGenerator::iterator gsp::ConstEdgeGenerator::begin() const { return iterator(*this); }

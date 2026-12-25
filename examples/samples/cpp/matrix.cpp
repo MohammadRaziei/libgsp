@@ -12,7 +12,6 @@
 #include <cassert>
 
 #include "common.h"
-#include "libgsp/iterators/StateMatrixGraph.h"
 
 // ---- Dense: L_norm = D^{-1/2} (D - W) D^{-1/2} ----
 Eigen::MatrixXd computeNormalizedLaplacian(const Eigen::MatrixXd& W) {
