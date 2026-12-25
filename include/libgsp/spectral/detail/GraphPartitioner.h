@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_GRAPHPARTITIONER_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <vector>
 
 #include <Eigen/Core>
@@ -16,7 +17,7 @@ namespace gsp::detail {
 ///
 /// Every implementation must keep the cluster size at most `maxSize` (the memory of the block eigenbasis is the sum of
 /// the squared sizes) and must be cheap enough not to dominate: time and memory O(nnz) up to a logarithmic factor.
-class GraphPartitioner {
+class GSP_API GraphPartitioner {
 public:
     using Index = Eigen::Index;
     using SpRow = gsp::sparsematrix;

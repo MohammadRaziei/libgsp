@@ -6,6 +6,7 @@
 #define LIBGSP_PLOTSVG_H
 
 #pragma once
+#include "libgsp/utils/Export.h"
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -19,7 +20,7 @@
 
 namespace gsp {
 
-class GraphSvg {
+class GSP_API GraphSvg {
 public:
     explicit GraphSvg(const gsp::BaseGraph& graph,
                      std::optional<gsp::Signal<double>> signal = std::nullopt);

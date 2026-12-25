@@ -7,6 +7,7 @@
 #pragma once
 
 
+#include "libgsp/utils/Export.h"
 #include <optional>
 #include <memory>
 #include <type_traits>
@@ -34,7 +35,7 @@ namespace gsp {
 // Copying an EdgeRef into an Edge slices it on purpose: the copy is a detached snapshot.
 // Edge is not assignable: assigning an Edge through a reference to an EdgeRef would replace only
 // the base subobject and silently skip the write-through (C++ Core Guidelines C.67).
-class gsp::Edge {
+class GSP_API gsp::Edge {
 public:
     Edge(uint32_t source, uint32_t target, double weight = 1.0);
     Edge(const gsp::Edge& other) = default;
@@ -66,7 +67,7 @@ protected:
 // An edge of a graph: like Edge, but setWeight() also writes the new weight into the graph, through
 // BaseGraph::setEdgeWeight, so the graph keeps its own invariants (symmetry, cached matrices).
 // The handle points at its graph: it must not outlive it.
-class gsp::EdgeRef final : public gsp::Edge {
+class GSP_API gsp::EdgeRef final : public gsp::Edge {
 public:
     EdgeRef(uint32_t source, uint32_t target, double weight, gsp::BaseGraph* graph);
     using gsp::Edge::operator=;
@@ -79,7 +80,7 @@ private:
 };
 
 
-class gsp::BaseGraph : public gsp::VertexGraph {
+class GSP_API gsp::BaseGraph : public gsp::VertexGraph {
    public:
     BaseGraph(uint32_t num_nodes);
     BaseGraph(const gsp::BaseGraph& other) = delete;

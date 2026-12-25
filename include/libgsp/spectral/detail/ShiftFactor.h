@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_SHIFTFACTOR_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <Eigen/Core>
 #include <Eigen/Sparse>
 #include <Eigen/SparseCholesky>
@@ -22,7 +23,7 @@ public:
 /// One sparse factorization of M - sigma I.  The shift-invert operator of one window lives in one ShiftFactor, so
 /// that several windows can be processed at once (one per thread; memory is therefore (number of threads) x (one
 /// factor)).  The symbolic analysis is done once, on first use, and reused for every shift.
-class ShiftFactor {
+class GSP_API ShiftFactor {
 public:
     using Vec = gsp::densevector_t<double>;
     using Mat = gsp::densematrix;
@@ -72,7 +73,7 @@ private:
 };
 
 /// Shift-invert operator for Spectra, restricted to the orthogonal complement of the already found vectors Y.
-class ShiftInvertOp {
+class GSP_API ShiftInvertOp {
 public:
     using Scalar = double;
     ShiftInvertOp(const Ldlt& f, const gsp::densematrix& Y) : f_(f), Y_(Y), n_(f.rows()) {}

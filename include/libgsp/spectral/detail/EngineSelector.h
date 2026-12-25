@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_ENGINESELECTOR_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <memory>
 
 #include "libgsp/spectral/detail/FourierConfig.h"
@@ -13,7 +14,7 @@ namespace gsp::detail {
 /// Chooses the engine for ONE sparse symmetric matrix: the exact ShiftInvertEngine when its memory rule and time model
 /// allow it, the approximate BandEngine otherwise (or when forced by FourierConfig::method).  The chosen engine's
 /// info() tells why.
-class EngineSelector {
+class GSP_API EngineSelector {
 public:
     using SpRow = gsp::sparsematrix;
 

@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_BANDENGINE_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <functional>
 
 #include "libgsp/spectral/detail/SpectralEngine.h"
@@ -11,7 +12,7 @@ namespace gsp::detail {
 /// An invertible tight frame of `bandCount` Chebyshev-filtered band signals g_b(A) x of a symmetric operator A with
 /// spectrum inside [lo, hi]; sum_b g_b^2 = 1 (up to the polynomial truncation).  It needs nothing but mat-vecs, so A
 /// may be a structured operator that is never formed.  x_hat has bandCount * n entries and no eigenvalues.
-class BandEngine : public SpectralEngine {
+class GSP_API BandEngine : public SpectralEngine {
 public:
     using MatVec = std::function<void(const Vec&, Vec&)>;
     using RowMat = gsp::densematrix_row;

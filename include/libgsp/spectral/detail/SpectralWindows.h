@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_SPECTRALWINDOWS_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <cstddef>
 #include <vector>
 
@@ -10,7 +11,7 @@ namespace gsp::detail {
 /// The spectrum [lo, hi] cut into consecutive windows [a_i, b_i).  Each window is solved on a slightly larger
 /// interval [a_i - pad * w_i, b_i + pad * w_i), w_i = b_i - a_i, so that eigenvalues near a boundary are found by
 /// the window that holds them with room to spare.
-class SpectralWindows {
+class GSP_API SpectralWindows {
 public:
     /// The padded interval of one window.
     struct Range {

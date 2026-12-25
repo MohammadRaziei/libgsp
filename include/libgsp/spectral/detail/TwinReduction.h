@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_TWINREDUCTION_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <cstdint>
 #include <memory>
 #include <numeric>
@@ -20,7 +21,7 @@ namespace gsp::detail {
 ///
 /// It is a decorator: it transforms the twin vectors itself and hands the class coordinates to the transform of the
 /// quotient matrix (setInner).  x_hat is [ twin vectors | inner x_hat ].
-class TwinReduction : public SpectralTransform {
+class GSP_API TwinReduction : public SpectralTransform {
 public:
     using SpRow = gsp::sparsematrix;
 

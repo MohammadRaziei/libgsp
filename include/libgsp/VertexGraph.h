@@ -5,6 +5,7 @@
 #ifndef LIBGSP_VERTEXGRAPH_H
 #define LIBGSP_VERTEXGRAPH_H
 
+#include "libgsp/utils/Export.h"
 #include <utility>
 #include <vector>
 #include <optional>
@@ -29,7 +30,7 @@ namespace gsp {
     struct Node;
 }  // namespace gsp
 
-class gsp::Coord {
+class GSP_API gsp::Coord {
 public:
     Coord() noexcept : x_(0), y_(0), z_(0), graph_(nullptr), idx_(0u) {}
     Coord(double x, double y, double z = 0) noexcept : Coord(x, y, z, nullptr, 0u) {}
@@ -69,7 +70,7 @@ struct gsp::Node {
 
 
 
-class gsp::VertexGraph {
+class GSP_API gsp::VertexGraph {
 public:
     using CoordMat = Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::RowMajor>;
     static uint32_t numGraphs() { return num_graphs_; }

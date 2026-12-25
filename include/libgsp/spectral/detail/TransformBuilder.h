@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_TRANSFORMBUILDER_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <memory>
 #include <vector>
 
@@ -19,7 +20,7 @@ namespace gsp::detail {
 ///   3. everything else      -> a SpectralEngine chosen by EngineSelector
 ///
 /// and reports what it did.
-class TransformBuilder {
+class GSP_API TransformBuilder {
 public:
     using Index = Eigen::Index;
     using SpRow = gsp::sparsematrix;

@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_SPECTRUMPROBE_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -15,7 +16,7 @@ namespace gsp::detail {
 /// Cheap, O(n)-memory information about the spectrum of a symmetric operator A, from a few Lanczos runs that need
 /// nothing but mat-vecs: bounds of the spectrum and the density of states.  A is a sparse matrix or a structured
 /// operator that is never formed.
-class SpectrumProbe {
+class GSP_API SpectrumProbe {
 public:
     using Vec = gsp::densevector_t<double>;
     using Mat = gsp::densematrix;

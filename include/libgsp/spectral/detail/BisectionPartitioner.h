@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_BISECTIONPARTITIONER_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <cstdint>
 #include <vector>
 
@@ -19,7 +20,7 @@ namespace gsp::detail {
 /// cuts it at the median and improves the cut by Fiduccia-Mattheyses passes that keep the halves within 5% of equal.
 /// Time O(nnz log n) times the Lanczos steps, memory O(nnz) (a piece is released as soon as it is split).  The result
 /// depends only on M, maxSize and the seed.
-class BisectionPartitioner : public GraphPartitioner {
+class GSP_API BisectionPartitioner : public GraphPartitioner {
 public:
     explicit BisectionPartitioner(std::uint64_t seed = 0) : seed_(seed) {}
 

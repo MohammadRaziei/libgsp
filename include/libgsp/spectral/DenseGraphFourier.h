@@ -14,6 +14,7 @@
 #define LIBGSP_DENSEGRAPHFOURIER_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <Eigen/Core>
 #include <vector>
 
@@ -22,7 +23,7 @@
 
 namespace gsp {
 
-class DenseGraphFourier final : public GraphFourierTransform {
+class GSP_API DenseGraphFourier final : public GraphFourierTransform {
 public:
     /// L is copied; nothing is computed until init().
     explicit DenseGraphFourier(const densematrix& L);

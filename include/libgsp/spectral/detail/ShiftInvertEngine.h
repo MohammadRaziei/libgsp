@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_SHIFTINVERTENGINE_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <memory>
 #include <vector>
 
@@ -20,7 +21,7 @@ namespace gsp::detail {
 /// A new engine only knows the matrix: decide() probes whether the method is affordable (memory rule on the factor
 /// fill, memory rule on the window sizes, a time model measured on pilot windows) and says so.  EngineSelector uses it
 /// to choose between this engine and BandEngine; an engine for which decide() answered Band must not be transformed.
-class ShiftInvertEngine : public SpectralEngine {
+class GSP_API ShiftInvertEngine : public SpectralEngine {
 public:
     using Method = FourierMethod;
     using SpRow = gsp::sparsematrix;
@@ -28,7 +29,7 @@ public:
     using Interval = SpectrumProbe::Interval;
 
     /// Constants of the Lanczos runs inside one window.
-    struct Lanczos {
+    struct GSP_API Lanczos {
         /// restarts per call; a smaller cap loses eigenvectors of windows with a dense spectrum
         int maxRestarts = 1000;
         /// basis size ncv = basisScale * k + basisExtra (measured: 1.25k..2k changes neither peak memory nor time much)
@@ -41,6 +42,9 @@ public:
 
     /// `M` is symmetric with at least FourierConfig::minEngineSize rows; `spectrum` bounds its eigenvalues.
     ShiftInvertEngine(SpRow M, const FourierConfig& config, bool psd, const Interval& spectrum);
+    // not copyable; said explicitly because MSVC defines every special member of an exported class
+    ShiftInvertEngine(const ShiftInvertEngine&) = delete;
+    ShiftInvertEngine& operator=(const ShiftInvertEngine&) = delete;
 
     /// Probe the method.  Fills info() (reason, fill, windows, time model) and returns ShiftInvert if this engine can
     /// do the job, Band if the band frame should be used instead.  Throws only when ShiftInvert was forced and fails.

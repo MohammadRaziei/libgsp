@@ -167,7 +167,7 @@ struct Colorbar {
     std::vector<Color> stops;        // low to high
 };
 
-struct Fragment {
+struct GSP_API Fragment {
     std::string html;
     std::vector<Asset> assets;
     std::string init_js;                  // runs after the DOM is built

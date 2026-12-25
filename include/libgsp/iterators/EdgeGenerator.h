@@ -6,6 +6,7 @@
 #define LIBGSP_EDGEGENERATOR_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <vector>
 #include <optional>
 #include <memory>
@@ -19,7 +20,7 @@ namespace gsp {
 } // namespace gsp
 
 // Single primary template; definitions specialized in .cpp
-class gsp::EdgeGenerator {
+class GSP_API gsp::EdgeGenerator {
     friend class gsp::ConstEdgeGenerator;
 
 public:
@@ -36,7 +37,7 @@ private:
     gsp::BaseGraph* graph_;
 };
 
-class gsp::ConstEdgeGenerator {
+class GSP_API gsp::ConstEdgeGenerator {
 public:
     explicit ConstEdgeGenerator(std::shared_ptr<BaseStateEdgeGenerator> state);
     // Conversion from EdgeGenerator -> ConstEdgeGenerator
@@ -58,7 +59,7 @@ private:
 
 // The traversal of the edges of a graph, read only: it only ever hands out plain edge values. Writing is the
 // graph's business (BaseGraph::setEdgeWeight), reached through the EdgeRef that EdgeGenerator wraps around each edge.
-class gsp::BaseStateEdgeGenerator {
+class GSP_API gsp::BaseStateEdgeGenerator {
 public:
     BaseStateEdgeGenerator();
     virtual ~BaseStateEdgeGenerator();

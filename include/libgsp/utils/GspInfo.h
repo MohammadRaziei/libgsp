@@ -6,6 +6,7 @@
 #define LIBGSP_INFO_H
 
 #pragma once
+#include "libgsp/utils/Export.h"
 #include <string>
 #include <map>
 
@@ -31,7 +32,7 @@ struct Submodule {
 // Alias for dependency map
 using Depenencies = std::map<std::string, gsp::info::Submodule>;
 
-class GspInfo {
+class GSP_API GspInfo {
 public:
     // Singleton accessor
     static GspInfo& instance();

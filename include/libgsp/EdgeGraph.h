@@ -19,6 +19,7 @@
 #define LIBGSP_EDGEGRAPH_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <cstddef>
 #include <vector>
 
@@ -30,7 +31,7 @@
 
 namespace gsp {
 
-class EdgeGraph : public gsp::BaseGraph {
+class GSP_API EdgeGraph : public gsp::BaseGraph {
 public:
     // A graph without edges.
     explicit EdgeGraph(uint32_t num_nodes);

@@ -47,6 +47,7 @@
 #define LIBGSP_SPARSEGRAPHFOURIER_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <Eigen/Core>
 #include <cstdint>
 #include <memory>
@@ -66,7 +67,7 @@ namespace gsp {
 template <class Matrix, class T>
 class GraphSignal;  // libgsp/GraphSignal.h
 
-class SparseGraphFourier final : public GraphFourierTransform {
+class GSP_API SparseGraphFourier final : public GraphFourierTransform {
 public:
     using Method = FourierMethod;
     using scalar_type = double;

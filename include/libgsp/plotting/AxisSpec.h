@@ -6,6 +6,7 @@
 #define LIBGSP_PLOTTING_AXISSPEC_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -39,7 +40,7 @@ struct ResolvedLimits {
     Limits x, y, z;
 };
 
-struct AxisSpec {
+struct GSP_API AxisSpec {
     std::string title;
     bool grid = true;
     bool frame = true;  // border, ticks and tick labels

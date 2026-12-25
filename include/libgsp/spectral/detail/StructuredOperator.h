@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_STRUCTUREDOPERATOR_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <vector>
 
 #include "libgsp/utils/Types.h"
@@ -12,7 +13,7 @@ namespace gsp::detail {
 /// U the n x r indicator of a partition of the vertices into r parts (U_ip = 1 if vertex i is in part p).  A complete
 /// multipartite graph with some edges added or removed is the typical example: its n^2 edges are never stored, and one
 /// mat-vec costs nnz(S) + n.
-class StructuredOperator {
+class GSP_API StructuredOperator {
 public:
     using Vec = gsp::densevector_t<double>;
     using Mat = gsp::densematrix;

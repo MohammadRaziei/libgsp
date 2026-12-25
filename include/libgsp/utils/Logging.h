@@ -6,6 +6,7 @@
 #define LIBGSP_LOGGING_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <httpp/logging.hpp>
 
 #include <string>
@@ -46,15 +47,15 @@ using Logger = httpp::logging::logger&;
 
 // Console (stderr) + file handler on the "gsp" logger; pass an empty `logfile` for console only.
 // `pattern` is httpp's: "%(asctime)s [%(levelname)s] %(name)s: %(message)s".
-void basicConfig(level lv = level::info,
+GSP_API void basicConfig(level lv = level::info,
                  const std::string& pattern = httpp::logging::formatter::default_pattern,
                  const std::string& logfile = "app.log");
 
-void basicConfig(int argc, char** argv, level lv = level::info,
+GSP_API void basicConfig(int argc, char** argv, level lv = level::info,
                  std::string pattern = httpp::logging::formatter::default_pattern);
 
-Logger getLogger(const std::string& name = "root");
-Logger getLoggerByPath(const std::string& path);
+GSP_API Logger getLogger(const std::string& name = "root");
+GSP_API Logger getLoggerByPath(const std::string& path);
 } // namespace gsp::logging
 
 #endif  // LIBGSP_LOGGING_H

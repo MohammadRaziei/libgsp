@@ -2,6 +2,7 @@
 #define LIBGSP_SIGNAL_H
 #pragma once
 
+#include "libgsp/utils/Export.h"
 #include <functional>
 #include <optional>
 #include <type_traits>
@@ -16,7 +17,7 @@ namespace gsp {
 // SignalMask: one-dimensional boolean mask stored as sparse complement.
 // Meaning: "true" values are implicit (default), "false" values are stored.
 // Meaning: logical true is the default (implicit); positions that are false are stored as 1 in sparse.
-class SignalMask {
+class GSP_API SignalMask {
 public:
     using SparseComplementMask = Eigen::SparseVector<uint8_t>; // 1 where mask == false
     using DenseMask            = Eigen::VectorX<uint8_t>;       // each entry: 0 or 1
