@@ -346,3 +346,7 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
 }
 
 }  // namespace gsp
+
+// The CRTP bases are exported from here: a Windows DLL has only the members that it instantiates, and a client
+// of an exported class template imports all of them instead of making its own.
+template class gsp::PlotHandle<gsp::GraphPlot>;
