@@ -9,6 +9,7 @@
 //     the buffer protocol, DLPack and .numpy(), no numpy needed (graph_kinds.hpp); they go in as any buffer of float64 (a memoryview, array.array seen as 2-D, a numpy array when the
 //     user has it) or as nested lists, without a silent conversion of another type
 
+#include <nanobind/stl/array.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/operators.h>
@@ -17,6 +18,7 @@
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -24,12 +26,15 @@
 
 #include "graph_kinds.hpp"
 #include "libgsp/GraphOps.h"
+#include "libgsp/algorithms/ConvexHull.h"
 #include "libgsp/algorithms/Paths.h"
 #include "libgsp/spectral/PageRank.h"
 #include "libgsp/Graph.h"
 #include "libgsp/iterators/EdgeGenerator.h"
 
-// the results of the path algorithms: classes bound by nanobind
+// the results of the algorithms: classes bound by nanobind
+template <>
+struct polybind::nanobind_backend::kind<gsp::algorithms::ConvexHull> : polybind::class_kind<gsp::algorithms::ConvexHull> {};
 template <>
 struct polybind::nanobind_backend::kind<gsp::algorithms::ShortestPaths> : polybind::class_kind<gsp::algorithms::ShortestPaths> {};
 template <>
@@ -134,6 +139,11 @@ void bind_graphs(nb::module_& m) {
     nb::class_<algo::PathResult>(m, "PathResult")
         .def_ro("vertices", &algo::PathResult::vertices)
         .def_ro("cost", &algo::PathResult::cost);
+
+    nb::class_<algo::ConvexHull>(m, "ConvexHull")
+        .def_ro("dimension", &algo::ConvexHull::dimension, "-1 none, 0 point, 1 segment, 2 polygon, 3 polyhedron")
+        .def_ro("vertices", &algo::ConvexHull::vertices, "counter-clockwise for a polygon, else increasing")
+        .def_ro("faces", &algo::ConvexHull::faces, "outward triangles (dimension 3)");
 
     // Structs
     nb::class_<gsp::Coord>(m, "Coord")
@@ -285,4 +295,7 @@ void bind_graphs(nb::module_& m) {
         const nb::gil_scoped_acquire gil;  // def_dispatch releases it, and the callback is Python
         return gsp::algorithms::astar(g, source, target, [&h](uint32_t v) { return nb::cast<double>(h(v)); });
     }, "g"_a, "source"_a, "target"_a, "heuristic"_a);
+    polybind::def_dispatch(m, both(), "convex_hull", gsp_py::graph_kinds,
+                           [](const auto& g, const std::optional<std::vector<uint32_t>>& nodes) { return gsp::algorithms::convexHull(g, nodes); },
+                           "g"_a, "nodes"_a = nb::none());
 }

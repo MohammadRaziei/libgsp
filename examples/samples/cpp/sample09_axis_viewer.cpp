@@ -47,12 +47,12 @@ int main() {
         std::vector<gsp::Coord> coords = {{0, 0}, {2, 0}, {1, -1}, {3, -1}};
         gsp::Signal<double> signal = {-0.04, 0.31, 0.06, 0.39};
         gsp::DenseGraph graph(4);
-        graph.setEdges(edges);
+        graph.setEdges(edges,false);
         graph.setCoords(coords);
 
         gsp::Axis& ax = graph_fig.subplot(1);
         ax.graph(graph, signal).setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
-        ax.setView("webgl");  // 3D viewer (drag = rotate, wheel = zoom)
+        ax.setView("svg");  // 3D viewer (drag = rotate, wheel = zoom)
     }
 
     // --- 2. 2D plot with two plots (2D viewer) ---

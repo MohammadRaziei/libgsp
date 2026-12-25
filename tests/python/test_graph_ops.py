@@ -35,3 +35,14 @@ def test_transform_filter_subgraph(kind):
     assert type(sub) is kind and sub.num_nodes == 3 and sub.dijkstra(0).distance[2] == 14.0
     with pytest.raises(ValueError):
         g.induced_subgraph([1, 1])
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_convex_hull(kind):
+    g = kind(5, directed=False)
+    points = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (0.1, 0.1, 0.1)]
+    g.set_coords([gg.Coord(*p) for p in points])
+    hull = g.convex_hull()
+    assert hull.dimension == 3 and hull.vertices == [0, 1, 2, 3] and len(hull.faces) == 4
+    flat = gg.convex_hull(g, nodes=[0, 1, 2])
+    assert flat.dimension == 2 and flat.vertices == [0, 1, 2]
