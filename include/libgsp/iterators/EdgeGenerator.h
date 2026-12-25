@@ -67,5 +67,6 @@ public:
     virtual std::optional<gsp::Edge> nextValue() = 0;
 };
 
+#include "libgsp/iterators/EdgeRange.h"
 
 #endif  // LIBGSP_EDGEGENERATOR_H
