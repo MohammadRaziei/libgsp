@@ -405,6 +405,13 @@ public:
         return *this;
     }
 
+    // A copy with the missing samples zeroed; this signal is not changed
+    [[nodiscard]] Signal<T> masked() const {
+        Signal<T> out(*this);
+        out.applyMask();
+        return out;
+    }
+
     Signal<T> compressed() const {
         Signal<T> out(mask_.nnz());
         for (uint32_t i = 0, j = 0; i < size(); ++i) {
@@ -481,24 +488,21 @@ double todouble(T value) {
 }
 }
 
-} // namespace gsp
-
 template <typename T>
-gsp::Signal<T> operator*(const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& matrix, const gsp::Signal<T>& signal) {
+Signal<T> operator*(const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& matrix, const Signal<T>& signal) {
     return signal.mul(matrix);
 }
 template <typename T>
-gsp::Signal<T> operator*(const Eigen::SparseMatrix<T>& matrix, const gsp::Signal<T>& signal) {
+Signal<T> operator*(const Eigen::SparseMatrix<T>& matrix, const Signal<T>& signal) {
     return signal.mul(matrix);
 }
 
 template <typename T>
-std::ostream& operator<<(std::ostream& os, const gsp::Signal<T>& signal) {
+std::ostream& operator<<(std::ostream& os, const Signal<T>& signal) {
     os << signal.str();
     return os;
 }
 
-
-
+} // namespace gsp
 
 #endif  // LIBGSP_SIGNAL_H

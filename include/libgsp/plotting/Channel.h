@@ -46,7 +46,8 @@ public:
     template <class T>
     Channel(const Signal<T>& signal) {
         values_.reserve(signal.size());
-        for (std::uint32_t i = 0; i < signal.size(); ++i) values_.push_back(static_cast<double>(signal[i]));
+        const auto values = signal.masked();
+        for (std::uint32_t i = 0; i < signal.size(); ++i) values_.push_back(static_cast<double>(values.signal()(i)));
     }
 
     /// A function of the item index.

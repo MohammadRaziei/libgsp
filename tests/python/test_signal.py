@@ -255,3 +255,12 @@ def test_a_graph_signal_keeps_one_value_per_node(graph_kind, graph_signal):
     gs.set_mask(0, False)
     gs.set(-1, 7.0)
     assert gs.signal.to_list() == [None, 2.0, 7.0]
+
+
+def test_a_hidden_value_does_not_leave_the_signal():
+    s = graph.SignalDouble([1.0, 2.0, 3.0])
+    s.set_mask(1, False)
+    assert graph.values(s).tolist() == [1.0, 0.0, 3.0]
+    assert graph.masked(s).to_list() == [1.0, None, 3.0]
+    s.set_mask(1, True)
+    assert s.to_list() == [1.0, 2.0, 3.0]  # the signal itself was not changed

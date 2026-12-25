@@ -333,3 +333,20 @@ TEST(SignalDivision, IntegerDivisionSkipsMissingSamples) {
   EXPECT_EQ(*out.get(0), 5);
   EXPECT_FALSE(out.get(1).has_value());
 }
+
+TEST(SignalMasked, ZeroesACopyOnly) {
+  Signal<double> s({1, 2, 3});
+  s.setMask(1, false);
+  const auto out = s.masked();
+  EXPECT_EQ(out.signal()(1), 0.0);
+  EXPECT_EQ(s.signal()(1), 2.0);
+  EXPECT_FALSE(out.get(1).has_value());
+}
+
+TEST(SignalMasked, MaskUnionMergesBothIndexLists) {
+  SignalMask a(5, {{0, false}, {3, false}});
+  const SignalMask b(5, {{1, false}, {3, false}});
+  a += b;
+  EXPECT_EQ(a.complement().nonZeros(), 3);
+  EXPECT_EQ(a.nnz(), 2u);
+}

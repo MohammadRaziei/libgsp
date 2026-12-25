@@ -6,7 +6,7 @@
 // the bindings) takes a GraphFourierTransform and does not care which one it got; you choose it by the class, and tune the sparse one with its set...() calls.
 //
 // The vector and matrix versions are the engine's; the Signal / GraphSignal versions are written once, here (a Template Method on the
-// vector ones): masked samples are zero in a Signal, so they enter the transform as zeros, and the spectrum comes back as an unmasked
+// vector ones): missing samples enter the transform as zeros (Signal::masked), and the spectrum comes back as an unmasked
 // Signal of coefficientCount() samples.
 //
 // Not thread-safe: init() is lazy and an engine may cache what it computes about the MATRIX (nothing about a signal is kept), so one object
@@ -78,14 +78,14 @@ public:
         if (static_cast<Eigen::Index>(signal.size()) != size())
             throw std::invalid_argument("GraphFourierTransform::forward: signal has " + std::to_string(signal.size()) +
                                         " samples, the graph has " + std::to_string(size()));
-        const densevector x = signal.signal();  // masked samples are already zero
+        const densevector x = signal.masked().signal();
         return gsp::Signal<double>(forward(x));
     }
     gsp::Signal<double> backward(const gsp::Signal<double>& spectrum) {
         if (static_cast<Eigen::Index>(spectrum.size()) != coefficientCount())
             throw std::invalid_argument("GraphFourierTransform::backward: spectrum has " + std::to_string(spectrum.size()) +
                                         " samples, the transform has " + std::to_string(coefficientCount()) + " coefficients");
-        const densevector xh = spectrum.signal();
+        const densevector xh = spectrum.masked().signal();
         return gsp::Signal<double>(backward(xh));
     }
     /// A signal living on a graph; the graph must have size() vertices. The graph itself is NOT used (the transform belongs to the
@@ -94,7 +94,7 @@ public:
     gsp::Signal<double> forward(const GraphSignal<Matrix, T>& graphSignal) {
         if (static_cast<Eigen::Index>(graphSignal.graph().numNodes()) != size())
             throw std::invalid_argument("GraphFourierTransform::forward: the graph of the signal has a different number of vertices");
-        const densevector x = graphSignal.signal().signal().template cast<double>();
+        const densevector x = graphSignal.signal().masked().signal().template cast<double>();
         return gsp::Signal<double>(forward(x));
     }
 

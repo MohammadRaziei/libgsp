@@ -5,6 +5,10 @@
 #include "libgsp/Signal.h"
 #include "libgsp/utils/Logging.h"
 
+#include <algorithm>
+#include <iterator>
+#include <vector>
+
 using namespace gsp;
 
 
@@ -106,10 +110,13 @@ SignalMask& SignalMask::operator+=(const SignalMask& other) {
         throw std::invalid_argument(msg);
     }
 
-    for (SparseComplementMask::InnerIterator it2(other.sparse_complement_);
-         it2; ++it2) {
-        sparse_complement_.coeffRef(it2.index()) = static_cast<uint8_t>(1);
-         }
+    // linear merge of the two sorted index lists
+    std::vector<Eigen::Index> missing;
+    missing.reserve(static_cast<size_t>(sparse_complement_.nonZeros() + other.sparse_complement_.nonZeros()));
+    const auto* a = sparse_complement_.innerIndexPtr();
+    const auto* b = other.sparse_complement_.innerIndexPtr();
+    std::set_union(a, a + sparse_complement_.nonZeros(), b, b + other.sparse_complement_.nonZeros(), std::back_inserter(missing));
+    assign(size_, missing);
     return *this;
 }
 

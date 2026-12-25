@@ -125,7 +125,8 @@ GraphPlot::GraphPlot(const BaseGraph& graph, const Signal<double>& signal) : Gra
         throw std::invalid_argument("GraphPlot: signal size does not match the number of nodes");
     }
     m._signal.resize(signal.size());
-    for (uint32_t i = 0; i < signal.size(); ++i) m._signal[i] = signal[i];
+    const auto values = signal.masked();
+    for (uint32_t i = 0; i < signal.size(); ++i) m._signal[i] = values.signal()(i);
 }
 
 GraphPlot& GraphPlot::setSignal(const std::vector<double>& values) {

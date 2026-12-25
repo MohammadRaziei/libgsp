@@ -227,10 +227,13 @@ void bind_signals(nb::module_& m) {
     auto both = [&] { return polybind::in(sf, sd); };
 
     // the values: a copy as an Array (a masked value is 0), or as a list (a masked value is None)
-    polybind::def_dispatch(m, both(), "values", gsp_py::signal_kinds, [](const auto& s) { return s.signal(); }, "s"_a);
+    polybind::def_dispatch(m, both(), "values", gsp_py::signal_kinds, [](const auto& s) {
+        return typename std::decay_t<decltype(s)>::VectorT(s.masked().signal());
+    }, "s"_a);
     polybind::def_dispatch(m, both(), "to_list", gsp_py::signal_kinds, [](const auto& s) { return s.vector(); }, "s"_a);
 
     // a new signal, of the same type
+    polybind::def_dispatch(m, both(), "masked", gsp_py::signal_kinds, [](const auto& s) { return s.masked(); }, "s"_a);
     polybind::def_dispatch(m, both(), "compressed", gsp_py::signal_kinds, [](const auto& s) { return s.compressed(); }, "s"_a);
     polybind::def_dispatch(m, both(), "add", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a + b; }, "s"_a, "other"_a);
     polybind::def_dispatch(m, both(), "sub", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a - b; }, "s"_a, "other"_a);
