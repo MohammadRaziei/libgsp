@@ -131,7 +131,7 @@
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3]) }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3]) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3]), cut: d.planar && shade > 0 ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s ? [{ k: 'text', p: q, s: n.s, f: fill, size: 14 * q[3], o: fade(id) * haze(q[3]) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(t.l)) return;
@@ -158,14 +158,26 @@
     return out;
   }
 
+  var balls = 0;
   function toSvg(list, el) {
-    return list.map(function (s) {
+    var ids = {}, defs = '';
+    function ball(c) {
+      if (!ids[c]) {
+        ids[c] = 'gsp-ball-' + (++balls);
+        var v = rgba(c, el);
+        function tone(m, a) { return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(255 * Math.min(1, v[i] * m + a)); }).join(',') + ')'; }
+        defs += '<radialGradient id="' + ids[c] + '" cx="0.35" cy="0.3" r="0.75"><stop offset="0" stop-color="' + tone(1, 0.45) + '"/><stop offset="0.45" stop-color="' + tone(1.05, 0) + '"/><stop offset="1" stop-color="' + tone(0.45, 0) + '"/></radialGradient>';
+      }
+      return 'url(#' + ids[c] + ')';
+    }
+    var body = list.map(function (s) {
       var op = s.o != null && s.o < 1 ? ' opacity="' + s.o + '"' : '';
       if (s.k === 'line') return '<line' + op + ' x1="' + s.a[0] + '" y1="' + s.a[1] + '" x2="' + s.b[0] + '" y2="' + s.b[1] + '" stroke-linecap="round" stroke-width="' + s.w + '" style="stroke:' + esc(s.c) + '"/>';
       if (s.k === 'poly') return '<polygon points="' + s.p.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '" style="fill:' + esc(s.c) + ';fill-opacity:' + s.a + '"/>';
-      if (s.k === 'dot') return '<circle' + op + ' cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + (s.edge ? ' stroke-width="1.2"' : '') + ' style="' + (s.edge ? 'stroke:var(--gsp-stroke);' : '') + 'fill:' + esc(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>';
+      if (s.k === 'dot') return '<circle' + op + ' cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + ' style="fill:' + ball(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>' + (s.cut != null && s.cut < 0.999 ? '<path' + op + ' d="M' + (s.p[0] - s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r * s.cut + ' 0 0 0 ' + (s.p[0] + s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r + ' 0 0 1 ' + (s.p[0] - s.r) + ' ' + s.p[1] + 'Z" style="fill:var(--gsp-bg);fill-opacity:.6;pointer-events:none"/>' : '');
       return '<text' + op + ' x="' + s.p[0] + '" y="' + s.p[1] + '" dy="0.35em" text-anchor="middle" style="fill:' + (s.f ? ink(s.f, el) : esc(s.c)) + ';font-size:' + s.size + 'px;pointer-events:none">' + esc(s.s) + '</text>';
     }).join('');
+    return '<defs>' + defs + '</defs>' + body;
   }
 
   function glView(canvas) {
@@ -173,35 +185,36 @@
     if (!gl) return null;
     function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
     var prog = gl.createProgram();
-    gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 p,u;attribute vec4 c;varying vec2 v;varying vec4 k;void main(){v=u;k=c;gl_Position=vec4(p.x/400.-1.,1.-p.y/250.,0,1);}'));
-    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;varying vec4 k;void main(){float a=k.a*(1.-smoothstep(.9,1.,length(v)));gl_FragColor=vec4(k.rgb*a,a);}'));
+    gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 p,u;attribute vec4 c;attribute float m;varying vec2 v;varying vec4 k;varying float t;void main(){v=u;k=c;t=m;gl_Position=vec4(p.x/400.-1.,1.-p.y/250.,0,1);}'));
+    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;varying vec4 k;varying float t;void main(){float r=length(v);float a=k.a*(1.-smoothstep(.9,1.,r));vec3 col=k.rgb;'
+      + 'if(t>.5){vec3 n=vec3(v,sqrt(max(0.,1.-r*r))),l=normalize(vec3(-.5,-.6,.65)),h=normalize(l+vec3(0,0,1));col=k.rgb*(.4+.75*max(dot(n,l),0.))+.45*pow(max(dot(n,h),0.),32.);}'
+      + 'if(t>2.5&&v.y>(t-3.)*sqrt(max(0.,1.-v.x*v.x)))a*=.4;gl_FragColor=vec4(col*a,a);}'));
     gl.linkProgram(prog); gl.useProgram(prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    [['p', 2, 0], ['u', 2, 8], ['c', 4, 16]].forEach(function (a) {
+    [['p', 2, 0], ['u', 2, 8], ['c', 4, 16], ['m', 1, 32]].forEach(function (a) {
       var i = gl.getAttribLocation(prog, a[0]);
-      gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, a[1], gl.FLOAT, false, 32, a[2]);
+      gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, a[1], gl.FLOAT, false, 36, a[2]);
     });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return function (list, el) {
       var v = [];
-      function push(x, y, ux, uy, c) { v.push(x, y, ux, uy, c[0], c[1], c[2], c[3]); }
-      function quad(p, u, c) { [0, 1, 2, 0, 2, 3].forEach(function (i) { push(p[i][0], p[i][1], u[i][0], u[i][1], c); }); }
+      function push(x, y, ux, uy, c, m) { v.push(x, y, ux, uy, c[0], c[1], c[2], c[3], m || 0); }
+      function quad(p, u, c, m) { [0, 1, 2, 0, 2, 3].forEach(function (i) { push(p[i][0], p[i][1], u[i][0], u[i][1], c, m); }); }
       var flat = [[0, 0], [0, 0], [0, 0], [0, 0]], disc = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
       function dim(c, o) { return o == null ? c : [c[0], c[1], c[2], c[3] * o]; }
-      function dot(p, r, c) { quad(disc.map(function (d) { return [p[0] + d[0] * r, p[1] + d[1] * r]; }), disc, c); }
+      function dot(p, r, c, m) { quad(disc.map(function (d) { return [p[0] + d[0] * r, p[1] + d[1] * r]; }), disc, c, m); }
       list.forEach(function (s) {
         if (s.k === 'poly') { var c = rgba(s.c, el); quad(s.p, flat, [c[0], c[1], c[2], s.a]); }
         else if (s.k === 'line') {
           var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * s.w / 2, ny = dx / l * s.w / 2;
           quad([[s.a[0] + nx, s.a[1] + ny], [s.b[0] + nx, s.b[1] + ny], [s.b[0] - nx, s.b[1] - ny], [s.a[0] - nx, s.a[1] - ny]], flat, dim(rgba(s.c, el), s.o));
         } else if (s.k === 'dot') {
-          if (s.edge) dot(s.p, s.r + 1.2, dim(rgba('var(--gsp-stroke)', el), s.o));
-          dot(s.p, s.r, dim(rgba(s.c, el), s.o));
+          dot(s.p, s.r, dim(rgba(s.c, el), s.o), s.cut != null ? 3 + s.cut : 1);
         }
       });
       gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
-      gl.drawArrays(gl.TRIANGLES, 0, v.length / 8);
+      gl.drawArrays(gl.TRIANGLES, 0, v.length / 9);
     };
   }
 
