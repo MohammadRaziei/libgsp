@@ -23,7 +23,6 @@
 #include <vector>
 
 #include "libgsp/Signal.h"
-#include "libgsp/spectral/FourierInfo.h"
 #include "libgsp/utils/Types.h"
 
 namespace gsp {

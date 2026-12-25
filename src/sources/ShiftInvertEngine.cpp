@@ -38,11 +38,10 @@ ShiftInvertEngine::ShiftInvertEngine(SpRow M, const FourierConfig& config, bool 
     Mc_.makeCompressed();
     I_.resize(n_, n_);
     I_.setIdentity();
-    info_.n = n_;
-    info_.method = Method::Auto;
-    info_.psd = psd;
-    info_.lo = spectrum_.lo;
-    info_.hi = spectrum_.hi;
+    report_.method = Method::Auto;
+    report_.spectrum.psd = psd;
+    report_.spectrum.lo = spectrum_.lo;
+    report_.spectrum.hi = spectrum_.hi;
 }
 
 ShiftFactor& ShiftInvertEngine::factor(size_t k) {
@@ -52,7 +51,7 @@ ShiftFactor& ShiftInvertEngine::factor(size_t k) {
 
 ShiftInvertEngine::Method ShiftInvertEngine::decide() {
     const Method m = probe();
-    info_.method = m;
+    report_.method = m;
     return m;
 }
 
@@ -60,7 +59,7 @@ void ShiftInvertEngine::ensureWindows() {
     if (windows_) return;
     const SpectrumProbe spectrumProbe(M_);
     windows_.reset(new SpectralWindows(spectrumProbe.equalCountBoundaries(spectrum_.hi, windowSize_, config_.seed), spectrum_.lo, spectrum_.hi, windowPad_));
-    info_.windows = static_cast<Index>(windows_->count());
+    report_.shiftInvert.windows = static_cast<Index>(windows_->count());
     expectedCount_.assign(windows_->count(), -1);
     maxExpected_ = 0;
     DeterministicRandom rng({12345});
@@ -146,24 +145,24 @@ ShiftInvertEngine::Method ShiftInvertEngine::probe() {
         // the fill rule below says: (nnz(L)+nnz(U))/n = (2 strict + 2 n)/n <= limit.  Check it with an early exit first.
         const double cap = std::min(2.0e9, static_cast<double>(n_) * std::max(0.0, 0.5 * limit - 1.0));
         if (!fillWithinCap(cap)) {
-            info_.fillPerVertex = std::nextafter(limit, std::numeric_limits<double>::infinity());  // only known to exceed the limit: counting stopped there
-            info_.fillLimit = limit;
+            report_.shiftInvert.fillPerVertex = std::nextafter(limit, std::numeric_limits<double>::infinity());  // only known to exceed the limit: counting stopped there
+            report_.shiftInvert.fillLimit = limit;
             std::ostringstream r;
             r << "factor fill > " << limit << "/vertex = memFactor*log2(n) (counting stopped at the limit): memory would not stay O(n log n)";
-            info_.reason = r.str();
+            report_.reason = r.str();
             return Method::Band;
         }
     }
     const double strict = w0.symbolicStrictNnz();
     const double fill = (2.0 * strict + 2.0 * n_) / static_cast<double>(n_);  // nnz(L)+nnz(U) per vertex of an LU
-    info_.fillPerVertex = fill;
-    info_.fillLimit = limit;
+    report_.shiftInvert.fillPerVertex = fill;
+    report_.shiftInvert.fillLimit = limit;
     windowSize_ = config_.windowSize > 0 ? config_.windowSize : (fill >= 100.0 ? 32 : 16);
-    info_.windowSize = windowSize_;
+    report_.shiftInvert.windowSize = windowSize_;
     std::ostringstream s;
     if (config_.method != Method::ShiftInvert && fill > limit) {
         s << "factor fill " << fill << "/vertex > " << limit << " = memFactor*log2(n): memory would not stay O(n log n)";
-        info_.reason = s.str();
+        report_.reason = s.str();
         return Method::Band;
     }
     // Order matters: the exact per-window count is cheap for a handful of windows and costs two factorizations per window
@@ -172,13 +171,13 @@ ShiftInvertEngine::Method ShiftInvertEngine::probe() {
     // eigenvalue breaks the memory budget no matter how small the factor is (a star: fill ~2/vertex, one eigenvalue of
     // multiplicity n-2).
     ensureWindows();
-    info_.windows = static_cast<Index>(windows_->count());
+    report_.shiftInvert.windows = static_cast<Index>(windows_->count());
     const double windowLimit = config_.memFactor * std::log2(static_cast<double>(n_));
     const bool forced = (config_.method == Method::ShiftInvert);
     auto heavy = [&](Index c) {
         s << "a window holds " << c << " eigenvectors > " << windowLimit << " = memFactor*log2(n): a heavily repeated eigenvalue would need n x " << c
           << " doubles (twin vertices and small pieces were already removed)";
-        info_.reason = s.str();
+        report_.reason = s.str();
     };
     // one window at a time: count it, check the memory rule on it, time it, and stop as soon as the answer is clear
     // (counting all the sampled windows first would cost two factorizations each before the first timing)
@@ -209,30 +208,30 @@ ShiftInvertEngine::Method ShiftInvertEngine::probe() {
         } catch (const std::exception& e) {
             if (forced) throw;
             s << "shift-invert failed on a pilot window (" << e.what() << ")";
-            info_.reason = s.str();
+            report_.reason = s.str();
             return Method::Band;
         }
         perWindow = done ? total / static_cast<double>(done) : 0.0;
     }
-    info_.modelHours = perWindow * static_cast<double>(info_.windows) / 3600.0;
+    report_.shiftInvert.modelHours = perWindow * static_cast<double>(report_.shiftInvert.windows) / 3600.0;
     if (config_.method == Method::ShiftInvert) {
         s << "method forced to ShiftInvert (factor fill " << fill << "/vertex, rule limit " << limit << ")";
-        info_.reason = s.str();
+        report_.reason = s.str();
         return Method::ShiftInvert;
     }
-    if (info_.modelHours > config_.timeBudgetHours) {
-        s << "memory OK (fill " << fill << "/vertex) but one pass is estimated at " << info_.modelHours << " h on 1 core (" << perWindow << " s x "
-          << info_.windows << " windows, measured) > budget " << config_.timeBudgetHours << " h";
-        info_.reason = s.str();
+    if (report_.shiftInvert.modelHours > config_.timeBudgetHours) {
+        s << "memory OK (fill " << fill << "/vertex) but one pass is estimated at " << report_.shiftInvert.modelHours << " h on 1 core (" << perWindow << " s x "
+          << report_.shiftInvert.windows << " windows, measured) > budget " << config_.timeBudgetHours << " h";
+        report_.reason = s.str();
         return Method::Band;
     }
     if (!forced && !countAllWindows(w0, windowLimit)) {  // the exact engine is plausible: look at every window before committing
         heavy(maxExpected_);
         return Method::Band;
     }
-    s << "factor fill " << fill << "/vertex <= " << limit << "; one pass estimated at " << info_.modelHours * 60.0 << " min on 1 core (" << perWindow
-      << " s x " << info_.windows << " windows, measured)";
-    info_.reason = s.str();
+    s << "factor fill " << fill << "/vertex <= " << limit << "; one pass estimated at " << report_.shiftInvert.modelHours * 60.0 << " min on 1 core (" << perWindow
+      << " s x " << report_.shiftInvert.windows << " windows, measured)";
+    report_.reason = s.str();
     return Method::ShiftInvert;
 }
 
@@ -445,7 +444,7 @@ void ShiftInvertEngine::pass(F&& f) {
     const double rtol = residualTol_ * specNorm_;
 
     // how many windows at once: as many as the work can feed (one factorization each)
-    const size_t T = std::max<size_t>(1, std::min<size_t>(W, utils::threads_for(info_.modelHours * 3600.0 * 1e9)));
+    const size_t T = std::max<size_t>(1, std::min<size_t>(W, utils::threads_for(report_.shiftInvert.modelHours * 3600.0 * 1e9)));
     factor(T - 1);
     for (size_t s = 0; s < W; s += T) {
         const size_t cnt = std::min(T, W - s);
@@ -529,10 +528,9 @@ void ShiftInvertEngine::pass(F&& f) {
             off += t.size();
         }
         basisDone_ = true;
-        info_.kept = kept;
-        info_.complete = (kept == n_);
-        info_.shortfall = shortfall;
-        info_.blockFills = blockFills;
+        kept_ = kept;
+        shortfall_ = shortfall;
+        blockFills_ = blockFills;
     }
 }
 
@@ -576,9 +574,9 @@ BasisReport ShiftInvertEngine::basisReport() const {
     BasisReport r;
     r.known = basisDone_;
     if (basisDone_) {
-        r.kept = info_.kept;
-        r.shortfall = info_.shortfall;
-        r.blockFills = info_.blockFills;
+        r.kept = kept_;
+        r.shortfall = shortfall_;
+        r.blockFills = blockFills_;
     }
     return r;
 }

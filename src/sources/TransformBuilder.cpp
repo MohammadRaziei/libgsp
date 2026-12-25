@@ -83,12 +83,11 @@ std::vector<int> TransformBuilder::components(const SpRow& M, int& count) {
 TransformBuilder::Result TransformBuilder::build(SpRow M) const {
     using Mat = gsp::densematrix;
     Result result;
-    FourierInfoData& inf = result.info;
+    EngineReport& chosen = result.engine;
+    Reductions& red = result.reductions;
     const Index n = M.rows();
-    inf.n = n;
-    inf.method = FourierMethod::Auto;
     const bool psd = config_.psdKnown || diagDominantPsd(M);
-    inf.psd = psd;
+    chosen.spectrum.psd = psd;
 
     // 1. twins
     std::unique_ptr<TwinReduction> twins;
@@ -158,42 +157,30 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
             eng = selector.select(std::move(ME));
         }
         engine = eng.get();
-        // the engine's report is read now: its basis fields change when the basis is generated
-        const FourierInfoData& e = eng->info();
-        inf.method = e.method;
-        inf.lo = e.lo;
-        inf.hi = e.hi;
-        inf.fillPerVertex = e.fillPerVertex;
-        inf.fillLimit = e.fillLimit;
-        inf.modelHours = e.modelHours;
-        inf.windowSize = e.windowSize;
-        inf.windows = e.windows;
-        inf.bandDegree = e.bandDegree;
-        inf.bandDefect = e.bandDefect;
-        inf.reason = e.reason;
+        chosen = eng->report();
         pieces->add(std::move(engineVertices), std::move(eng));
     }
 
     // 4. summary
-    inf.reducedSize = m;
-    inf.twinClasses = twins ? twins->classes() : 0;
-    inf.twinVectors = twinCount;
-    inf.tinyBlocks = static_cast<Index>(tinyVertices.size());
-    inf.tinyVertices = tinyCount;
-    inf.engineSize = engine ? engine->size() : 0;
+    red.reducedSize = m;
+    red.twinClasses = twins ? twins->classes() : 0;
+    red.twinVectors = twinCount;
+    red.tinyBlocks = static_cast<Index>(tinyVertices.size());
+    red.tinyVertices = tinyCount;
+    red.engineSize = engine ? engine->size() : 0;
     std::ostringstream why;
     if (engine) {
-        why << inf.reason;
+        why << chosen.reason;
     } else {
-        inf.method = FourierMethod::ShiftInvert;
+        chosen.method = FourierMethod::ShiftInvert;
         why << "fully analytic: twins and small pieces cover the whole matrix, no iterative engine needed";
     }
-    if (twins || inf.tinyBlocks > 0)
-        why << "; reductions: " << twinCount << " twin vectors in " << inf.twinClasses << " classes, " << inf.tinyBlocks << " small pieces ("
-            << tinyCount << " vertices) solved exactly, engine on " << inf.engineSize << " of " << n << " vertices";
-    inf.reason = why.str();
+    if (twins || red.tinyBlocks > 0)
+        why << "; reductions: " << twinCount << " twin vectors in " << red.twinClasses << " classes, " << red.tinyBlocks << " small pieces ("
+            << tinyCount << " vertices) solved exactly, engine on " << red.engineSize << " of " << n << " vertices";
+    chosen.reason = why.str();
     try {
-        GSP_LOG(gsp::logging::getLogger("SparseGraphFourier"), debug) << inf.reason;
+        GSP_LOG(gsp::logging::getLogger("SparseGraphFourier"), debug) << chosen.reason;
     } catch (...) {
     }
 
@@ -208,24 +195,19 @@ TransformBuilder::Result TransformBuilder::build(SpRow M) const {
 
 TransformBuilder::Result TransformBuilder::buildStructured(std::shared_ptr<const StructuredOperator> op) const {
     Result result;
-    FourierInfoData& inf = result.info;
     const Eigen::Index n = op->size();
     const bool psd = config_.psdKnown;
     const SpectrumProbe probe([op](const gsp::densevector_t<double>& x, gsp::densevector_t<double>& y) { op->apply(x, y); }, n);
     const SpectrumProbe::Interval spectrum = probe.interval(op->gershgorin(), psd, config_.seed);
-    inf.n = n;
-    inf.psd = psd;
-    inf.lo = spectrum.lo;
-    inf.hi = spectrum.hi;
-    inf.engineSize = n;
-    inf.reducedSize = n;
-    inf.reason = "structured operator S + U B U^T (never formed): band engine, mat-vec cost nnz(S) + n";
+    EngineReport known;
+    known.spectrum = {psd, spectrum.lo, spectrum.hi};
+    known.reason = "structured operator S + U B U^T (never formed): band engine, mat-vec cost nnz(S) + n";
     auto engine = std::make_unique<BandEngine>(
         n, [op](const gsp::densevector_t<double>& x, gsp::densevector_t<double>& y) { op->apply(x, y); }, spectrum.lo, spectrum.hi, op->matvecCost(),
-        config_, inf);
-    inf.method = FourierMethod::Band;
-    inf.bandDegree = engine->info().bandDegree;
-    inf.bandDefect = engine->info().bandDefect;
+        config_, known);
+    result.engine = engine->report();
+    result.reductions.engineSize = n;
+    result.reductions.reducedSize = n;
     result.root = std::move(engine);
     return result;
 }

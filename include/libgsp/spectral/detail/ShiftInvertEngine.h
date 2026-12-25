@@ -46,7 +46,7 @@ public:
     ShiftInvertEngine(const ShiftInvertEngine&) = delete;
     ShiftInvertEngine& operator=(const ShiftInvertEngine&) = delete;
 
-    /// Probe the method.  Fills info() (reason, fill, windows, time model) and returns ShiftInvert if this engine can
+    /// Probe the method.  Fills report() (reason, fill, windows, time model) and returns ShiftInvert if this engine can
     /// do the job, Band if the band frame should be used instead.  Throws only when ShiftInvert was forced and fails.
     Method decide();
 
@@ -59,7 +59,7 @@ public:
     Mat backward(const Mat& Xhat) override;
     const Vec& theta() override;
     BasisReport basisReport() const override;
-    const FourierInfoData& info() const override { return info_; }
+    const EngineReport& report() const override { return report_; }
 
 private:
     /// eigenpairs of a window before the cleanup chain
@@ -84,7 +84,7 @@ private:
     void pass(F&& f);
 
     FourierConfig config_;
-    FourierInfoData info_;
+    EngineReport report_;
     Index n_ = 0;
     SpRow M_;   // row-major (mat-vecs)
     SpCol Mc_;  // same matrix, column-major, with the full diagonal stored (LDL^T)
@@ -110,6 +110,7 @@ private:
     Vec signRef_;
     Vec theta_;
     bool basisDone_ = false;
+    Index kept_ = 0, shortfall_ = 0, blockFills_ = 0;  ///< found by the first pass
 };
 
 }  // namespace gsp::detail

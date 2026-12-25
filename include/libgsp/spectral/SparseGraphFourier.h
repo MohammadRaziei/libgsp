@@ -57,7 +57,6 @@
 #include <vector>
 
 #include "libgsp/Signal.h"
-#include "libgsp/spectral/FourierInfo.h"
 #include "libgsp/spectral/GraphFourierTransform.h"
 #include "libgsp/spectral/SpectralTypes.h"
 #include "libgsp/utils/Types.h"
@@ -66,6 +65,10 @@ namespace gsp {
 
 template <class Matrix, class T>
 class GraphSignal;  // libgsp/GraphSignal.h
+
+namespace detail {
+struct BasisReport;
+}
 
 class GSP_API SparseGraphFourier final : public GraphFourierTransform {
 public:
@@ -187,7 +190,7 @@ public:
     std::vector<Eigen::Index> spectralOrder() const override;
 
 private:
-    FourierInfoData basisInfo() const;  // generates the basis if needed, then what it found
+    detail::BasisReport basis() const;  // generates the basis if needed, then what it found
     struct Impl;
     std::unique_ptr<Impl> impl_;
     explicit SparseGraphFourier(std::unique_ptr<Impl> impl);

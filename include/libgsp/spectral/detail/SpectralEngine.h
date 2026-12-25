@@ -2,6 +2,7 @@
 #define LIBGSP_SPECTRAL_SPECTRALENGINE_H
 #pragma once
 
+#include "libgsp/spectral/detail/EngineReport.h"
 #include "libgsp/spectral/detail/FourierConfig.h"
 #include "libgsp/spectral/detail/SpectralTransform.h"
 
@@ -12,7 +13,7 @@ namespace gsp::detail {
 class SpectralEngine : public SpectralTransform {
 public:
     /// What the engine knows about the spectrum and about why it was chosen.
-    virtual const FourierInfoData& info() const = 0;
+    virtual const EngineReport& report() const = 0;
 };
 
 }  // namespace gsp::detail

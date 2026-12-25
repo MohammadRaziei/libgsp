@@ -5,7 +5,7 @@
 #include <Eigen/Core>
 #include <cstdint>
 
-#include "libgsp/spectral/FourierInfo.h"
+#include "libgsp/spectral/SpectralTypes.h"
 
 namespace gsp::detail {
 

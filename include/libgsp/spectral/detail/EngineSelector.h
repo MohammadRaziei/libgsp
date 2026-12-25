@@ -13,7 +13,7 @@ namespace gsp::detail {
 
 /// Chooses the engine for ONE sparse symmetric matrix: the exact ShiftInvertEngine when its memory rule and time model
 /// allow it, the approximate BandEngine otherwise (or when forced by FourierConfig::method).  The chosen engine's
-/// info() tells why.
+/// report() tells why.
 class GSP_API EngineSelector {
 public:
     using SpRow = gsp::sparsematrix;
@@ -25,7 +25,7 @@ public:
     std::unique_ptr<SpectralEngine> select(SpRow M) const;
 
 private:
-    std::unique_ptr<SpectralEngine> bandOn(SpRow M, const FourierInfoData& report) const;
+    std::unique_ptr<SpectralEngine> bandOn(SpRow M, const EngineReport& report) const;
 
     FourierConfig config_;
     bool psd_;

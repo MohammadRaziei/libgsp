@@ -60,8 +60,8 @@ double BandEngine::frameDefect(const Mat& C) {
 
 
 // degree: given, or the smallest one whose frame defect is at most 0.7 * tolerance (graph independent, deterministic)
-BandEngine::BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const FourierInfoData& report)
-    : n_(n), mv_(std::move(mv)), lo_(lo - 1e-9), hi_(hi), matvecNs_(matvecNs), nb_(std::max(2, config.bandCount)), info_(report) {
+BandEngine::BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const EngineReport& known)
+    : n_(n), mv_(std::move(mv)), lo_(lo - 1e-9), hi_(hi), matvecNs_(matvecNs), nb_(std::max(2, config.bandCount)), report_(known) {
     const int degree = config.bandDegree;
     const double tolerance = config.tolerance;
     if (degree > 0) {
@@ -77,9 +77,9 @@ BandEngine::BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs
             if (defect_ <= 0.7 * tolerance || cand >= 4096) break;
         }
     }
-    info_.method = FourierMethod::Band;
-    info_.bandDegree = m_;
-    info_.bandDefect = defect_;
+    report_.method = FourierMethod::Band;
+    report_.band.degree = m_;
+    report_.band.defect = defect_;
 }
 
 BasisReport BandEngine::basisReport() const {

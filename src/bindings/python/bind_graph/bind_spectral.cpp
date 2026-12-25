@@ -9,8 +9,8 @@
 //     f.init()                                  # when the time is spent; forward() and backward() run it if you did not
 //     xhat = f.forward(x);  x = f.backward(xhat)
 // Either kind of graph goes into either class (a SparseGraph into DenseGraphFourier is made dense, a DenseGraph into SparseGraphFourier
-// sparse). GraphFourierTransform is what both are (isinstance): the code that transforms signals does not care which. FourierInfo, what
-// the engine decided and why, is read-only. shift and method are names ("laplacian", "shift_invert": any case, - or _) or the enum
+// sparse). GraphFourierTransform is what both are (isinstance): the code that transforms signals does not care which. What the engine
+// decided and found is read from properties of the transform (f.method, f.reason, f.complete). shift and method are names ("laplacian", "shift_invert": any case, - or _) or the enum
 // itself; an unknown name is a ValueError that lists the right ones.
 // The transform belongs to the matrix as it was when it was made: a graph that changes later does not change it.
 // Vectors and matrices come out as Arrays (buffer protocol, DLPack, .numpy(): graph_kinds.hpp) and go in as a float64 buffer or lists.

@@ -19,25 +19,22 @@ std::unique_ptr<SpectralEngine> EngineSelector::select(SpRow M) const {
     const SpectrumProbe::Interval spectrum = probe.interval(SpectrumProbe::gershgorin(M), psd_, config_.seed);
 
     if (config_.method == FourierMethod::Band) {
-        FourierInfoData report;
-        report.n = n;
-        report.psd = psd_;
-        report.lo = spectrum.lo;
-        report.hi = spectrum.hi;
+        EngineReport report;
+        report.spectrum = {psd_, spectrum.lo, spectrum.hi};
         report.reason = "method forced to Band";
         return bandOn(std::move(M), report);
     }
     auto exact = std::make_unique<ShiftInvertEngine>(std::move(M), config_, psd_, spectrum);
     if (exact->decide() == FourierMethod::ShiftInvert) return exact;
-    const FourierInfoData report = exact->info();  // why the exact engine was refused: fill, windows, time model
+    const EngineReport report = exact->report();  // why the exact engine was refused: fill, windows, time model
     return bandOn(exact->releaseMatrix(), report);
 }
 
-std::unique_ptr<SpectralEngine> EngineSelector::bandOn(SpRow M, const FourierInfoData& report) const {
+std::unique_ptr<SpectralEngine> EngineSelector::bandOn(SpRow M, const EngineReport& report) const {
     const auto matrix = std::make_shared<const SpRow>(std::move(M));
     const double nnz = static_cast<double>(matrix->nonZeros());
     auto matvec = [matrix](const gsp::densevector_t<double>& v, gsp::densevector_t<double>& y) { y.noalias() = (*matrix) * v; };
-    return std::make_unique<BandEngine>(matrix->rows(), matvec, report.lo, report.hi, nnz, config_, report);
+    return std::make_unique<BandEngine>(matrix->rows(), matvec, report.spectrum.lo, report.spectrum.hi, nnz, config_, report);
 }
 
 }  // namespace gsp::detail

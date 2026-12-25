@@ -15,6 +15,13 @@ enum class ShiftType {
     NormalizedLaplacian
 };
 
+
+enum class FourierMethod {
+    Auto,         ///< decide in init() from the factor fill-in and a time model
+    ShiftInvert,  ///< force the exact method (init() throws if the factor would not fit the memory rule)
+    Band          ///< force the approximate band frame
+};
+
 }
 
 #endif //LIBGSP_SPECTRALTYPES_H

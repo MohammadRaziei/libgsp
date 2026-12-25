@@ -19,7 +19,7 @@ public:
 
     /// `matvecNs` is a rough cost of one mat-vec, to decide whether threads pay.  `report` is what the caller already
     /// knows (interval, why the band frame was chosen, ...); the degree and defect are added to it.
-    BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const FourierInfoData& report);
+    BandEngine(Index n, MatVec mv, double lo, double hi, double matvecNs, const FourierConfig& config, const EngineReport& known);
 
     Index size() const override { return n_; }
     Index coefficientCount() override { return static_cast<Index>(nb_) * n_; }
@@ -27,7 +27,7 @@ public:
     Mat backward(const Mat& Xhat) override;
     const Vec& theta() override { return theta_; }
     BasisReport basisReport() const override;
-    const FourierInfoData& info() const override { return info_; }
+    const EngineReport& report() const override { return report_; }
 
 private:
     /// (nb x m) Chebyshev coefficients of the windows
@@ -47,7 +47,7 @@ private:
     Mat C_;
     double defect_ = 0.0;  ///< sup_t |sum_b g_b(t)^2 - 1|: bounds the round-trip and Parseval errors (relative to |x|)
     Vec theta_;            ///< always empty: a band frame has no eigenvalues
-    FourierInfoData info_;
+    EngineReport report_;
 };
 
 }  // namespace gsp::detail

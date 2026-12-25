@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 
+#include "libgsp/spectral/detail/EngineReport.h"
 #include "libgsp/spectral/detail/FourierConfig.h"
 #include "libgsp/spectral/detail/SpectralTransform.h"
 #include "libgsp/spectral/detail/StructuredOperator.h"
@@ -25,9 +26,20 @@ public:
     using Index = Eigen::Index;
     using SpRow = gsp::sparsematrix;
 
+    /// What the exact stages took away, and what was left for the engine.
+    struct Reductions {
+        Index reducedSize = 0;  ///< size of the quotient after the twin reduction
+        Index twinClasses = 0;  ///< twin classes with at least two vertices
+        Index twinVectors = 0;  ///< exact eigenvectors they give
+        Index tinyBlocks = 0;   ///< small connected pieces diagonalized exactly
+        Index tinyVertices = 0;
+        Index engineSize = 0;   ///< 0: everything was analytic
+    };
+
     struct Result {
         std::unique_ptr<SpectralTransform> root;
-        FourierInfoData info;  ///< what the stages decided; the basis fields (kept, complete, ...) are filled in later
+        EngineReport engine;
+        Reductions reductions;
     };
 
     explicit TransformBuilder(const FourierConfig& config) : config_(config) {}
