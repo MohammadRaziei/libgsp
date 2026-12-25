@@ -335,3 +335,22 @@ def test_the_numpy_method_of_a_result_without_numpy_says_what_to_do():
             print("NumPy is not installed" in str(exc))
     """)
     assert out == "True"
+
+
+def test_the_array_type_survives_the_garbage_collector():
+    # the collector used to free the type of Array while one was being made: std::bad_cast, now and then
+    out = _run("""
+        import gc
+        from libgsp import graph, spectral
+        g = graph.DenseGraph(4)
+        g.set_edges([(0, 1, 1.0), (1, 2, 1.0)], directed=False)
+        f = spectral.DenseGraphFourier(g)
+        f.theta()
+        for threshold in range(1, 400):
+            gc.collect()
+            gc.set_threshold(threshold, 1, 1)
+            f.theta()
+            gc.set_threshold(700, 10, 10)
+        print("ok")
+    """)
+    assert out.strip() == "ok"
