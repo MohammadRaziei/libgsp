@@ -23,7 +23,7 @@ Vec3 unit(const Vec3& a) {
 }
 
 struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; int layer = 0; };
-struct Edge { Vec3 a, b; int layer = 0; int source = -1, target = -1; bool directed = false; };
+struct Edge { Vec3 a, b; int layer = 0; int source = -1, target = -1; bool directed = false; double width = 2; };
 struct Stem { Vec3 p, q; Color color; std::string label; double r; int layer = 0; };
 
 struct Scene {
@@ -50,7 +50,7 @@ Scene build(const AxisModel& m) {
                                    n->size > 0 ? n->size : l.style.size, layer});
             } else if (const auto* e = std::get_if<prim::Segment>(&p)) {
                 s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}, layer,
-                                   e->source < 0 ? -1 : first + e->source, e->target < 0 ? -1 : first + e->target, e->directed});
+                                   e->source < 0 ? -1 : first + e->source, e->target < 0 ? -1 : first + e->target, e->directed, e->width > 0 ? e->width : 2.0});
             } else if (const auto* t = std::get_if<prim::Stem>(&p)) {
                 const Vec3 base{t->x, t->y, t->base};
                 const Vec3 d = unit({t->dx, t->dy, t->dz});
@@ -186,7 +186,7 @@ std::string json(const AxisModel& model) {
     }
     o << "],\"edges\":[";
     for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ',' << s.edges[i].layer
-                                                    << ',' << s.edges[i].source << ',' << s.edges[i].target << ',' << (s.edges[i].directed ? 1 : 0) << ']';
+                                                    << ',' << s.edges[i].source << ',' << s.edges[i].target << ',' << (s.edges[i].directed ? 1 : 0) << ',' << num(s.edges[i].width) << ']';
     o << "],\"stems\":[";
     for (size_t i = 0; i < s.stems.size(); ++i) {
         const auto& t = s.stems[i];
@@ -265,10 +265,14 @@ std::string svgBody(const AxisModel& model) {
         }
         o << "\"/>\n";
     }
+    // many edges are drawn translucent, so that the graph stays readable (as in gsp.js)
+    const double opacity = std::max(0.25, std::min(1.0, std::sqrt(200.0 / std::max<std::size_t>(1, s.edges.size()))));
+    o << "<g opacity=\"" << num(opacity) << "\">";
     for (const auto& e : s.edges) {
         const P2 a = map(e.a), b = map(e.b);
-        o << line(a, b, "var(--gsp-edge)", scaleAt(a) + scaleAt(b));  // width 2 at the pivot depth
+        o << line(a, b, "var(--gsp-edge)", e.width * (scaleAt(a) + scaleAt(b)) / 2);
     }
+    o << "</g>";
 
     // nodes and stems, far to near
     struct Item { double depth; std::string svg; };
@@ -282,7 +286,7 @@ std::string svgBody(const AxisModel& model) {
                         escapeHtml(n.tip) + "</title></circle>\n";
         if (!n.text.empty()) {
             // dark text on light fills, white on dark ones
-            g += text(q.x, q.y, n.text, fill.isDark() ? "#ffffff" : "#111827", 14 * f);
+            g += text(q.x, q.y, n.text, fill.isDark() ? "#ffffff" : "#111827", std::min(n.r * 0.9, 14.0 * std::max(1.0, n.r / 16)) * f);
         }
         items.push_back({q.depth, std::move(g)});
     }

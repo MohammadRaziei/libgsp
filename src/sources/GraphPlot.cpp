@@ -75,6 +75,8 @@ struct GraphModel : PlotModel {
     std::array<double, 3> _stem_dir{0, 0, 0};  // 0 => automatic
     bool _show_stems = true;
     std::vector<double> _node_radius;    // empty => automatic
+    double _node_px = 0.0;               // exact radius of every node; 0 => not set
+    double _node_scale = 1.0, _edge_scale = 1.0;
     std::vector<double> _color_at;       // position in the colormap; empty => not set
     double _color_min = 0.0, _color_max = 0.0;
     std::vector<double> _edge_width;     // empty => 2 px
@@ -199,13 +201,41 @@ GraphPlot& GraphPlot::setColormap(ColorStrategy f) {
     return *this;
 }
 
+namespace {
+double positive(double v, const char* what) {
+    if (!(v > 0) || !std::isfinite(v)) throw std::invalid_argument(std::string("GraphPlot::") + what + ": need a positive number");
+    return v;
+}
+}  // namespace
+
+GraphPlot& GraphPlot::setNodeSize(double px) {
+    positive(px, "setNodeSize");
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._node_px = px; m._node_radius.clear(); });
+    return *this;
+}
+
+GraphPlot& GraphPlot::setNodeScale(double factor) {
+    positive(factor, "setNodeScale");
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._node_scale = factor; });
+    return *this;
+}
+
+GraphPlot& GraphPlot::setEdgeScale(double factor) {
+    positive(factor, "setEdgeScale");
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._edge_scale = factor; });
+    return *this;
+}
+
 GraphPlot& GraphPlot::setNodeSize(const Channel& channel) {
     auto& m = model<GraphModel>();
     const auto at = channel.positions(channel.values(numNodes()), ChannelScale::Sqrt);
     const auto [low, high] = channel.rangeOr(3.0, 12.0);
     std::vector<double> radius(at.size());
     for (size_t i = 0; i < at.size(); ++i) radius[i] = low + at[i] * (high - low);
-    m.mutate([&] { m._node_radius = std::move(radius); });
+    m.mutate([&] { m._node_radius = std::move(radius); m._node_px = 0.0; });
     return *this;
 }
 
@@ -264,6 +294,14 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
     std::vector<Primitive> out;
     out.reserve(_edges.size() + _coords.size() * 2);
 
+    const size_t n = _coords.size();
+    const double radius = n <= 10 ? 16.0 : std::max(2.5, 16.0 * std::sqrt(10.0 / static_cast<double>(n)));
+    const double edge_width = 2.0 * std::max(0.5, std::sqrt(radius / 16.0));
+    const auto node_radius = [&](size_t i) {
+        if (_node_px > 0) return _node_px;
+        return (_node_radius.empty() ? radius : _node_radius[i]) * _node_scale;
+    };
+
     for (size_t e = 0; e < _edges.size(); ++e) {
         const auto& [s, t, w] = _edges[e];
         (void)w;
@@ -271,7 +309,7 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
         seg.x0 = _coords[s][0]; seg.y0 = _coords[s][1]; seg.z0 = _coords[s][2];
         seg.x1 = _coords[t][0]; seg.y1 = _coords[t][1]; seg.z1 = _coords[t][2];
         // color left unset: the layer's color decides (renderers draw graph edges in the theme's edge color)
-        seg.width = _edge_width.empty() ? 2.0 : _edge_width[e];
+        seg.width = (_edge_width.empty() ? edge_width : _edge_width[e]) * _edge_scale;
         seg.source = static_cast<int>(s);
         seg.target = static_cast<int>(t);
         seg.directed = _directed;
@@ -300,10 +338,8 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
     }
     const double scale = _signal_scale != 0 ? _signal_scale : max > 0 ? 0.25 * (extent > 0 ? extent : 1.0) / max : 1.0;
 
-    // large graphs get small nodes and no text
-    const size_t n = _coords.size();
+    // large graphs get no text
     const bool labelled = n <= 50;
-    const double radius = n <= 20 ? 16.0 : std::max(3.0, 16.0 * std::sqrt(20.0 / static_cast<double>(n)));
 
     for (uint32_t i = 0; i < _coords.size(); ++i) {
         const double v = has_signal ? _signal[i] : 0.0;
@@ -320,7 +356,7 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
             p.tint = _colormap ? _colormap(_color_at[i]) : viridis(_color_at[i]);
             p.color = *p.tint;
         }
-        p.size = _node_radius.empty() ? radius : _node_radius[i];
+        p.size = node_radius(i);
         if (_tooltip) {
             p.label = _tooltip(i, v, name);
         } else {
@@ -338,7 +374,7 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
             st.on_z = true;
             st.color = Color(0xef, 0x44, 0x44);
             st.width = 3.0;
-            st.offset = _node_radius.empty() ? radius : _node_radius[i];
+            st.offset = node_radius(i);
             if (labelled) st.label = fmtValue(v);
             out.emplace_back(std::move(st));
         }

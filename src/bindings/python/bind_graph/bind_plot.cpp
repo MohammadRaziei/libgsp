@@ -67,6 +67,10 @@ void bind_plots(nb::module_& m) {
     nb::class_<gsp::StemPlot, gsp::Plot>(m, "StemPlot");
 
     nb::class_<GraphPlot, gsp::Plot>(m, "GraphPlot")
+        .def("set_node_size", [](GraphPlot& p, double px) -> GraphPlot& { return p.setNodeSize(px); }, "px"_a,
+             nb::rv_policy::reference)
+        .def("set_node_scale", &GraphPlot::setNodeScale, "factor"_a, nb::rv_policy::reference)
+        .def("set_edge_scale", &GraphPlot::setEdgeScale, "factor"_a, nb::rv_policy::reference)
         .def("set_node_size", [](GraphPlot& p, nb::object v, Range range, std::optional<std::string> scale) -> GraphPlot& {
             return p.setNodeSize(channel_of(v, range, scale));
         }, "values"_a, "range"_a = nb::none(), "scale"_a = nb::none(), nb::rv_policy::reference)

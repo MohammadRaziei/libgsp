@@ -50,6 +50,11 @@ class GSP_API GraphPlot : public PlotHandle<GraphPlot> {
 
     // Data-driven looks (see Channel.h).  The values are read when the setter is called.
     GraphPlot& setNodeSize(const Channel& channel);   // radius 3 .. 12 px, ChannelScale::Sqrt
+    // Node radius and edge width are chosen from the size of the graph. The scales multiply that choice (and any size
+    // channel or edge widths); setNodeSize(px) gives every node exactly this radius and ignores the node scale.
+    GraphPlot& setNodeSize(double px);
+    GraphPlot& setNodeScale(double factor);
+    GraphPlot& setEdgeScale(double factor);
     GraphPlot& setNodeColor(const Channel& channel);  // colormap (default viridis) and its colorbar, ChannelScale::Linear
     // width of an edge (source, target, weight), mapped linearly to [low, high] px
     GraphPlot& setEdgeWidth(const std::function<double(uint32_t, uint32_t, double)>& value, double low = 0.5, double high = 4.0);
