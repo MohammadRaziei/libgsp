@@ -40,7 +40,8 @@ public:
     // inline: every traversal makes one Edge per edge
     Edge(uint32_t source, uint32_t target, double weight = 1.0) : source_(source), target_(target), weight_(weight) {}
     Edge(const gsp::Edge& other) = default;
-    Edge& operator=(const gsp::Edge& other) = delete;
+    // assignable, so that a std::vector<Edge> can be sorted; assigning data never writes into a graph
+    virtual Edge& operator=(const gsp::Edge& other) = default;
     virtual ~Edge() = default;
 
     Edge& operator=(double weight);
@@ -61,7 +62,7 @@ public:
     gsp::Edge detach() const;
 
 protected:
-    const uint32_t source_, target_;
+    uint32_t source_, target_;
     double weight_;
 };
 
@@ -73,11 +74,22 @@ public:
     EdgeRef(uint32_t source, uint32_t target, double weight, gsp::BaseGraph* graph)
         : gsp::Edge(source, target, weight), graph_(graph) {}
     using gsp::Edge::operator=;
+    // a handle is not reassigned: `ref = 2.0` writes a weight, and `ref = edge` does not compile
+    EdgeRef(const EdgeRef&) = default;
+    EdgeRef& operator=(const EdgeRef&) = delete;
 
     void setWeight(double weight) override;
     bool isDetached() const override;
 
 private:
+    // reached only through an Edge&: take the data and let go of the graph, so that a later write cannot
+    // land on an edge this handle was not made for
+    gsp::Edge& operator=(const gsp::Edge& other) noexcept override {
+        gsp::Edge::operator=(other);
+        graph_ = nullptr;
+        return *this;
+    }
+
     gsp::BaseGraph* graph_;
 };
 

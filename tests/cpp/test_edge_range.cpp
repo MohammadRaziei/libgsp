@@ -104,3 +104,25 @@ TEST(EdgeRange, ForEachEdge) {
     EXPECT_TRUE(forEachMatchesIterEdges<gsp::DenseGraph>());
     EXPECT_TRUE(forEachMatchesIterEdges<gsp::EdgeGraph>());
 }
+
+TEST(Edge, VectorOfEdgesCanBeSorted) {
+    gsp::SparseGraph g(4);
+    g.setEdges({{0, 1, 3.0}, {1, 2, 1.0}, {2, 3, 2.0}}, false);
+    auto edges = g.edges();
+    std::sort(edges.begin(), edges.end(), [](const gsp::Edge& a, const gsp::Edge& b) { return a.weight() < b.weight(); });
+    EXPECT_EQ(edges[0].source(), 1u);
+    EXPECT_EQ(edges[2].weight(), 3.0);
+}
+
+TEST(Edge, AssignedHandleIsDetached) {
+    gsp::SparseGraph g(4);
+    g.setEdges({{0, 1, 3.0}}, false);
+    auto it = g.iterEdges();
+    auto ref = it.next();
+    gsp::Edge& as_edge = *ref;
+    as_edge = gsp::Edge(2, 3, 9.0);
+    EXPECT_TRUE(ref->isDetached());
+    *ref = 5.0;
+    EXPECT_EQ(g.edges().size(), 1u);
+    EXPECT_EQ(g.edges()[0].weight(), 3.0);
+}

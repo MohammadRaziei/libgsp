@@ -13,8 +13,8 @@
 static_assert(std::is_base_of_v<gsp::Edge, gsp::EdgeRef>);
 static_assert(std::has_virtual_destructor_v<gsp::Edge>);
 static_assert(std::is_copy_constructible_v<gsp::Edge>);
-// Not assignable: `Edge& e = edge_ref; e = other_edge;` must not compile (it would skip the write-through).
-static_assert(!std::is_copy_assignable_v<gsp::Edge>);
+// An Edge is a value and can be assigned (std::sort); a handle cannot. Through `Edge&` a handle detaches.
+static_assert(std::is_copy_assignable_v<gsp::Edge>);
 static_assert(!std::is_copy_assignable_v<gsp::EdgeRef>);
 // The edge handed out by a non-const generator is an EdgeRef, by a const generator a plain Edge.
 static_assert(std::is_same_v<decltype(std::declval<gsp::EdgeGenerator&>().next()), std::optional<gsp::EdgeRef>>);
