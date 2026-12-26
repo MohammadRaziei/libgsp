@@ -55,7 +55,10 @@ repair-wheel-command = "auditwheel repair --exclude libhttpp.so --exclude libhtt
 
 [tool.cibuildwheel.windows]
 # `import libgsp` finds the DLLs because libgsp/polybind_runtime imports httpp first (a Windows wheel has no rpath).
-repair-wheel-command = "delvewheel repair --exclude libhttpp.dll --exclude libhttpp_utils.dll --exclude liburlparser.dll -w {dest_dir} -v {wheel}"
+# cibuildwheel does not install delvewheel. --ignore-existing: gsp.dll is already in the wheel (libgsp/sdk/bin), so it is
+# neither searched for on PATH nor copied a second time.
+before-build = "pip install delvewheel"
+repair-wheel-command = "delvewheel repair --ignore-existing --exclude libhttpp.dll --exclude libhttpp_utils.dll --exclude liburlparser.dll -w {dest_dir} -v {wheel}"
 
 [tool.cibuildwheel.macos]
 repair-wheel-command = "delocate-wheel --require-archs {delocate_archs} --exclude libhttpp --exclude libhttpp_utils --exclude liburlparser --ignore-missing-dependencies -w {dest_dir} -v {wheel}"
