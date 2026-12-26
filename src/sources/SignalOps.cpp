@@ -1,6 +1,6 @@
 #include "libgsp/algorithms/SignalOps.h"
 
-#include <Eigen/SparseCholesky>
+#include <Eigen/IterativeLinearSolvers>
 
 #include <cmath>
 #include <stdexcept>
@@ -13,10 +13,10 @@ void checkSize(const BaseGraph& graph, const Signal<double>& x) {
     if (graph.numNodes() != x.size()) throw std::invalid_argument("the signal needs one sample per node of the graph");
 }
 
-// the symmetric weight matrix of a graph the Laplacian is defined for
-sparsematrix undirectedWeights(const BaseGraph& graph) {
+// the symmetric weight matrix of a graph the Laplacian is defined for (see BaseGraph::sparseWeights)
+const sparsematrix& undirectedWeights(const BaseGraph& graph, sparsematrix& storage) {
     if (graph.isDirected()) throw std::invalid_argument("an undirected graph is needed");
-    sparsematrix weights = graph.to<SparseGraph>().weights();
+    const sparsematrix& weights = graph.sparseWeights(storage);
     for (Eigen::Index k = 0; k < weights.outerSize(); ++k) {
         for (sparsematrix::InnerIterator it(weights, k); it; ++it) {
             if (it.value() < 0) throw std::invalid_argument("non-negative weights are needed");
@@ -29,7 +29,8 @@ sparsematrix undirectedWeights(const BaseGraph& graph) {
 template <typename Term>
 double sumOverEdges(const BaseGraph& graph, const Signal<double>& x, Term term) {
     checkSize(graph, x);
-    const sparsematrix weights = undirectedWeights(graph);
+    sparsematrix storage;
+    const sparsematrix& weights = undirectedWeights(graph, storage);
     const auto values = x.masked();
     double sum = 0.0;
     for (Eigen::Index k = 0; k < weights.outerSize(); ++k) {
@@ -59,7 +60,8 @@ double totalVariation(const BaseGraph& graph, const Signal<double>& x) {
 
 Signal<double> interpolate(const BaseGraph& graph, const Signal<double>& x) {
     checkSize(graph, x);
-    const sparsematrix weights = undirectedWeights(graph);
+    sparsematrix storage;
+    const sparsematrix& weights = undirectedWeights(graph, storage);
     const auto n = static_cast<Eigen::Index>(x.size());
 
     // unknowns: the missing nodes that reach a present one; only for them is the linear system definite
@@ -100,9 +102,12 @@ Signal<double> interpolate(const BaseGraph& graph, const Signal<double>& x) {
     Eigen::SparseMatrix<double> system(m, m);
     system.setFromTriplets(entries.begin(), entries.end());
 
-    const Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>> solver(system);
-    if (solver.info() != Eigen::Success) throw std::runtime_error("interpolate: factorisation failed");
+    // conjugate gradient (diagonal preconditioner): no fill-in, so the memory stays linear in nodes and edges
+    Eigen::ConjugateGradient<Eigen::SparseMatrix<double>, Eigen::Lower | Eigen::Upper> solver;
+    solver.setTolerance(1e-12);
+    solver.compute(system);
     const Eigen::VectorXd solution = solver.solve(rhs);
+    if (solver.info() != Eigen::Success) throw std::runtime_error("interpolate: conjugate gradient did not converge");
     for (Eigen::Index row = 0; row < m; ++row) out.set(static_cast<int>(nodes[row]), solution(row));
     return out;
 }

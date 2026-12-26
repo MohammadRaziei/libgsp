@@ -65,6 +65,11 @@ void gsp::BaseGraph::setIsDirectedUnsafe(bool is_directed) {
     this->is_directed_ = is_directed;
 }
 
+const gsp::sparsematrix& gsp::BaseGraph::sparseWeights(gsp::sparsematrix& storage) const {
+    storage = to<gsp::SparseGraph>().weights();
+    return storage;
+}
+
 gsp::Signal<double> gsp::BaseGraph::applyShift(const gsp::Signal<double>& x, gsp::ShiftType type) const {
     return to<gsp::SparseGraph>().applyShift(x, type);
 }

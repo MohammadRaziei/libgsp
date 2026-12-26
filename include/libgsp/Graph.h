@@ -75,6 +75,7 @@ public:
     Matrix laplacian() const;
 
     gsp::Signal<double> applyShift(const gsp::Signal<double>& x, gsp::ShiftType type) const override;
+    const gsp::sparsematrix& sparseWeights(gsp::sparsematrix& storage) const override;
 
     // ONLY these are float_of-based (matrix_float_t)
     normalized_matrix normalizedLaplacian() const;
@@ -334,6 +335,20 @@ gsp::Graph<gsp::densematrix_t<gsp::types::elem_t<Matrix>>> gsp::Graph<Matrix>::t
 template <class Matrix>
 typename gsp::Graph<Matrix>::densevector gsp::Graph<Matrix>::degrees() const {
     return gsp::matrix::degrees(weights_);
+}
+
+template <class Matrix>
+const gsp::sparsematrix& gsp::Graph<Matrix>::sparseWeights(gsp::sparsematrix& storage) const {
+    if constexpr (std::is_same_v<Matrix, gsp::sparsematrix>) {
+        return weights_;
+    } else {
+        if constexpr (std::is_base_of_v<Eigen::SparseMatrixBase<Matrix>, Matrix>) {
+            storage = weights_.template cast<gsp::sparsematrix::Scalar>();
+        } else {
+            storage = weights_.template cast<gsp::sparsematrix::Scalar>().sparseView();
+        }
+        return storage;
+    }
 }
 
 template <class Matrix>

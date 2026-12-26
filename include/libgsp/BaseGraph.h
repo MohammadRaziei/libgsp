@@ -14,6 +14,7 @@
 
 #include "VertexGraph.h"
 #include "libgsp/spectral/SpectralTypes.h"
+#include "libgsp/utils/Types.h"
 
 #define GSP_IS_DIRECTED_DEFAULT true
 
@@ -120,6 +121,10 @@ class GSP_API gsp::BaseGraph : public gsp::VertexGraph {
     // S x for the shift operator of `type` (see algorithms/SignalOps.h). This version converts to a sparse graph;
     // a graph that holds its matrix overrides it.
     virtual gsp::Signal<double> applyShift(const gsp::Signal<double>& x, gsp::ShiftType type) const;
+
+    // The weight matrix in sparse form, without a copy when the graph already holds one; otherwise it is built
+    // into `storage`, which has to outlive the returned reference.
+    virtual const gsp::sparsematrix& sparseWeights(gsp::sparsematrix& storage) const;
 
     virtual gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const = 0;
     virtual gsp::EdgeGenerator iterEdges(double thresh = 0.0) = 0;

@@ -46,3 +46,24 @@ TEST(SignalOps, RejectsDirectedGraphsAndWrongSizes) {
     EXPECT_THROW(gsp::interpolate(graph, x), std::invalid_argument);
     EXPECT_THROW(gsp::shift(graph, gsp::Signal<double>({1})), std::invalid_argument);
 }
+
+TEST(SignalOps, SparseGraphLendsItsWeightMatrix) {
+    const auto graph = pathGraph<gsp::SparseGraph>();
+    gsp::sparsematrix storage;
+    EXPECT_EQ(&graph.sparseWeights(storage), &graph.weights());
+}
+
+TEST(SignalOps, InterpolationConvergesOnALongChain) {
+    const uint32_t n = 2000;
+    gsp::SparseGraph graph(n);
+    std::vector<gsp::Edge> edges;
+    for (uint32_t i = 0; i + 1 < n; ++i) edges.push_back({i, i + 1, 1.0});
+    graph.setEdges(edges, false);
+
+    gsp::Signal<double> x(n);
+    for (uint32_t i = 1; i + 1 < n; ++i) x.setMask(i, false);
+    x.set(static_cast<int>(n - 1), static_cast<double>(n - 1));
+
+    const auto filled = gsp::interpolate(graph, x);  // the harmonic fill of a chain is a straight line
+    for (uint32_t i = 0; i < n; i += 97) EXPECT_NEAR(*filled.get(i), static_cast<double>(i), 1e-6);
+}
