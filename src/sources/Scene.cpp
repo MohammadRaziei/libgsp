@@ -159,7 +159,9 @@ bool planeNormal(const std::vector<Vec3>& pts, Vec3& n) {
     return true;
 }
 
-std::string legendJson(const AxisModel& m, bool scene) {
+// In a scene, a graph and its signal get one entry each: the graph in its node colour, the signal in the stem colour
+// (entry -(layer + 1), which hides the stems only).
+static std::string legendEntries(const AxisModel& m, bool scene, const Scene* drawn) {
     std::string o = "[";
     bool first = true;
     for (size_t i = 0; i < m.layers.size(); ++i) {
@@ -168,12 +170,22 @@ std::string legendJson(const AxisModel& m, bool scene) {
         const std::string color = l.style.color ? l.style.color->toHex()
                                   : scene       ? std::string("#22b8d6")
                                                 : "var(--gsp-c" + std::to_string(i % 8) + ")";
-        const std::string label = !l.label.empty() ? l.label : scene ? std::string("signal") : "plot " + std::to_string(i + 1);
+        const int layer = static_cast<int>(i);
+        const bool graph = drawn && std::any_of(drawn->nodes.begin(), drawn->nodes.end(), [&](const Node& n) { return n.layer == layer; });
+        const std::string label = !l.label.empty() ? l.label : graph ? std::string("graph") : "plot " + std::to_string(i + 1);
         o += std::string(first ? "" : ",") + "{\"i\":" + std::to_string(i) + ",\"label\":" + quote(label) + ",\"color\":" + quote(color) + "}";
         first = false;
+        if (!drawn) continue;
+        for (const Stem& t : drawn->stems) {
+            if (t.layer != layer) continue;
+            o += ",{\"i\":" + std::to_string(-(layer + 1)) + ",\"label\":\"signal\",\"color\":" + quote(t.color.toHex()) + "}";
+            break;
+        }
     }
     return o + "]";
 }
+
+std::string legendJson(const AxisModel& model, bool scene) { return legendEntries(model, scene, nullptr); }
 
 std::string json(const AxisModel& model) {
     const Scene s = build(model);
@@ -196,7 +208,7 @@ std::string json(const AxisModel& model) {
     o << "],\"barMax\":" << num(s.barMax) << ",\"barMin\":" << num(s.barMin) << ",\"bar\":[";
     for (size_t i = 0; i < s.bar.size(); ++i) o << (i ? "," : "") << quote(s.bar[i].toHex());
     o << "],\"ui\":{\"toolbar\":\"" << (model.spec.toolbar ? (*model.spec.toolbar ? "on" : "off") : "auto") << "\",\"legend\":" << (model.spec.legend ? "true" : "false")
-      << ",\"legendPos\":\"" << toString(model.spec.legendPosition) << "\",\"entries\":" << legendJson(model, true) << "}}";
+      << ",\"legendPos\":\"" << toString(model.spec.legendPosition) << "\",\"entries\":" << legendEntries(model, true, &s) << "}}";
     return o.str();
 }
 

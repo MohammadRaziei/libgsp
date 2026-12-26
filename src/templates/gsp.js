@@ -118,53 +118,69 @@
     // An edge is cut into pieces that are depth sorted with the stems and the nodes. It starts and ends on the surface
     // of its balls, not at their centres.
     var PIECES = 16;
-    function addEdge(e, line, head) {
-      var p = e[0].slice(), q = e[1].slice(), v = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], len = Math.hypot(v[0], v[1], v[2]);
-      var r0 = e[3] >= 0 ? d.nodes[e[3]].r / cam.k : 0, r1 = e[4] >= 0 ? d.nodes[e[4]].r / cam.k : 0;
-      if (len > r0 + r1) {
-        for (var c = 0; c < 3; c++) { p[c] += v[c] / len * r0; q[c] -= v[c] / len * r1; }
-        var from = map(p), to = map(q), c0 = map(e[0]), c1 = map(e[1]);  // keep the sideways offset of two-way edges
-        line.a = [from[0] + line.a[0] - c0[0], from[1] + line.a[1] - c0[1], from[2], from[3]];
-        if (!head) line.b = [to[0] + line.b[0] - c1[0], to[1] + line.b[1] - c1[1], to[2], to[3]];
+    function plus(p, q, k) { return [p[0] + q[0] * k, p[1] + q[1] * k, p[2] + q[2] * k]; }
+    function unit(v) { var l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+    function across(u) {  // a unit vector perpendicular to u, in the graph plane if possible
+      return unit(Math.hypot(u[0], u[1]) > 1e-6 ? [u[1], -u[0], 0] : [0, u[2], -u[1]]);
+    }
+    // The arrow head is a solid cone in the scene, so it turns, foreshortens and shades like everything else.
+    function addCone(base, tip, radius, colour, alpha) {
+      var u = unit(plus(tip, base, -1)), e1 = across(u), N = 14, faces = [];
+      var e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
+      var h = Math.hypot(tip[0] - base[0], tip[1] - base[1], tip[2] - base[2]);
+      function radial(a) { return plus(plus([0, 0, 0], e1, Math.cos(a)), e2, Math.sin(a)); }
+      function face(a, b, c, normal) {
+        var pa = map(a), pb = map(b), pc = map(c), n = unit(rotate(normal, cam.az, cam.el));
+        var lit = Math.max(0, -0.5 * n[0] + 0.6 * n[1] + 0.62 * n[2]), p = [pa, pb, pc, pa];
+        var s = [{ k: 'poly', p: p, c: colour, a: alpha }, { k: 'poly', p: p, c: '#000000', a: 0.55 * (1 - Math.min(1, lit)) * alpha }];
+        if (lit > 0.7) s.push({ k: 'poly', p: p, c: '#ffffff', a: 0.45 * Math.pow(lit, 6) * alpha });
+        faces.push({ z: (pa[2] + pb[2] + pc[2]) / 3, s: s });
       }
-      function at(t) { return [0, 1, 2, 3].map(function (c) { return line.a[c] + (line.b[c] - line.a[c]) * t; }); }
+      for (var i = 0; i < N; i++) {
+        var a0 = 2 * Math.PI * i / N, a1 = 2 * Math.PI * (i + 1) / N, m = radial((a0 + a1) / 2);
+        var p0 = plus(base, radial(a0), radius), p1 = plus(base, radial(a1), radius);
+        face(tip, p0, p1, plus(plus([0, 0, 0], m, h), u, radius));
+        face(base, p1, p0, [-u[0], -u[1], -u[2]]);
+      }
+      faces.sort(function (a, b) { return a.z - b.z; });
+      items.push({ z: map(plus(base, u, h / 2))[2] + 1e-6, s: faces.reduce(function (all, x) { return all.concat(x.s); }, []) });
+    }
+    // An edge is cut into pieces that are depth sorted with the stems and the nodes. It runs from surface to surface
+    // of its balls; u->v and v->u run side by side.
+    var PIECES = 16;
+    function addEdge(e, line) {
+      var v = plus(e[1], e[0], -1), len = Math.hypot(v[0], v[1], v[2]);
+      if (!len) return;
+      var u = unit(v), r0 = e[3] >= 0 ? d.nodes[e[3]].r / cam.k : 0, r1 = e[4] >= 0 ? d.nodes[e[4]].r / cam.k : 0;
+      var twin = e[5] && d.edges.some(function (o) { return o[3] === e[4] && o[4] === e[3]; });
+      var side = twin ? 0.45 * Math.min(r0, r1) : 0, off = across(u);
+      var p = plus(e[0], off, side), q = plus(e[1], off, side);
+      var t0 = Math.sqrt(Math.max(0, r0 * r0 - side * side)), t1 = Math.sqrt(Math.max(0, r1 * r1 - side * side));
+      if (len > t0 + t1) { p = plus(p, u, t0); q = plus(q, u, -t1); }
+      if (e[5] && e[4] >= 0) {
+        var h = Math.min(0.875 * r1, 0.45 * Math.max(0, len - t0 - t1)), tip = q;
+        q = plus(tip, u, -h);
+        if (h > 0) addCone(q, tip, 0.43 * h, line.c, line.o != null ? line.o : 1);
+      }
+      var w = plus(q, p, -1);
       for (var i = 0; i < PIECES; i++) {
-        var a = at(i / PIECES), b = at((i + 1) / PIECES);
-        items.push({ z: (a[2] + b[2]) / 2, s: [{ k: 'line', a: a, b: b, c: line.c, w: line.w, o: line.o }] });
-      }
-      if (head) {
-        head.c = line.c; head.a = line.o != null ? line.o : 1;
-        items.push({ z: line.b[2] + 1e-6, s: [head] });
+        var a = map(plus(p, w, i / PIECES)), b = map(plus(p, w, (i + 1) / PIECES));
+        items.push({ z: (a[2] + b[2]) / 2, s: [{ k: 'line', a: a, b: b, c: line.c, w: line.w * (a[3] + b[3]) / 2, o: line.o }] });
       }
     }
     var thin = Math.max(0.25, Math.min(1, Math.sqrt(200 / Math.max(1, d.edges.length))));  // many edges: translucent
     d.edges.forEach(function (e) {
       if (!shown(e[2])) return;
-      var line = { k: 'line', a: map(e[0]), b: map(e[1]), c: 'var(--gsp-edge)', w: e[6] || 2, o: thin };
-      var depthScale = (line.a[3] + line.b[3]) / 2, head = null;
-      if (e[5] && e[4] >= 0) {  // directed: an arrow head that ends on the surface of the target ball
-        var a = line.a, b = line.b, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        var ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
-        if (d.edges.some(function (o) { return o[3] === e[4] && o[4] === e[3]; })) {  // u->v and v->u side by side
-          a = [a[0] - uy * 5 * a[3], a[1] + ux * 5 * a[3], a[2], a[3]];
-          b = [b[0] - uy * 5 * b[3], b[1] + ux * 5 * b[3], b[2], b[3]];
-        }
-        var r = d.nodes[e[4]].r * b[3], size = Math.max(4, 0.875 * d.nodes[e[4]].r) * b[3], half = 0.43 * size;
-        var tip = [b[0] - ux * r, b[1] - uy * r], x = tip[0] - ux * size, y = tip[1] - uy * size;
-        line.a = a; line.b = [x, y, b[2], b[3]];
-        head = { k: 'poly', p: [tip, [x - uy * half, y + ux * half], [x + uy * half, y - ux * half], tip] };
-      }
+      var line = { c: 'var(--gsp-edge)', w: e[6] || 2, o: thin };
       if (f != null && (e[3] === f || e[4] === f)) {
         near[e[3]] = near[e[4]] = true;
         line.c = !e[5] ? 'var(--gsp-fg)' : e[3] === f ? '#f97316' : '#8b5cf6';  // directed: out orange, in violet
         line.w *= 1.5;
         line.o = 1;
-        line.w *= depthScale;
-      } else {
-        if (f != null) line.o = 0.12;
-        line.w *= depthScale;
+      } else if (f != null) {
+        line.o = 0.12;
       }
-      addEdge(e, line, head);
+      addEdge(e, line);
     });
     function fade(i) { return f == null || near[i] ? 1 : 0.15; }
     function haze(s) { return Math.max(0.7, Math.min(1, 1 - (1 - s) * 2)); }
@@ -174,7 +190,7 @@
       items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
     });
     d.stems.forEach(function (t) {
-      if (!shown(t.l)) return;
+      if (!shown(t.l) || !shown(-(t.l + 1))) return;
       var a = map(t.p), h = upright(t), b = h == null ? map(t.q) : [a[0], a[1] - h * cam.k * a[3], a[2], a[3]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
       if (len < 2) return;
       var ux = dx / len, uy = dy / len, ra = t.r * a[3], to = [b[0] + ux * t.r * b[3], b[1] + uy * t.r * b[3]];

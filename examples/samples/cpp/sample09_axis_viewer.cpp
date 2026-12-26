@@ -1,7 +1,7 @@
 // Sample 09 - the interactive plot viewer: toolbar, legend, zoom/pan, 3D camera.
 //
 // Builds three figures, writes each to an HTML file in the temp folder and serves them on port 8085:
-//   1. a graph with a signal: 3D scene (drag = rotate, wheel = zoom), legend entry "signal"
+//   1. a graph with a signal: 3D scene (drag = rotate, wheel = zoom), legend entries "graph" and "signal"
 //   2. a 2D line + scatter plot: wheel = zoom, drag = pan, double click = reset, legend with two entries
 //   3. the same 2D plot with the toolbar and the legend switched off
 #include <cmath>
@@ -39,7 +39,7 @@ int main() {
         printf("graph: %u nodes, %lu edges\n", graph.numNodes(), graph.edges().size());
 
         gsp::Axis& ax = graph_fig.subplot(0);
-        ax.graph(graph).setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
+        ax.graph(graph);
         ax.setView("webgl");  // 3D viewer (drag = rotate, wheel = zoom)
     }
     {
@@ -51,7 +51,7 @@ int main() {
         graph.setCoords(coords);
 
         gsp::Axis& ax = graph_fig.subplot(1);
-        ax.graph(graph, signal).setLabel("signal");  // legend text; unlabeled graphs show "signal" anyway
+        ax.graph(graph, signal);
         ax.setView("svg");  // 3D viewer (drag = rotate, wheel = zoom)
     }
 
