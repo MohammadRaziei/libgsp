@@ -216,7 +216,7 @@
       items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
     });
     d.stems.forEach(function (t) {
-      if (!shown(t.l) || !shown(-(t.l + 1))) return;
+      if (!shown(-(t.l + 1))) return;
       var a = map(t.p), h = upright(t), b = h == null ? map(t.q) : [a[0], a[1] - h * cam.k * a[3], a[2], a[3]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
       if (len < 2) return;
       var ux = dx / len, uy = dy / len, ra = t.r * a[3], to = [b[0] + ux * t.r * b[3], b[1] + uy * t.r * b[3]];
@@ -344,6 +344,7 @@
     box.style.cssText = 'display:flex;gap:2px;font:12px system-ui,sans-serif;color:var(--gsp-fg);' + (outside
       ? 'flex-direction:row;flex-wrap:wrap;justify-content:center;padding:2px 6px'
       : 'position:absolute;z-index:2;flex-direction:column;padding:4px 6px;border:1px solid var(--gsp-btn-line);border-radius:6px;background:var(--gsp-bg);opacity:.92');
+    var items = {};  // entry number -> a function that redraws its button
     entries.forEach(function (e) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -354,10 +355,16 @@
       var t = document.createElement('span');
       t.textContent = e.label;
       b.appendChild(sw); b.appendChild(t);
-      b.onclick = function () {
-        hidden[e.i] = !hidden[e.i];
+      items[e.i] = function () {
         b.style.opacity = hidden[e.i] ? '0.4' : '1';
         t.style.textDecoration = hidden[e.i] ? 'line-through' : 'none';
+      };
+      b.onclick = function () {
+        hidden[e.i] = !hidden[e.i];
+        // a graph takes its signal (entry -(i + 1)) with it; the signal entry only changes itself
+        var signal = -(e.i + 1);
+        if (e.i >= 0 && items[signal]) { hidden[signal] = hidden[e.i]; items[signal](); }
+        items[e.i]();
         onChange(hidden);
       };
       box.appendChild(b);
