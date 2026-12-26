@@ -32,6 +32,20 @@ namespace {
 
 using Range = std::optional<std::pair<double, double>>;
 
+// The page of a figure, self-contained, in a frame of its own so that its CSS and scripts stay out of the notebook.
+std::string notebook_html(const gsp::Figure& figure) {
+    gsp::RenderContext context;
+    context.assetMode = gsp::AssetMode::Inline;
+    std::string page;
+    for (const char c : figure.render(context)) {
+        if (c == '&') page += "&amp;";
+        else if (c == '"') page += "&quot;";
+        else page += c;
+    }
+    const auto height = 460 * figure.rows();
+    return "<iframe style=\"width:100%;border:0;height:" + std::to_string(height) + "px\" srcdoc=\"" + page + "\"></iframe>";
+}
+
 gsp::Channel channel_of(const nb::object& values, const Range& range, const std::optional<std::string>& scale) {
     auto make = [&]() -> gsp::Channel {
         gsp::Signal<double>* signal = nullptr;
@@ -99,13 +113,28 @@ void bind_plots(nb::module_& m) {
         .def("stem", [](gsp::Axis& a, Values x, Values y, Values z) {
             return a.stem(std::move(x), std::move(y), std::move(z));
         }, "x"_a, "y"_a, "z"_a = Values{})
-        .def("graph", [](gsp::Axis& a, const gsp::BaseGraph& g) { return a.graph(g); }, "graph"_a)  // any kind
+        .def("graph", [](gsp::Axis& a, const gsp::BaseGraph& g, const nb::object& signal) {
+            if (signal.is_none()) return a.graph(g);
+            if (nb::isinstance<gsp::Signal<double>>(signal)) return a.graph(g, nb::cast<const gsp::Signal<double>&>(signal));
+            if (nb::isinstance<gsp::Signal<float>>(signal))
+                return a.graph(g, nb::cast<const gsp::Signal<float>&>(signal).astype<double>());
+            throw nb::type_error("signal is a SignalFloat or a SignalDouble");
+        }, "graph"_a, "signal"_a = nb::none())  // any kind of graph
+        .def("set_title", &gsp::Axis::setTitle, "title"_a, nb::rv_policy::reference)
+        .def("set_x_label", &gsp::Axis::setXLabel, "label"_a, nb::rv_policy::reference)
+        .def("set_y_label", &gsp::Axis::setYLabel, "label"_a, nb::rv_policy::reference)
+        .def("set_z_label", &gsp::Axis::setZLabel, "label"_a, nb::rv_policy::reference)
         .def("clear", &gsp::Axis::clear, nb::rv_policy::reference);
 
     nb::class_<gsp::Figure>(m, "Figure")
         .def(nb::init<const std::string&>(), "title"_a = "")
         .def("subplot", [](gsp::Figure& f, std::uint32_t i) -> gsp::Axis& { return f.subplot(i); }, "index"_a = 0,
              nb::rv_policy::reference_internal)
+        .def("subplot", [](gsp::Figure& f, std::uint32_t r, std::uint32_t c) -> gsp::Axis& { return f.subplot(r, c); },
+             "row"_a, "col"_a, nb::rv_policy::reference_internal)
+        .def("set_title", &gsp::Figure::setTitle, "title"_a, nb::rv_policy::reference)
+        .def("set_subplot", &gsp::Figure::setSubplot, "rows"_a, "cols"_a, nb::rv_policy::reference)
+        .def("_repr_html_", &notebook_html)
         .def("render", [](const gsp::Figure& f) { return f.render(); })
         .def("save_html", &gsp::Figure::saveHtml, "path"_a);
 

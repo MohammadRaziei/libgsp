@@ -75,7 +75,7 @@
 - [ ] ثبت `SvgPlot`، `GraphPlot` و سه View داخلی با **همان registryها** (dogfooding)
 - [ ] API ی JS: `gsp.registerPrimitive`، `gsp.on("mounted")`، `gsp.setTooltip`
 - [ ] trampoline های nanobind برای `Plot` و `AxisRenderer`؛ گرفتن GIL در callbackها
-- [ ] `_repr_html_` برای Jupyter
+- [x] `_repr_html_` برای Jupyter (فقط با تست محتوا؛ در خود Jupyter باز نشده)
 - [ ] (بعداً) پلاگین runtime با `extern "C" gsp_register`
 
 ---

@@ -72,3 +72,16 @@ def test_a_plot_outlives_the_axis_that_dropped_it():
     assert line.label() == "kept"
     assert type(ax.scatter([0], [1])) is plot.ScatterPlot
     assert type(ax.stem([0], [1])) is plot.StemPlot
+
+
+def test_signal_titles_subplots_and_notebook():
+    g = ring(graph.SparseGraph)
+    values = [float(i) for i in range(g.num_nodes)]
+    fig = plot.Figure().set_title("demo").set_subplot(1, 2)
+    fig.subplot(0, 0).set_title("double").graph(g, graph.SignalDouble(values))
+    fig.subplot(0, 1).set_x_label("x").graph(g, graph.SignalFloat(values))
+    html = fig._repr_html_()
+    assert html.startswith("<iframe") and html.endswith("</iframe>")
+    assert html.count('"') == 4  # the quotes of the page are escaped
+    with pytest.raises(TypeError):
+        fig.subplot(0, 0).graph(g, values)
