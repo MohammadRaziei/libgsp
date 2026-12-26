@@ -1,7 +1,7 @@
 //
-// Filters: the shape of h(lambda), independent of any graph.  They are applied by ChebyshevOperator.
+// Filters: the shape of h(lambda), independent of any graph.  They are applied by GraphFilter.
 //
-// A filter holds K kernels (MexicanHat: one per scale) and no graph data: memory O(K).
+// A bank holds K kernels (MexicanHat: one per scale) and no graph data: memory O(K).
 // lambda is an eigenvalue of the matrix the filter is applied to, lmax the largest one.
 // Heat and Tikhonov assume lambda >= 0 (a laplacian).  On a matrix with negative eigenvalues (weights) heat grows,
 // and tikhonov has a pole at lambda = -1 / gamma.
@@ -11,52 +11,52 @@
 #define LIBGSP_FILTERS_FILTERS_H
 #pragma once
 
-// gsp::filters follows gsp::graphs: the main parameters go to the constructor, the secondary ones are setters,
-// and build() creates the filter.
+// gsp::filters follows gsp::graphs: the main parameters go to the constructor, the secondary ones are setters.
+// A generator converts to a FilterBank by itself; build() is only needed to hold the bank in an `auto` variable.
 //
-//   auto h = gsp::filters::Heat(0.5).setNormalized(true).build();
-//   auto w = gsp::filters::MexicanHat({1.0, 4.0}).build();
+//   gsp::filters::GraphFilter f(l, gsp::filters::Meyer(5));
+//   gsp::filters::FilterBank h = gsp::filters::Heat(0.5).setNormalized(true);
+//
+// A kernel is h(lambda, lmax, lmin): [lmin, lmax] holds the spectrum of the matrix (lmin = 0 for a laplacian).
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include <Eigen/Core>
+
 namespace gsp::filters {
 
-/// A user-defined spectral kernel h(lambda).
-using Kernel = std::function<double(double)>;
+/// One spectral kernel h(lambda, lmax, lmin).
+using FilterKernel = std::function<double(double lambda, double lmax, double lmin)>;
 
-/// A bank of one or more kernels.  lmax is passed at evaluation time, for the kernels that depend on it.
-class Filter {
-public:
-    using Response = std::function<double(double lambda, double lmax)>;
-
-    explicit Filter(std::vector<Response> responses) : responses_(std::move(responses)) {
-        if (responses_.empty()) throw std::invalid_argument("Filter: at least one kernel is needed.");
-    }
-
-    explicit Filter(const Kernel& kernel)
-        : Filter(std::vector<Response>{[kernel](double l, double) { return kernel(l); }}) {}
-
-    std::size_t size() const { return responses_.size(); }
-    double response(std::size_t i, double lambda, double lmax) const { return responses_.at(i)(lambda, lmax); }
-
-private:
-    std::vector<Response> responses_;
-};
+/// One or more kernels.
+using FilterBank = std::vector<FilterKernel>;
 
 // ---- base class ----
 
 class FilterGenerator {
 public:
     virtual ~FilterGenerator() = default;
-    [[nodiscard]] Filter build() const { return Filter(responses()); }
+
+    [[nodiscard]] FilterBank build() const { return kernels(); }
+    operator FilterBank() const { return build(); }
+
+    /// h_i(lambdas(r)) in row r, column i: ready to plot.
+    Eigen::MatrixXd response(const Eigen::VectorXd& lambdas, double lmax, double lmin = 0.0) const {
+        const FilterBank bank = build();
+        Eigen::MatrixXd out(lambdas.size(), static_cast<Eigen::Index>(bank.size()));
+        for (Eigen::Index r = 0; r < lambdas.size(); ++r)
+            for (std::size_t i = 0; i < bank.size(); ++i) out(r, static_cast<Eigen::Index>(i)) = bank[i](lambdas(r), lmax, lmin);
+        return out;
+    }
 
 protected:
     FilterGenerator() = default;
-    [[nodiscard]] virtual std::vector<Filter::Response> responses() const = 0;
+    [[nodiscard]] virtual FilterBank kernels() const = 0;
 };
 
 // ---- filters ----
@@ -74,8 +74,8 @@ public:
     }
 
 protected:
-    [[nodiscard]] std::vector<Filter::Response> responses() const override {
-        return {[tau = tau_, normalized = normalized_](double l, double lmax) {
+    [[nodiscard]] FilterBank kernels() const override {
+        return {[tau = tau_, normalized = normalized_](double l, double lmax, double) {
             return std::exp(-tau * (normalized && lmax > 0.0 ? l / lmax : l));
         }};
     }
@@ -95,10 +95,10 @@ public:
     }
 
 protected:
-    [[nodiscard]] std::vector<Filter::Response> responses() const override {
-        std::vector<Filter::Response> out;
+    [[nodiscard]] FilterBank kernels() const override {
+        FilterBank out;
         for (const double t : scales_)
-            out.emplace_back([t](double l, double) { return t * l * std::exp(-t * l); });
+            out.emplace_back([t](double l, double, double) { return t * l * std::exp(-t * l); });
         return out;
     }
 
@@ -114,12 +114,79 @@ public:
     }
 
 protected:
-    [[nodiscard]] std::vector<Filter::Response> responses() const override {
-        return {[gamma = gamma_](double l, double) { return 1.0 / (1.0 + gamma * l); }};
+    [[nodiscard]] FilterBank kernels() const override {
+        return {[gamma = gamma_](double l, double, double) { return 1.0 / (1.0 + gamma * l); }};
     }
 
 private:
     double gamma_;
+};
+
+// ---- tight frames ----
+// sum_i h_i(lambda)^2 = 1 on [lmin, lmax] (Meyer assumes lmin = 0), so synthesis() inverts analysis(), up to the Chebyshev approximation error.
+
+/// `bands` itersine windows with centers equally spaced on [lmin, lmax], each overlapping its neighbours.
+class Itersine : public FilterGenerator {
+public:
+    explicit Itersine(int bands) : bands_(bands) {
+        if (bands < 2) throw std::invalid_argument("Itersine: at least two bands are needed.");
+    }
+
+protected:
+    [[nodiscard]] FilterBank kernels() const override {
+        FilterBank out;
+        for (int i = 0; i < bands_; ++i)
+            out.emplace_back([i, bands = bands_](double l, double lmax, double lmin) {
+                if (lmax <= lmin) return i == 0 ? 1.0 : 0.0;
+                const double pi = std::acos(-1.0);
+                const double u = std::abs((l - lmin) / (lmax - lmin) * (bands - 1) - i);  // distance to the center, in spacings
+                if (u >= 1.0) return 0.0;
+                const double c = std::cos(0.5 * pi * u);
+                return std::sin(0.5 * pi * c * c);
+            });
+        return out;
+    }
+
+private:
+    int bands_;
+};
+
+/// Meyer wavelets with dyadic scales: kernel 0 is the low-pass, the others are band-passes, the last one reaches lmax.
+class Meyer : public FilterGenerator {
+public:
+    explicit Meyer(int bands) : bands_(bands) {
+        if (bands < 2) throw std::invalid_argument("Meyer: at least two bands are needed.");
+    }
+
+protected:
+    [[nodiscard]] FilterBank kernels() const override {
+        // Meyer low-pass: 1 up to t, 0 from 2t
+        const auto lowpass = [](double l, double t) {
+            if (l <= t) return 1.0;
+            if (l >= 2.0 * t) return 0.0;
+            const double v = l / t - 1.0;
+            const double nu = v * v * v * v * (35.0 - 84.0 * v + 70.0 * v * v - 20.0 * v * v * v);
+            return std::cos(0.5 * std::acos(-1.0) * nu);
+        };
+
+        FilterBank out;
+        for (int i = 0; i < bands_; ++i)
+            out.emplace_back([i, bands = bands_, lowpass](double l, double lmax, double) {
+                if (lmax <= 0.0) return i == 0 ? 1.0 : 0.0;
+                // squared low-pass number j, with its cutoff at lmax / 2^(bands - 1 - j); the last one passes everything
+                const auto energy = [&](int j) {
+                    if (j < 0) return 0.0;
+                    if (j >= bands - 1) return 1.0;
+                    const double h = lowpass(l, std::ldexp(lmax, -(bands - 1 - j)));
+                    return h * h;
+                };
+                return std::sqrt(std::max(0.0, energy(i) - energy(i - 1)));
+            });
+        return out;
+    }
+
+private:
+    int bands_;
 };
 
 }  // namespace gsp::filters

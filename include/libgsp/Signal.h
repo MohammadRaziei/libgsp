@@ -268,6 +268,34 @@ public:
         return out;
     }
 
+    // ---- sampling ----
+
+    /// The observed values only (mask true), in node order: length |S|.
+    VectorT compact() const {
+        VectorT out(size());
+        Eigen::Index count = 0;
+        for (uint32_t i = 0; i < size(); ++i)
+            if (mask_.at(i)) out(count++) = signal_(i);
+        out.conservativeResize(count);
+        return out;
+    }
+
+    /// The inverse of compact(): a signal of length n holding values(k) at nodes[k]; every other node is masked.
+    static Signal expand(const VectorT& values, const std::vector<Eigen::Index>& nodes, Eigen::Index n) {
+        if (values.size() != static_cast<Eigen::Index>(nodes.size()))
+            throw std::invalid_argument("Signal::expand: one value per node is needed.");
+        Signal out(VectorT(VectorT::Zero(n)));
+        for (Eigen::Index i = 0; i < n; ++i) out.mask_.set(static_cast<uint32_t>(i), false);
+        for (std::size_t k = 0; k < nodes.size(); ++k) {
+            const Eigen::Index i = nodes[k];
+            if (i < 0 || i >= n) throw std::out_of_range("Signal::expand: node index out of range.");
+            if (out.mask_.at(static_cast<uint32_t>(i))) throw std::invalid_argument("Signal::expand: repeated node.");
+            out.signal_(i) = values(static_cast<Eigen::Index>(k));
+            out.mask_.set(static_cast<uint32_t>(i), true);
+        }
+        return out;
+    }
+
     // element API
     Signal& set(int idx, const std::optional<T>& value) {
         checkIndex(idx);
