@@ -1,5 +1,8 @@
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <random>
+#include <thread>
 #include <stdexcept>
 
 #include "conftest.hpp"
@@ -141,4 +144,57 @@ UTEST(GraphIO, SparseDirectLoad) {
         ASSERT_EQ((h.weights() - g.weights()).norm(), 0.0);
         fs::remove(temp("gsp_direct.gsp"));
     }
+}
+
+// Damaged files are refused with an exception (or still read as some graph): never a crash
+UTEST(GraphIO, DamagedFiles) {
+    gsp::SparseGraph g(6);
+    g.setEdges({{0, 1, 2.0}, {1, 2, 3.0}, {5, 5, 1.0}}, false);
+    g.setNames({"a", "b", "c", "d", "e", "f"});
+    g.setCoord(1, 1.0, 2.0, 3.0);
+    const gsp::Signal<double> x({1.0, 2.0, 3.0, 4.0, 5.0, 6.0});
+    std::mt19937 random(7);
+    for (const char* file : {"gsp_fuzz.gsp", "gsp_fuzz.graphml"}) {
+        const auto path = temp(file);
+        gsp::io::save(g, path, {x});
+        std::ifstream in(path, std::ios::binary);
+        const std::string good{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        in.close();
+        for (int round = 0; round < 1500; ++round) {
+            std::string bad = good;
+            if (round % 5 == 0) bad.resize(random() % bad.size());
+            for (uint32_t k = 0, flips = 1 + random() % 4; k < flips && !bad.empty(); ++k)
+                // half of the changes hit the header and the section table
+                bad[random() % (round % 2 ? std::min<std::size_t>(bad.size(), 400) : bad.size())] =
+                    static_cast<char>(random() % 2 ? random() : 0xFF);
+            std::ofstream(path, std::ios::binary | std::ios::trunc) << bad;
+            try {
+                gsp::io::load<gsp::SparseGraph>(path);
+                gsp::io::load<gsp::DenseGraph>(path);
+                gsp::io::loadSignals(path);
+            } catch (const std::invalid_argument&) {
+            } catch (const std::out_of_range&) {
+            }
+        }
+        fs::remove(path);
+    }
+}
+
+UTEST(GraphIO, ConcurrentWriters) {
+    gsp::SparseGraph g(2000);
+    std::vector<gsp::Edge> edges;
+    for (uint32_t i = 0; i + 1 < 2000; ++i) edges.emplace_back(i, i + 1, 1.0);
+    g.setEdges(edges, true);
+    const auto path = temp("gsp_concurrent.gsp");
+    std::vector<std::thread> writers;
+    for (int t = 0; t < 4; ++t)
+        writers.emplace_back([&] {
+            for (int k = 0; k < 20; ++k) try {
+                    gsp::io::save(g, path);
+                } catch (const std::runtime_error&) {  // Windows may refuse to replace a file in use
+                }
+        });
+    for (auto& w : writers) w.join();
+    ASSERT_EQ(gsp::io::load<gsp::SparseGraph>(path).weights().nonZeros(), g.weights().nonZeros());
+    fs::remove(path);
 }

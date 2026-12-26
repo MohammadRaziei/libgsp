@@ -2,6 +2,7 @@
 #include <cctype>
 #include <fstream>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <system_error>
 #include <unordered_set>
@@ -34,8 +35,10 @@ void checkSignals(const std::vector<gsp::io::StoredSignal>& signals, std::size_t
 // written to a temporary file first, so a failure leaves an existing file as it was
 template <class Writer>
 void replaceFile(const fs::path& path, Writer writer) {
+    // a name of its own, so two writers of one path never share a temporary file
+    std::random_device random;
     fs::path temporary = path;
-    temporary += ".tmp";
+    temporary += ".tmp-" + std::to_string(random()) + std::to_string(random());
     try {
         std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
         if (!out) throw std::runtime_error("Cannot write " + path.string());
