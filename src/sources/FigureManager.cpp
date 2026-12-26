@@ -103,6 +103,10 @@ public:
         : _mgr(mgr), _logger(gsp::logging::getLogger("FigureManager")) {
         assert(_mgr != nullptr);
 
+        // one line per answered request (also 404s), as any web server logs it
+        _svr.use({}, [this](const httpp::server_request& req, httpp::response& res) {
+            GSP_LOG(_logger, info) << req.method << ' ' << req.path << " -> " << res.status;
+        });
         _svr.get("/", [this](const httpp::server_request&, httpp::response& res) { getIndexRoute(res); });
         _svr.get("/assets/gsp.js", [](const httpp::server_request&, httpp::response& res) {
             reply(res, 200, templates::gsp_js, "text/javascript; charset=utf-8");
@@ -124,12 +128,10 @@ private:
     }
 
     void getIndexRoute(httpp::response& res) const {
-        _logger.debug("GET Index");
         reply(res, 200, createHtmlIndex(*_mgr), "text/html; charset=utf-8");
     }
 
     void getStatusRoute(httpp::response& res) const {
-        _logger.debug("GET Status");
 
         const auto c = _mgr->count();
         std::string figs;
@@ -153,7 +155,6 @@ private:
             return;
         }
 
-        GSP_LOG(_logger, debug) << "GET Figure " << idx1;
 
         const size_t n = _mgr->count();
         if (idx1 == 0 || idx1 > n) {

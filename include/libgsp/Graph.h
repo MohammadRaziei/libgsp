@@ -88,6 +88,31 @@ public:
 
     densevector degrees() const;
 
+    // Edge iteration
+    gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
+    gsp::EdgeGenerator iterEdges(double thresh = 0.0) override;
+
+    // Writes one existing edge (both directions if the graph is undirected).
+    void setEdgeWeight(uint32_t source, uint32_t target, double weight) override;
+
+    // Deep copy (preserves concrete Graph<Matrix>)
+    gsp::Graph<Matrix> clone() const;
+
+    // BaseGraph::to<Target>(), with a shortcut when the target is this very type: a copy.
+    template <class Target>
+    auto to(double thresh = 0.0) const {
+        if constexpr (std::is_same_v<Matrix, Target> || std::is_same_v<gsp::Graph<Matrix>, Target>) {
+            if (thresh == 0.0) {
+                GSP_LOG(logger_, warning) << "Warning: Graph is already " << type_ << "!";
+                return clone();
+            }
+        }
+        return gsp::BaseGraph::template to<Target>(thresh);
+    }
+
+    Graph<sparsematrix_t<scalar_type>> toSparse(double thresh = 0.0) const;
+    Graph<densematrix_t<scalar_type>>  toDense(double thresh = 0.0) const;
+
     // operators (see BaseGraph for their meaning); the result has the type of this graph
     Graph& iadd(const gsp::BaseGraph& other) { BaseGraph::iadd(other); return *this; }
     Graph& isub(const gsp::BaseGraph& other) { BaseGraph::isub(other); return *this; }

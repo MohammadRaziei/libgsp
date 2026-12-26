@@ -12,7 +12,7 @@ namespace {
 
 template <class G>
 G makeGraph(bool directed) {
-    G g(3, directed);
+    G g(3);
     g.setEdges({gsp::Edge(0, 1, 2.0), gsp::Edge(1, 2, 3.0)}, directed);
     return g;
 }
