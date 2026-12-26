@@ -280,15 +280,18 @@ void bind_graphs(nb::module_& m) {
             return std::find(s.names.begin(), s.names.end(), name) != s.names.end();
         })
         .def_ro("names", &PySignals::names);
-    m.def("read_signals", [](const std::filesystem::path& path) {
+    m.def("save_signals", [](const std::filesystem::path& path, const nb::object& signals) {
+        gsp::io::writeSignals(path, stored_signals(signals));
+    }, "path"_a, "signals"_a, "Write signals without a graph to a .gsp file; signals: a list, a dict or a SignalSet.");
+    m.def("load_signals", [](const std::filesystem::path& path) {
         PySignals out;
-        for (auto& s : gsp::io::read(path).signals) {
+        for (auto& s : gsp::io::readStoredSignals(path)) {
             out.names.push_back(s.name);
             if (s.single) out.signals.append(nb::cast(s.signal.astype<float>()));
             else out.signals.append(nb::cast(std::move(s.signal)));
         }
         return out;
-    }, "path"_a, "The signals saved with a graph.");
+    }, "path"_a, "The signals of a file, saved alone or with a graph.");
 
     // `Graph`: what SparseGraph and DenseGraph have in common
     nb::class_<gsp::BaseGraph, gsp::VertexGraph>(m, "Graph")

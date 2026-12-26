@@ -11,21 +11,13 @@
 
 #include <filesystem>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "libgsp/BaseGraph.h"
-#include "libgsp/SignalSet.h"
+#include "libgsp/io/SignalIO.h"
 #include "libgsp/utils/Export.h"
 
 namespace gsp::io {
-
-// A signal as a file holds it. float values are exact in the double signal; `single` says to write them as float.
-struct StoredSignal {
-    std::string name;
-    gsp::Signal<double> signal;
-    bool single = false;
-};
 
 // What a file holds, independent of the kind of graph.
 struct GraphData {
@@ -43,31 +35,12 @@ struct GraphData {
 GSP_API void write(const gsp::BaseGraph& graph, const std::filesystem::path& path, const std::vector<StoredSignal>& signals);
 GSP_API GraphData read(const std::filesystem::path& path);
 
-namespace detail {
-template <class T>
-std::vector<StoredSignal> stored(const gsp::SignalSet<T>& set) {
-    static_assert(std::is_same_v<T, float> || std::is_same_v<T, double>, "signals are saved as float or double");
-    std::vector<StoredSignal> out;
-    for (const auto& [name, signal] : set)
-        out.push_back({name, signal.template astype<double>(), std::is_same_v<T, float>});
-    return out;
-}
-}  // namespace detail
-
 inline void save(const gsp::BaseGraph& graph, const std::filesystem::path& path) { write(graph, path, {}); }
 inline void save(const gsp::BaseGraph& graph, const std::filesystem::path& path, const gsp::SignalSet<double>& signals) {
     write(graph, path, detail::stored(signals));
 }
 inline void save(const gsp::BaseGraph& graph, const std::filesystem::path& path, const gsp::SignalSet<float>& signals) {
     write(graph, path, detail::stored(signals));
-}
-
-// The signals of a file, converted to T when stored with another type.
-template <class T = double>
-gsp::SignalSet<T> readSignals(const std::filesystem::path& path) {
-    gsp::SignalSet<T> set;
-    for (const auto& s : read(path).signals) set.add(s.name, s.signal.template astype<T>());
-    return set;
 }
 
 // GraphT: any graph with a (num_nodes) constructor, e.g. SparseGraph, DenseGraph, EdgeGraph (undirected only).

@@ -121,3 +121,22 @@ This software is provided *"as is"*, without warranty of any kind.
 * Visualization powered by [three.js](https://threejs.org/).
 * Inspired by the growing **Graph Signal Processing** research community.
 
+
+## Saving and loading
+
+Graphs are saved as `.graphml` (exchange with other tools) or `.gsp` (binary), chosen by the extension.
+Named signals are saved along with a graph, or alone in a `.gsp` file.
+
+```python
+g.save("a.gsp", signals={"noisy": x, "clean": y})
+g = SparseGraph.load("a.gsp")
+save_signals("s.gsp", [x, y])      # signals without a graph
+signals = load_signals("a.gsp")    # signals[0], signals["clean"]
+```
+
+```cpp
+gsp::io::save(graph, "a.gsp", {x, y});
+auto g = gsp::io::load<gsp::SparseGraph>("a.gsp");
+gsp::io::saveSignals("s.gsp", {x, y});
+auto signals = gsp::io::loadSignals("a.gsp");   // signals[0], signals["s1"]
+```

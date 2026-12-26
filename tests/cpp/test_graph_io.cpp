@@ -94,14 +94,14 @@ UTEST(GraphIO, Signals) {
     for (const char* file : {"gsp_sig.gsp", "gsp_sig.graphml"}) {
         const bool binary = std::string(file).find(".gsp") != std::string::npos;
         gsp::io::save(g, temp(file), {x, y});
-        const auto set = gsp::io::readSignals(temp(file));
+        const auto set = gsp::io::loadSignals(temp(file));
         ASSERT_EQ(set.size(), std::size_t(2));
         ASSERT_EQ(set.name(1), std::string("s1"));
         ASSERT_FALSE(set[0].mask(1));
         ASSERT_EQ(set["s0"][1], binary ? 2.0 : 0.0);
         ASSERT_EQ(set["s0"][2], 1.0 / 3);
         gsp::io::save(g, temp(file), {{"noisy", x}, {"clean", y}});
-        ASSERT_EQ(gsp::io::readSignals<float>(temp(file))["clean"][2], 6.0f);
+        ASSERT_EQ(gsp::io::loadSignals<float>(temp(file))["clean"][2], 6.0f);
         gsp::io::save(g, temp(file), gsp::SignalSet<float>{x.astype<float>()});
         ASSERT_TRUE(gsp::io::read(temp(file)).signals[0].single);
         fs::remove(temp(file));
@@ -111,4 +111,14 @@ UTEST(GraphIO, Signals) {
 UTEST(GraphIO, SignalSizeMustMatch) {
     gsp::SparseGraph g(3);
     ASSERT_TRUE(throwsInvalid([&] { gsp::io::save(g, temp("gsp_sig_bad.gsp"), {gsp::Signal<double>({1.0})}); }));
+}
+
+UTEST(GraphIO, SignalsWithoutGraph) {
+    const gsp::Signal<double> x({1.0, 2.0}), y({3.0, 4.0});
+    gsp::io::saveSignals(temp("gsp_only.gsp"), {x, y});
+    ASSERT_EQ(gsp::io::loadSignals(temp("gsp_only.gsp"))["s1"][1], 4.0);
+    ASSERT_TRUE(throwsInvalid([] { gsp::io::read(temp("gsp_only.gsp")); }));
+    gsp::io::saveSignals(temp("gsp_only.gsp"), gsp::SignalSet<double>{});
+    ASSERT_TRUE(gsp::io::loadSignals(temp("gsp_only.gsp")).empty());
+    fs::remove(temp("gsp_only.gsp"));
 }
