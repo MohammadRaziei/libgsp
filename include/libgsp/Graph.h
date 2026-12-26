@@ -414,15 +414,10 @@ typename gsp::Graph<Matrix>::incidence_matrix gsp::Graph<Matrix>::incidence() co
         ++num_edges;
     };
 
-    if constexpr (gsp::types::is_eigen_sparse<Matrix>::value) {
-        const gsp::sparsematrix_t<float_type> w = weights_.template cast<float_type>();
-        for (Eigen::Index i = 0; i < w.outerSize(); ++i)
-            for (typename gsp::sparsematrix_t<float_type>::InnerIterator it(w, i); it; ++it) append(it.row(), it.col(), it.value());
-    } else {
-        // an empty weight matrix means no edges
-        for (Eigen::Index i = 0; i < weights_.rows(); ++i)
-            for (Eigen::Index j = i + 1; j < weights_.cols(); ++j) append(i, j, static_cast<float_type>(weights_(i, j)));
-    }
+    gsp::sparsematrix storage;
+    const gsp::sparsematrix& w = sparseWeights(storage);
+    for (Eigen::Index i = 0; i < w.outerSize(); ++i)
+        for (gsp::sparsematrix::InnerIterator it(w, i); it; ++it) append(it.row(), it.col(), static_cast<float_type>(it.value()));
 
     incidence_matrix b(n, num_edges);
     b.setFromTriplets(triplets.begin(), triplets.end());
