@@ -729,7 +729,7 @@ TEST(GraphPlotTest, PrimitivesFromGraphAndSignal) {
     SmallGraph g;
     GraphPlot gp(g.graph, g.signal);
     EXPECT_EQ(gp.numNodes(), 4u);
-    EXPECT_EQ(gp.numEdges(), 4u);   // self loop {0,0} is dropped
+    EXPECT_EQ(gp.numEdges(), 5u);   // the self loop {0,0} is kept
     size_t seg = 0, pt = 0, stem = 0;
     for (const auto& p : *gp.primitives()) {
         switch (kindOf(p)) {
@@ -739,7 +739,7 @@ TEST(GraphPlotTest, PrimitivesFromGraphAndSignal) {
             default: break;
         }
     }
-    EXPECT_EQ(seg, 4u);
+    EXPECT_EQ(seg, 5u);
     EXPECT_EQ(pt, 4u);
     EXPECT_EQ(stem, 4u);
     EXPECT_TRUE(gp.bounds().is3D());       // stems rise along z

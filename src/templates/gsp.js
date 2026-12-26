@@ -148,6 +148,7 @@
     // An edge is cut into pieces that are depth sorted with the stems and the nodes. It runs from surface to surface
     // of its balls; u->v and v->u run side by side.
     var PIECES = 16;
+<<<<<<< ours
     function addEdge(e, line) {
       var v = plus(e[1], e[0], -1), len = Math.hypot(v[0], v[1], v[2]);
       if (!len) return;
@@ -162,6 +163,48 @@
         q = plus(tip, u, -h);
         if (h > 0) addCone(q, tip, 0.43 * h, line.c, line.o != null ? line.o : 1);
       }
+=======
+    function addLoop(e, line) {  // a self loop: it leaves the ball and returns, away from the node's other edges
+      var id = e[3], c = d.nodes[id].p, R = d.nodes[id].r / cam.k, sum = [0, 0, 0];
+      d.edges.forEach(function (o) {
+        if (o[3] === o[4] || (o[3] !== id && o[4] !== id)) return;
+        var w = unit(plus(o[3] === id ? o[1] : o[0], c, -1));
+        sum = plus(sum, [w[0], w[1], 0], 1);
+      });
+      var u = Math.hypot(sum[0], sum[1]) > 1e-6 ? unit([-sum[0], -sum[1], 0]) : [0, 1, 0], n = across(u);
+      function out(side, k) { return plus(c, unit(plus(u, n, side * 0.75)), k * R); }
+      var p0 = out(1, 1), p1 = out(1, 4.2), p2 = out(-1, 4.2), p3 = out(-1, 1);
+      function at(t) {
+        var m = 1 - t;
+        return [0, 1, 2].map(function (i) { return m * m * m * p0[i] + 3 * m * m * t * p1[i] + 3 * m * t * t * p2[i] + t * t * t * p3[i]; });
+      }
+      var end = 1;
+      if (e[5]) {  // the arrow head sits where the loop comes back
+        var h = 0.75 * R;
+        while (end > 0.5 && Math.hypot.apply(null, plus(at(end), p3, -1)) < h) end -= 0.01;
+        addCone(at(end), p3, 0.43 * h, line.c, line.o != null ? line.o : 1);
+      }
+      for (var i = 0; i < 2 * PIECES; i++) {
+        var a = map(at(end * i / (2 * PIECES))), b = map(at(end * (i + 1) / (2 * PIECES)));
+        items.push({ z: (a[2] + b[2]) / 2, s: [{ k: 'line', a: a, b: b, c: line.c, w: line.w * (a[3] + b[3]) / 2, o: line.o }] });
+      }
+    }
+    function addEdge(e, line) {
+      if (e[3] >= 0 && e[3] === e[4]) return addLoop(e, line);
+      var v = plus(e[1], e[0], -1), len = Math.hypot(v[0], v[1], v[2]);
+      if (!len) return;
+      var u = unit(v), r0 = e[3] >= 0 ? d.nodes[e[3]].r / cam.k : 0, r1 = e[4] >= 0 ? d.nodes[e[4]].r / cam.k : 0;
+      var twin = e[5] && d.edges.some(function (o) { return o[3] === e[4] && o[4] === e[3]; });
+      var side = twin ? 0.45 * Math.min(r0, r1) : 0, off = across(u);
+      var p = plus(e[0], off, side), q = plus(e[1], off, side);
+      var t0 = Math.sqrt(Math.max(0, r0 * r0 - side * side)), t1 = Math.sqrt(Math.max(0, r1 * r1 - side * side));
+      if (len > t0 + t1) { p = plus(p, u, t0); q = plus(q, u, -t1); }
+      if (e[5] && e[4] >= 0) {
+        var h = Math.min(0.875 * r1, 0.45 * Math.max(0, len - t0 - t1)), tip = q;
+        q = plus(tip, u, -h);
+        if (h > 0) addCone(q, tip, 0.43 * h, line.c, line.o != null ? line.o : 1);
+      }
+>>>>>>> theirs
       var w = plus(q, p, -1);
       for (var i = 0; i < PIECES; i++) {
         var a = map(plus(p, w, i / PIECES)), b = map(plus(p, w, (i + 1) / PIECES));

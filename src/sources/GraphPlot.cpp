@@ -106,13 +106,13 @@ GraphModel::GraphModel(const BaseGraph& graph) {
     }
     _names = graph.names();
 
-    // edges: drop self loops, out-of-range ends, and the mirrored copy of undirected edges
+    // edges: drop out-of-range ends and the mirrored copy of undirected edges; self loops are kept and drawn as loops
     _directed = graph.isDirected();
     const bool directed = _directed;
     std::set<std::pair<uint32_t, uint32_t>> seen;
     for (const auto& e : graph.edges()) {
         const uint32_t s = e.source(), t = e.target();
-        if (s == t || s >= n || t >= n) continue;
+        if (s >= n || t >= n) continue;
         const auto key = directed ? std::make_pair(s, t) : std::make_pair(std::min(s, t), std::max(s, t));
         if (!seen.insert(key).second) continue;
         _edges.emplace_back(s, t, e.weight());

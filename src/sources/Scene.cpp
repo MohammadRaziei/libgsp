@@ -282,7 +282,29 @@ std::string svgBody(const AxisModel& model) {
     o << "<g opacity=\"" << num(opacity) << "\">";
     for (const auto& e : s.edges) {
         const P2 a = map(e.a), b = map(e.b);
-        o << line(a, b, "var(--gsp-edge)", e.width * (scaleAt(a) + scaleAt(b)) / 2);
+        if (e.source < 0 || e.source != e.target) {
+            o << line(a, b, "var(--gsp-edge)", e.width * (scaleAt(a) + scaleAt(b)) / 2);
+            continue;
+        }
+        // a self loop, as in gsp.js: away from the node's other edges
+        double ux = 0, uy = 0;
+        for (const auto& other : s.edges) {
+            if (other.source == other.target || (other.source != e.source && other.target != e.source)) continue;
+            const Vec3 w = sub(other.source == e.source ? other.b : other.a, e.a);
+            const double len = std::sqrt(dot(w, w));
+            if (len > 0) { ux -= w[0] / len; uy -= w[1] / len; }
+        }
+        const double ul = std::hypot(ux, uy);
+        if (ul > 1e-6) { ux /= ul; uy /= ul; } else { ux = 0; uy = 1; }
+        const double R = s.nodes[e.source].r / k;
+        auto out = [&](double side, double reach) {  // the direction (u + side * 0.75 * normal), normalised
+            const double dx = ux + side * 0.75 * uy, dy = uy - side * 0.75 * ux, l = std::hypot(dx, dy);
+            return map({e.a[0] + dx / l * reach * R, e.a[1] + dy / l * reach * R, e.a[2]});
+        };
+        const P2 p0 = out(1, 1), p1 = out(1, 4.2), p2 = out(-1, 4.2), p3 = out(-1, 1);
+        o << "<path fill=\"none\" style=\"stroke:var(--gsp-edge)\" stroke-width=\"" << num(e.width * scaleAt(a)) << "\" d=\"M"
+          << num(p0.x) << ' ' << num(p0.y) << 'C' << num(p1.x) << ' ' << num(p1.y) << ' ' << num(p2.x) << ' ' << num(p2.y) << ' '
+          << num(p3.x) << ' ' << num(p3.y) << "\"/>\n";
     }
     o << "</g>";
 
