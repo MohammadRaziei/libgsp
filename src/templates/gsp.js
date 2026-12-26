@@ -148,22 +148,6 @@
     // An edge is cut into pieces that are depth sorted with the stems and the nodes. It runs from surface to surface
     // of its balls; u->v and v->u run side by side.
     var PIECES = 16;
-<<<<<<< ours
-    function addEdge(e, line) {
-      var v = plus(e[1], e[0], -1), len = Math.hypot(v[0], v[1], v[2]);
-      if (!len) return;
-      var u = unit(v), r0 = e[3] >= 0 ? d.nodes[e[3]].r / cam.k : 0, r1 = e[4] >= 0 ? d.nodes[e[4]].r / cam.k : 0;
-      var twin = e[5] && d.edges.some(function (o) { return o[3] === e[4] && o[4] === e[3]; });
-      var side = twin ? 0.45 * Math.min(r0, r1) : 0, off = across(u);
-      var p = plus(e[0], off, side), q = plus(e[1], off, side);
-      var t0 = Math.sqrt(Math.max(0, r0 * r0 - side * side)), t1 = Math.sqrt(Math.max(0, r1 * r1 - side * side));
-      if (len > t0 + t1) { p = plus(p, u, t0); q = plus(q, u, -t1); }
-      if (e[5] && e[4] >= 0) {
-        var h = Math.min(0.875 * r1, 0.45 * Math.max(0, len - t0 - t1)), tip = q;
-        q = plus(tip, u, -h);
-        if (h > 0) addCone(q, tip, 0.43 * h, line.c, line.o != null ? line.o : 1);
-      }
-=======
     function addLoop(e, line) {  // a self loop: it leaves the ball and returns, away from the node's other edges
       var id = e[3], c = d.nodes[id].p, R = d.nodes[id].r / cam.k, sum = [0, 0, 0];
       d.edges.forEach(function (o) {
@@ -204,7 +188,6 @@
         q = plus(tip, u, -h);
         if (h > 0) addCone(q, tip, 0.43 * h, line.c, line.o != null ? line.o : 1);
       }
->>>>>>> theirs
       var w = plus(q, p, -1);
       for (var i = 0; i < PIECES; i++) {
         var a = map(plus(p, w, i / PIECES)), b = map(plus(p, w, (i + 1) / PIECES));
