@@ -2,7 +2,7 @@
 requires = [
     "scikit-build-core>=1.0.0",
     "nanobind>=2.11.0",   # nb::ndarray without a framework (the graphs need no numpy)
-    "polybind>=0.12.0",   # def_dispatch over both graph kinds (polybind::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp) and writes libgsp/polybind_runtime
+    "polybind>=0.12.1",   # def_dispatch over both graph kinds (polybind::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp) and writes libgsp/polybind_runtime
 ]
 build-backend = "scikit_build_core.build"
 
@@ -46,22 +46,15 @@ test = [
 test-command = "pytest {project}/tests/python"
 test-extras = ["test"]
 test-skip = ["*universal2:arm64"]
+before-build = 'pip install "polybind[repair]>=0.12.1"'
+repair-wheel-command = "polybind repair -w {dest_dir} {wheel}"
+
+
 #build-verbosity = 1
 
 # httpp's libraries come from the httpp wheel: `polybind repair` calls auditwheel, delocate or delvewheel and leaves them
 # out, by the names the build recorded, or every wheel would carry a second logger registry. On Windows, libgsp/__init__.py
 # and libgsp/polybind_runtime make the DLLs findable (a wheel has no rpath there).
-[tool.cibuildwheel.linux]
-before-build = 'pip install "polybind[repair]>=0.12.0"'
-repair-wheel-command = "polybind repair -w {dest_dir} {wheel}"
-
-[tool.cibuildwheel.windows]
-before-build = 'pip install "polybind[repair]>=0.12.0"'
-repair-wheel-command = "polybind repair -w {dest_dir} {wheel}"
-
-[tool.cibuildwheel.macos]
-before-build = 'pip install "polybind[repair]>=0.12.0"'
-repair-wheel-command = "polybind repair --tool-arg=--require-archs={delocate_archs} -w {dest_dir} {wheel}"
 
 [tool.scikit-build]
 build.verbose = true
