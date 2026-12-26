@@ -213,6 +213,57 @@ protected:
     }
 };
 
+// Not std::reverse_iterator: these iterators keep the node inside themselves, and std::reverse_iterator dereferences a
+// temporary copy, so what it returns dangles. This one stands on the node it gives.
+template <class It>
+class ReverseVertexIterator {
+public:
+    using iterator_category = typename It::iterator_category;
+    using value_type        = typename It::value_type;
+    using difference_type   = typename It::difference_type;
+    using pointer           = typename It::pointer;
+    using reference         = typename It::reference;
+
+    ReverseVertexIterator() = default;
+    /// As std::reverse_iterator: gives the node before `base`.
+    explicit ReverseVertexIterator(const It& base) : current_(base) { --current_; }
+
+    // non-const iterator -> const iterator
+    template <class Other, std::enable_if_t<!std::is_same_v<Other, It> && std::is_convertible_v<Other, It>, int> = 0>
+    ReverseVertexIterator(const ReverseVertexIterator<Other>& other) : ReverseVertexIterator(It(other.base())) {}
+
+    It base() const {
+        It it = current_;
+        ++it;
+        return it;
+    }
+
+    /// Valid until this iterator moves or dies.
+    reference operator*() const { return *current_; }
+    pointer operator->() const { return std::addressof(*current_); }
+    value_type operator[](difference_type n) const { return *(*this + n); }
+
+    ReverseVertexIterator& operator++() { --current_; return *this; }
+    ReverseVertexIterator& operator--() { ++current_; return *this; }
+    ReverseVertexIterator operator++(int) { auto old = *this; ++(*this); return old; }
+    ReverseVertexIterator operator--(int) { auto old = *this; --(*this); return old; }
+    ReverseVertexIterator& operator+=(difference_type n) { current_ -= n; return *this; }
+    ReverseVertexIterator& operator-=(difference_type n) { current_ += n; return *this; }
+    ReverseVertexIterator operator+(difference_type n) const { auto it = *this; it += n; return it; }
+    ReverseVertexIterator operator-(difference_type n) const { auto it = *this; it -= n; return it; }
+    difference_type operator-(const ReverseVertexIterator& o) const { return o.current_ - current_; }
+
+    bool operator==(const ReverseVertexIterator& o) const { return current_ == o.current_; }
+    bool operator!=(const ReverseVertexIterator& o) const { return !(*this == o); }
+    bool operator<(const ReverseVertexIterator& o) const { return o.current_ < current_; }
+    bool operator>(const ReverseVertexIterator& o) const { return o < *this; }
+    bool operator<=(const ReverseVertexIterator& o) const { return !(o < *this); }
+    bool operator>=(const ReverseVertexIterator& o) const { return !(*this < o); }
+
+private:
+    mutable It current_;  // mutable: a const reverse iterator still gives a writable node of a non-const graph
+};
+
 } // namespace detail
 
 //

@@ -22,6 +22,7 @@ namespace gsp {
 //    class ConstVertexIterator;
     namespace detail {
         template<bool is_const> class TemplateVertexIteratorIsConst;
+        template<class It> class ReverseVertexIterator;
     }
     using VertexIterator = detail::TemplateVertexIteratorIsConst<false>;
     using ConstVertexIterator = detail::TemplateVertexIteratorIsConst<true>;
@@ -107,12 +108,12 @@ public:
     ConstVertexIterator cend() const;
 
     // Reverse iterator methods
-    std::reverse_iterator<VertexIterator> rbegin();
-    std::reverse_iterator<VertexIterator> rend();
-    std::reverse_iterator<ConstVertexIterator> rbegin() const;
-    std::reverse_iterator<ConstVertexIterator> rend() const;
-    std::reverse_iterator<ConstVertexIterator> crbegin() const;
-    std::reverse_iterator<ConstVertexIterator> crend() const;
+    detail::ReverseVertexIterator<VertexIterator> rbegin();
+    detail::ReverseVertexIterator<VertexIterator> rend();
+    detail::ReverseVertexIterator<ConstVertexIterator> rbegin() const;
+    detail::ReverseVertexIterator<ConstVertexIterator> rend() const;
+    detail::ReverseVertexIterator<ConstVertexIterator> crbegin() const;
+    detail::ReverseVertexIterator<ConstVertexIterator> crend() const;
 
     // Getters
     uint32_t numNodes() const { return num_nodes_; }

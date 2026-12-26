@@ -1005,3 +1005,24 @@ UTEST_F(EnhancedIteratorTest, EmptyGraphHandling) {
     EXPECT_EXCEPTION(*begin_it, std::out_of_range);
     EXPECT_EXCEPTION(begin_it[0], std::out_of_range);
 }
+// std::reverse_iterator used to give references into a temporary copy (seen with AddressSanitizer)
+UTEST(VertexIteratorReverse, ReferencesStayValid) {
+    gsp::VertexGraph g(3);
+    g.setNames({"a", "b", "c"});
+
+    std::string seen;
+    for (auto it = g.rbegin(); it != g.rend(); ++it) {
+        const gsp::Node& node = *it;
+        seen += node.name + it->name;
+    }
+    EXPECT_STREQ(seen.c_str(), "ccbbaa");
+
+    const gsp::VertexGraph& view = g;
+    auto first = view.rbegin();
+    EXPECT_EQ((*first).id, 2u);
+    EXPECT_EQ(first[2].id, 0u);
+    EXPECT_EQ(view.crend() - view.crbegin(), 3);
+    EXPECT_TRUE(view.crbegin() < view.crend());
+    EXPECT_TRUE(g.rbegin().base() == g.end());
+    EXPECT_TRUE(g.rend().base() == g.begin());
+}

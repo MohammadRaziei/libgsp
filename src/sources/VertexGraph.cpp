@@ -158,28 +158,28 @@ gsp::ConstVertexIterator gsp::VertexGraph::cend() const {
     return ConstVertexIterator(this, num_nodes_);
 }
 
-std::reverse_iterator<gsp::VertexIterator> gsp::VertexGraph::rbegin() {
-    return std::reverse_iterator<VertexIterator>(end());
+gsp::detail::ReverseVertexIterator<gsp::VertexIterator> gsp::VertexGraph::rbegin() {
+    return detail::ReverseVertexIterator<VertexIterator>(end());
 }
 
-std::reverse_iterator<gsp::VertexIterator> gsp::VertexGraph::rend() {
-    return std::reverse_iterator<VertexIterator>(begin());
+gsp::detail::ReverseVertexIterator<gsp::VertexIterator> gsp::VertexGraph::rend() {
+    return detail::ReverseVertexIterator<VertexIterator>(begin());
 }
 
-std::reverse_iterator<gsp::ConstVertexIterator> gsp::VertexGraph::rbegin() const {
-    return std::reverse_iterator<ConstVertexIterator>(end());
+gsp::detail::ReverseVertexIterator<gsp::ConstVertexIterator> gsp::VertexGraph::rbegin() const {
+    return detail::ReverseVertexIterator<ConstVertexIterator>(end());
 }
 
-std::reverse_iterator<gsp::ConstVertexIterator> gsp::VertexGraph::rend() const {
-    return std::reverse_iterator<ConstVertexIterator>(begin());
+gsp::detail::ReverseVertexIterator<gsp::ConstVertexIterator> gsp::VertexGraph::rend() const {
+    return detail::ReverseVertexIterator<ConstVertexIterator>(begin());
 }
 
-std::reverse_iterator<gsp::ConstVertexIterator> gsp::VertexGraph::crbegin() const {
-    return std::reverse_iterator<ConstVertexIterator>(cend());
+gsp::detail::ReverseVertexIterator<gsp::ConstVertexIterator> gsp::VertexGraph::crbegin() const {
+    return detail::ReverseVertexIterator<ConstVertexIterator>(cend());
 }
 
-std::reverse_iterator<gsp::ConstVertexIterator> gsp::VertexGraph::crend() const {
-    return std::reverse_iterator<ConstVertexIterator>(cbegin());
+gsp::detail::ReverseVertexIterator<gsp::ConstVertexIterator> gsp::VertexGraph::crend() const {
+    return detail::ReverseVertexIterator<ConstVertexIterator>(cbegin());
 }
 
 
