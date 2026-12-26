@@ -13,11 +13,13 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/operators.h>
+#include <nanobind/stl/filesystem.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
+#include <algorithm>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -29,6 +31,7 @@
 #include "libgsp/algorithms/Paths.h"
 #include "libgsp/spectral/PageRank.h"
 #include "libgsp/Graph.h"
+#include "libgsp/io/GraphIO.h"
 #include "libgsp/iterators/EdgeGenerator.h"
 
 // the results of the algorithms: classes bound by nanobind
@@ -96,12 +99,56 @@ Eigen::MatrixXd dense_of(nb::handle rows) {
     return dense;
 }
 
+// The signals of a file for Python: by position or by name, each a SignalFloat or a SignalDouble.
+struct PySignals {
+    std::vector<std::string> names;
+    nb::list signals;
+
+    std::size_t index(const nb::object& key) const {
+        if (nb::isinstance<nb::str>(key)) {
+            const auto name = nb::cast<std::string>(key);
+            for (std::size_t i = 0; i < names.size(); ++i)
+                if (names[i] == name) return i;
+            throw nb::key_error(name.c_str());
+        }
+        auto i = nb::cast<std::int64_t>(key);
+        if (i < 0) i += static_cast<std::int64_t>(names.size());
+        if (i < 0 || i >= static_cast<std::int64_t>(names.size())) throw nb::index_error("no such signal");
+        return static_cast<std::size_t>(i);
+    }
+};
+
+gsp::io::StoredSignal stored_signal(std::string name, nb::handle signal) {
+    if (nb::isinstance<gsp::Signal<double>>(signal)) return {std::move(name), nb::cast<const gsp::Signal<double>&>(signal), false};
+    if (nb::isinstance<gsp::Signal<float>>(signal))
+        return {std::move(name), nb::cast<const gsp::Signal<float>&>(signal).astype<double>(), true};
+    throw nb::type_error("a signal is a SignalFloat or a SignalDouble");
+}
+
+std::vector<gsp::io::StoredSignal> stored_signals(const nb::object& signals) {
+    std::vector<gsp::io::StoredSignal> out;
+    if (signals.is_none()) return out;
+    if (nb::isinstance<PySignals>(signals)) {
+        const auto& set = nb::cast<const PySignals&>(signals);
+        for (std::size_t i = 0; i < set.names.size(); ++i) out.push_back(stored_signal(set.names[i], set.signals[i]));
+    } else if (nb::isinstance<nb::dict>(signals)) {
+        for (auto [name, signal] : nb::cast<nb::dict>(signals)) out.push_back(stored_signal(nb::cast<std::string>(name), signal));
+    } else if (nb::isinstance<nb::list>(signals) || nb::isinstance<nb::tuple>(signals)) {
+        std::size_t i = 0;
+        for (nb::handle signal : signals) out.push_back(stored_signal("s" + std::to_string(i++), signal));
+    } else {
+        throw nb::type_error("signals are a list, a dict or a SignalSet");
+    }
+    return out;
+}
+
 // the methods of one graph class that are not the same function for the two kinds: constructors, setters, operators
 template <class Matrix>
 nb::class_<gsp::Graph<Matrix>, gsp::BaseGraph> bind_graph_class(nb::module_& m, const char* name) {
     using G = gsp::Graph<Matrix>;
     nb::class_<G, gsp::BaseGraph> cls(m, name);
     cls.def(nb::init<uint32_t, bool>(), "num_nodes"_a, "directed"_a = GSP_IS_DIRECTED_DEFAULT)
+        .def_static("load", &gsp::io::load<G>, "path"_a, "Read a .graphml or .gsp file.")
         .def(nb::init<gsp::VertexGraph&&>(), "other"_a)
         .def("set_edges", nb::overload_cast<const std::vector<gsp::Edge>&, bool>(&G::setEdges), "edges"_a,
              "directed"_a = GSP_IS_DIRECTED_DEFAULT)
@@ -225,6 +272,24 @@ void bind_graphs(nb::module_& m) {
         .def("add", &gsp::VertexGraph::add, "other"_a, nb::rv_policy::take_ownership)
         .def("mul", &gsp::VertexGraph::mul, "other"_a, nb::rv_policy::take_ownership);
 
+    nb::class_<PySignals>(m, "SignalSet")
+        .def("__len__", [](const PySignals& s) { return s.names.size(); })
+        .def("__getitem__", [](const PySignals& s, const nb::object& key) -> nb::object { return s.signals[s.index(key)]; })
+        .def("__iter__", [](const PySignals& s) { return nb::iter(s.signals); })
+        .def("__contains__", [](const PySignals& s, const std::string& name) {
+            return std::find(s.names.begin(), s.names.end(), name) != s.names.end();
+        })
+        .def_ro("names", &PySignals::names);
+    m.def("read_signals", [](const std::filesystem::path& path) {
+        PySignals out;
+        for (auto& s : gsp::io::read(path).signals) {
+            out.names.push_back(s.name);
+            if (s.single) out.signals.append(nb::cast(s.signal.astype<float>()));
+            else out.signals.append(nb::cast(std::move(s.signal)));
+        }
+        return out;
+    }, "path"_a, "The signals saved with a graph.");
+
     // `Graph`: what SparseGraph and DenseGraph have in common
     nb::class_<gsp::BaseGraph, gsp::VertexGraph>(m, "Graph")
         .def("set_edges", &gsp::BaseGraph::setEdges, "edges"_a, "directed"_a = GSP_IS_DIRECTED_DEFAULT)
@@ -232,6 +297,10 @@ void bind_graphs(nb::module_& m) {
         .def("iter_edges", nb::overload_cast<double>(&gsp::BaseGraph::iterEdges), "thresh"_a = 0.0)
         .def("edges", &gsp::BaseGraph::edges, "thresh"_a = 0.0)
         .def("is_directed", &gsp::BaseGraph::isDirected)
+        .def("save", [](const gsp::BaseGraph& g, const std::filesystem::path& path, const nb::object& signals) {
+            gsp::io::write(g, path, stored_signals(signals));
+        }, "path"_a, "signals"_a = nb::none(), "Write a .graphml or .gsp file, by the extension; signals: a list, a dict or a SignalSet.")
+        .def_static("load", &gsp::io::load<gsp::SparseGraph>, "path"_a, "Read a .graphml or .gsp file as a SparseGraph.")
         .def("set_is_directed_unsafe", &gsp::BaseGraph::setIsDirectedUnsafe, "directed"_a);
 
     auto sparse = bind_graph_class<gsp::sparsematrix>(m, "SparseGraph");

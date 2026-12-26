@@ -220,6 +220,20 @@ void bind_signals(nb::module_& m) {
     }, "s"_a);
     polybind::def_dispatch(m, both(), "to_list", gsp_py::signal_kinds, [](const auto& s) { return s.vector(); }, "s"_a);
 
+    // a copy with another value type. "float32"/"float64", or a numpy dtype; Python's float is float64, as for numpy.
+    const auto astype = [](const auto& signal, const nb::object& dtype) -> nb::object {
+        std::string name;
+        if (nb::isinstance<nb::str>(dtype)) name = nb::cast<std::string>(dtype);
+        else if (dtype.is(nb::handle(reinterpret_cast<PyObject*>(&PyFloat_Type)))) name = "float64";
+        else if (nb::hasattr(dtype, "__name__")) name = nb::cast<std::string>(dtype.attr("__name__"));
+        else if (nb::hasattr(dtype, "name")) name = nb::cast<std::string>(dtype.attr("name"));
+        if (name == "float32") return nb::cast(signal.template astype<float>());
+        if (name == "float64") return nb::cast(signal.template astype<double>());
+        throw nb::type_error("a signal is float32 or float64");
+    };
+    sf.def("astype", [astype](const gsp::Signal<float>& x, const nb::object& dtype) { return astype(x, dtype); }, "dtype"_a);
+    sd.def("astype", [astype](const gsp::Signal<double>& x, const nb::object& dtype) { return astype(x, dtype); }, "dtype"_a);
+
     // a new signal, of the same type
     polybind::def_dispatch(m, both(), "masked", gsp_py::signal_kinds, [](const auto& s) { return s.masked(); }, "s"_a);
     polybind::def_dispatch(m, both(), "compressed", gsp_py::signal_kinds, [](const auto& s) { return s.compressed(); }, "s"_a);

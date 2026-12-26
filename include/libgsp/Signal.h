@@ -191,6 +191,14 @@ public:
         }
     }
 
+    // A copy with another value type. The mask and the values behind it are kept.
+    template <class U>
+    [[nodiscard]] Signal<U> astype() const {
+        Signal<U> out(typename Signal<U>::VectorT(signal_.template cast<U>()));
+        out.setMask(mask_);
+        return out;
+    }
+
     // --- Core API ---
     void resize(int n) {
         signal_.resize(n);
