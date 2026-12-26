@@ -19,47 +19,29 @@ public:
     using difference_type   = std::ptrdiff_t;
     using graph_type   = std::conditional_t<is_const, const VertexGraph, VertexGraph>;
 
-    using pointer   = std::conditional_t<is_const, const Node*, Node*>;
-    using reference = std::conditional_t<is_const, const Node&, Node&>;
+    // A graph holds no Node objects, so `*it` makes one and gives it by value: nothing can dangle. Writing
+    // node.coord still reaches a non-const graph. By the letter of C++17 such an iterator is only an input iterator;
+    // it says random access (like std::vector<bool>) so that jumps stay O(1) and std::reverse_iterator works.
+    using reference = Node;
+    struct pointer {  // what `it->` needs: a node that lives to the end of the expression
+        Node node;
+        Node* operator->() { return &node; }
+    };
 
     TemplateVertexIteratorIsConst() = default;
 
     explicit TemplateVertexIteratorIsConst(graph_type* graph, int64_t index = 0)
         : graph_(graph), index_(index) {
-        updateCurrent();
     }
 
 
     // Dereference operator (non-const) - only for non-const GraphT
-    template <class T = graph_type, std::enable_if_t<!std::is_const_v<T>, int> = 0>
-    reference operator*() {
-        ensureValidForDeref();
-        return *current_; // Node&
-    }
-
-// Dereference operator (const) - works for both, returns reference type
-    reference operator*() const {
-        ensureValidForDeref();
-        return *current_; // const Node& when GraphT is const
-    }
-
-// Pointer operator (non-const) - only for non-const GraphT
-    template <class T = graph_type, std::enable_if_t<!std::is_const_v<T>, int> = 0>
-    pointer operator->() {
-        ensureValidForDeref();
-        return std::addressof(*current_); // Node*
-    }
-
-// Pointer operator (const)
-    pointer operator->() const {
-        ensureValidForDeref();
-        return std::addressof(*current_); // const Node* when GraphT is const
-    }
+    reference operator*() const { return node(); }
+    pointer operator->() const { return pointer{node()}; }
 
     // Pre-increment
     TemplateVertexIteratorIsConst& operator++() {
         ++index_;
-        updateCurrent();
         return *this;
     }
 
@@ -73,7 +55,6 @@ public:
     // Pre-decrement
     TemplateVertexIteratorIsConst& operator--() {
         --index_;
-        updateCurrent();
         return *this;
     }
 
@@ -87,13 +68,11 @@ public:
     // Arithmetic operators
     TemplateVertexIteratorIsConst& operator+=(difference_type n) {
         index_ += static_cast<int64_t>(n);
-        updateCurrent();
         return *this;
     }
 
     TemplateVertexIteratorIsConst& operator-=(difference_type n) {
         index_ -= static_cast<int64_t>(n);
-        updateCurrent();
         return *this;
     }
 
@@ -164,7 +143,6 @@ public:
 protected:
     graph_type* graph_ = nullptr;
     int64_t index_ = 0;
-    std::optional<value_type> current_;
 
     void ensureGraph() const {
         if (!graph_) {
@@ -183,38 +161,15 @@ protected:
         }
     }
 
-    void ensureValidForDeref() const {
+    Node node() const {
         ensureGraph();
-        if (!current_.has_value()) {
-            throw std::out_of_range("TemplateVertexIterator out of range");
-        }
-    }
-
-    void updateCurrent() {
-        if (!graph_) {
-            current_.reset();
-            return;
-        }
-
-        const int64_t nn = numNodesSigned();
-        if (index_ < 0 || index_ >= nn) {
-            current_.reset();
-            return;
-        }
-
-        const uint32_t ui = static_cast<uint32_t>(index_);
-        if (!current_) {
-            current_.emplace(ui, graph_->coord(ui), graph_->name(ui));
-        } else {
-            current_->id    = ui;
-            current_->coord = graph_->coord(ui);
-            current_->name  = graph_->name(ui);
-        }
+        if (index_ < 0 || index_ >= numNodesSigned()) throw std::out_of_range("TemplateVertexIterator out of range");
+        const auto i = static_cast<uint32_t>(index_);
+        return Node(i, graph_->coord(i), graph_->name(i));
     }
 };
 
-// Not std::reverse_iterator: these iterators keep the node inside themselves, and std::reverse_iterator dereferences a
-// temporary copy, so what it returns dangles. This one stands on the node it gives.
+// Not std::reverse_iterator: in C++17 libc++ takes its operator-> from the address of *it, which a value has not.
 template <class It>
 class ReverseVertexIterator {
 public:
@@ -238,9 +193,8 @@ public:
         return it;
     }
 
-    /// Valid until this iterator moves or dies.
     reference operator*() const { return *current_; }
-    pointer operator->() const { return std::addressof(*current_); }
+    pointer operator->() const { return current_.operator->(); }
     value_type operator[](difference_type n) const { return *(*this + n); }
 
     ReverseVertexIterator& operator++() { --current_; return *this; }
@@ -261,7 +215,7 @@ public:
     bool operator>=(const ReverseVertexIterator& o) const { return !(*this < o); }
 
 private:
-    mutable It current_;  // mutable: a const reverse iterator still gives a writable node of a non-const graph
+    It current_;
 };
 
 } // namespace detail

@@ -223,7 +223,7 @@ UTEST_F(VertexIteratorTest, IteratorDereference) {
     auto it = f.graph->begin();
     
     // Test operator*
-    auto& node_ref = *it;
+    const auto& node_ref = *it;
     EXPECT_EQ(node_ref.id, 0);
     EXPECT_EQ(node_ref.name, "node0");
     EXPECT_NEAR(node_ref.coord.x(), 0.0, ulps(0.0));
@@ -243,7 +243,7 @@ UTEST_F(VertexIteratorTest, RangeBasedForLoop) {
     std::vector<gsp::Node> nodes;
 
     // Test range-based for with non-const
-    for (auto& node : *f.graph) {
+    for (const auto& node : *f.graph) {
         nodes.push_back(node);
     }
 
@@ -1025,4 +1025,20 @@ UTEST(VertexIteratorReverse, ReferencesStayValid) {
     EXPECT_TRUE(view.crbegin() < view.crend());
     EXPECT_TRUE(g.rbegin().base() == g.end());
     EXPECT_TRUE(g.rend().base() == g.begin());
+}
+
+// `*it` is a value: it does not change when the iterator moves, and its coordinates still write to the graph
+UTEST(VertexIteratorValue, NodeOutlivesTheStepAndWritesCoords) {
+    gsp::VertexGraph g(2);
+    g.setNames({"a", "b"});
+
+    auto it = g.begin();
+    auto first = *it;
+    const auto& same = *it;
+    ++it;
+    EXPECT_EQ(first.id, 0u);
+    EXPECT_STREQ(same.name.c_str(), "a");
+
+    first.coord.setX(7.0);
+    EXPECT_NEAR(g.coords()(0, 0), 7.0, ulps(7.0));
 }
