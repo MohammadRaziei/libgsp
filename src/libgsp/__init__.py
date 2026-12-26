@@ -11,6 +11,11 @@ import os as _os
 
 import httpp
 
+# Windows has no rpath: the modules need to be told where this wheel keeps gsp.dll.
+_sdk_bin = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "sdk", "bin")
+if hasattr(_os, "add_dll_directory") and _os.path.isdir(_sdk_bin):
+    _sdk_bin_handle = _os.add_dll_directory(_sdk_bin)
+
 from ._about import __doc__, __version__
 
 _SDK = _os.path.join(_os.path.dirname(__file__), "sdk")
