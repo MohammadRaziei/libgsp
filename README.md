@@ -40,7 +40,7 @@ With a modern **C++17 core**, bindings for **Python**, planned support for **Mat
 - 🔗 **Supports sparse & dense graphs** with optimized operators.  
 - 📈 **Graph Learning** → tools for machine learning on graph signals.  
 - 🧪 **Graph generators** → builder classes in `gsp::graphs` (`WattsStrogatz(1000, 6, 0.1).setSeed(7).build()`): ring, circulant, grids, torus, hypercube, rook, Petersen, k-regular (Harary), trees, Erdős–Rényi, Barabási–Albert, Watts–Strogatz small-world, random regular, stochastic block model, random geometric, sensor / k-NN point-cloud graphs, swiss roll, two moons, sphere and more.  
-- 🧭 **Paths and graph operations** → BFS, Dijkstra and A* (`libgsp/algorithms/Paths.h`; edge weights are read as costs), 2D and 3D convex hull of the vertex coordinates (`libgsp/algorithms/ConvexHull.h`), in-place `transformWeights` / `filterEdges` and `inducedSubgraph` (`libgsp/GraphOps.h`).  
+- 🧭 **Paths and graph operations** → BFS, Dijkstra and A* (`libgsp/algorithms/Paths.h`; edge weights are read as costs), geometry of point sets (`libgsp/geometry/`: 2D/3D convex hull with area and volume, bounding box, 2D Delaunay triangulation), in-place `transformWeights` / `filterEdges` and `inducedSubgraph` (`libgsp/GraphOps.h`).  
 - 🏗️ **Large-scale graph ready** → optimized for real-world big graphs.  
 - 🌍 **Multi-language** → C++ core, Python bindings, Matlab interface (planned), and JS/three.js visualization.  
 - 🖼️ **Innovative visualization** → 2D (SVG) and 3D (WebGL) graph rendering, powered by [three.js](https://threejs.org/).  

@@ -1,6 +1,6 @@
-// Convex hull of the vertex coordinates of a graph: monotone chain in a plane, quickhull in space.
-#ifndef LIBGSP_ALGORITHMS_CONVEXHULL_H
-#define LIBGSP_ALGORITHMS_CONVEXHULL_H
+// Convex hull of a point set, with its length, area and volume: monotone chain in a plane, quickhull in space.
+#ifndef LIBGSP_GEOMETRY_CONVEXHULL_H
+#define LIBGSP_GEOMETRY_CONVEXHULL_H
 #pragma once
 
 #include <algorithm>
@@ -15,11 +15,9 @@
 #include <utility>
 #include <vector>
 
-#include <Eigen/Geometry>
+#include "libgsp/geometry/Points.h"
 
-#include "libgsp/BaseGraph.h"
-
-namespace gsp::algorithms {
+namespace gsp::geometry {
 
 struct ConvexHull {
     /// Affine dimension of the points: -1 (none), 0 (one point), 1 (segment), 2 (polygon), 3 (polyhedron).
@@ -29,6 +27,12 @@ struct ConvexHull {
     std::vector<std::uint32_t> vertices;
     /// dimension 3 only: triangles, counter-clockwise seen from outside. A flat side is split into several.
     std::vector<std::array<std::uint32_t, 3>> faces;
+    /// Segment length (dimension 1) or polygon perimeter (2).
+    double length = 0.0;
+    /// Polygon area (2) or surface area (3).
+    double area = 0.0;
+    /// Enclosed volume (3).
+    double volume = 0.0;
 };
 
 namespace detail {
@@ -37,7 +41,7 @@ using Ids = std::vector<std::uint32_t>;
 
 class HullBuilder {
 public:
-    HullBuilder(std::vector<Eigen::Vector3d> points, Ids ids) : p_(std::move(points)), ids_(std::move(ids)) {}
+    explicit HullBuilder(std::vector<Eigen::Vector3d> points) : p_(std::move(points)) {}
 
     ConvexHull build() {
         ConvexHull hull;
@@ -59,7 +63,10 @@ public:
         const Eigen::Vector3d u = (p_[b] - p_[a]).normalized();
         const auto fromLine = [&](std::uint32_t i) { return (p_[i] - p_[a]).cross(u).norm(); };
         const std::uint32_t c = farthest(fromLine);
-        if (fromLine(c) <= eps_) return finish(hull, 1, {a, b});
+        if (fromLine(c) <= eps_) {
+            hull.length = (p_[b] - p_[a]).norm();
+            return finish(hull, 1, {a, b});
+        }
 
         Eigen::Vector3d normal = u.cross(p_[c] - p_[a]).normalized();
         const auto fromPlane = [&](std::uint32_t i) { return std::abs(normal.dot(p_[i] - p_[a])); };
@@ -99,23 +106,15 @@ private:
 
     ConvexHull finish(ConvexHull& hull, int dimension, const Ids& local) const {
         hull.dimension = dimension;
-        for (const auto i : local) hull.vertices.push_back(ids_[i]);
+        hull.vertices = local;
         std::sort(hull.vertices.begin(), hull.vertices.end());
         return hull;
     }
 
     // Andrew's monotone chain on the points projected to their plane.
     ConvexHull polygon(ConvexHull& hull, std::uint32_t origin, Eigen::Vector3d normal) const {
-        for (int axis = 2; axis >= 0; --axis) {
-            if (std::abs(normal[axis]) > 1e-9) {
-                if (normal[axis] < 0) normal = -normal;
-                break;
-            }
-        }
-        Eigen::Vector3d x = Eigen::Vector3d::UnitX() - normal.x() * normal;
-        if (x.norm() < 1e-6) x = Eigen::Vector3d::UnitY() - normal.y() * normal;
-        x.normalize();
-        const Eigen::Vector3d y = normal.cross(x);
+        Eigen::Vector3d x, y;
+        planeAxes(normal, x, y);
 
         std::vector<Eigen::Vector2d> q(p_.size());
         for (std::size_t i = 0; i < p_.size(); ++i) q[i] = {x.dot(p_[i] - p_[origin]), y.dot(p_[i] - p_[origin])};
@@ -143,7 +142,13 @@ private:
         half(order.rbegin(), order.rend());
 
         hull.dimension = 2;
-        for (const auto i : chain) hull.vertices.push_back(ids_[i]);
+        hull.vertices = chain;
+        for (std::size_t i = 0; i < chain.size(); ++i) {
+            const Eigen::Vector2d& from = q[chain[i]];
+            const Eigen::Vector2d& to = q[chain[(i + 1) % chain.size()]];
+            hull.length += (to - from).norm();
+            hull.area += 0.5 * (from.x() * to.y() - from.y() * to.x());
+        }
         return hull;
     }
 
@@ -222,17 +227,20 @@ private:
         std::vector<char> used(p_.size(), 0);
         for (const auto& f : faces_) {
             if (!f.alive) continue;
-            hull.faces.push_back({ids_[f.v[0]], ids_[f.v[1]], ids_[f.v[2]]});
+            hull.faces.push_back(f.v);
+            // volume as a sum of tetrahedra from the first point
+            const Eigen::Vector3d a = p_[f.v[0]] - p_[s[0]], b = p_[f.v[1]] - p_[s[0]], c = p_[f.v[2]] - p_[s[0]];
+            hull.area += 0.5 * (b - a).cross(c - a).norm();
+            hull.volume += a.dot(b.cross(c)) / 6.0;
             for (const auto i : f.v) used[i] = 1;
         }
         for (std::size_t i = 0; i < p_.size(); ++i) {
-            if (used[i]) hull.vertices.push_back(ids_[i]);
+            if (used[i]) hull.vertices.push_back(static_cast<std::uint32_t>(i));
         }
         std::sort(hull.vertices.begin(), hull.vertices.end());
     }
 
     std::vector<Eigen::Vector3d> p_;
-    Ids ids_;
     double eps_ = 0.0;
     std::vector<Face> faces_;
     std::unordered_map<std::uint64_t, std::size_t> owner_;  // directed edge -> the face it belongs to
@@ -240,30 +248,11 @@ private:
 
 }  // namespace detail
 
-/// Hull of the coordinates of `nodes` (all vertices if not given). Throws std::invalid_argument when the graph has no
-/// coordinates or they are not finite, std::out_of_range for a vertex that does not exist.
-inline ConvexHull convexHull(const BaseGraph& graph, const std::optional<std::vector<std::uint32_t>>& nodes = std::nullopt) {
-    const auto& coords = graph.coords();
-    if (graph.numNodes() > 0 && coords.rows() != static_cast<Eigen::Index>(graph.numNodes()))
-        throw std::invalid_argument("convex hull: the graph has no coordinates");
-
-    detail::Ids ids;
-    if (nodes) {
-        ids = *nodes;
-    } else {
-        ids.resize(graph.numNodes());
-        std::iota(ids.begin(), ids.end(), 0u);
-    }
-    std::vector<Eigen::Vector3d> points;
-    points.reserve(ids.size());
-    for (const auto i : ids) {
-        if (i >= graph.numNodes()) throw std::out_of_range("convex hull: vertex out of range");
-        points.emplace_back(coords(i, 0), coords(i, 1), coords(i, 2));
-        if (!points.back().allFinite()) throw std::invalid_argument("convex hull: coordinates must be finite");
-    }
-    return detail::HullBuilder(std::move(points), std::move(ids)).build();
+/// The indices in the result are row numbers of `points`. Throws std::invalid_argument for non-finite coordinates.
+inline ConvexHull convexHull(const Eigen::Ref<const PointMat>& points) {
+    return detail::HullBuilder(detail::toPoints(points)).build();
 }
 
-}  // namespace gsp::algorithms
+}  // namespace gsp::geometry
 
-#endif  // LIBGSP_ALGORITHMS_CONVEXHULL_H
+#endif  // LIBGSP_GEOMETRY_CONVEXHULL_H
