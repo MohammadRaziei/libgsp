@@ -24,6 +24,7 @@
 #include "libgsp/utils/Types.h"
 #include "libgsp/utils/GraphMatrices.h"
 #include "libgsp/utils/Logging.h"
+#include <limits>
 
 // ============================================================
 // gsp::Graph
@@ -42,7 +43,8 @@ public:
     using normalized_matrix = gsp::types::matrix_float_t<Matrix>;
 
 public:
-    explicit Graph(uint32_t num_nodes, bool is_directed = GSP_IS_DIRECTED_DEFAULT);
+    // Directed by default: setEdges() and setWeights() say what the data is, setDirected() covers setEdgeWeight().
+    explicit Graph(uint32_t num_nodes);
     Graph(const gsp::Graph<Matrix>& other) = delete;
     Graph(gsp::Graph<Matrix>&& other) noexcept;
     explicit Graph(const gsp::Graph<Matrix>* other) noexcept;
@@ -59,6 +61,9 @@ public:
 
     void setEdges(gsp::ConstEdgeGenerator& generator,
                   bool is_directed = GSP_IS_DIRECTED_DEFAULT);
+
+    // Making a graph undirected needs symmetric weights: it throws rather than changing them.
+    Graph& setDirected(bool is_directed);
 
     void setWeights(const Matrix& matrix, bool is_directed = GSP_IS_DIRECTED_DEFAULT);
     void setWeights(const std::vector<gsp::Edge>& edges, bool is_directed = GSP_IS_DIRECTED_DEFAULT);
@@ -83,57 +88,48 @@ public:
 
     densevector degrees() const;
 
-    // Differential operators.  They need an undirected graph with non-negative weights.
-    using float_type = gsp::types::float_of<scalar_type>;
-    using incidence_matrix = gsp::sparsematrix_t<float_type>;
+    // operators (see BaseGraph for their meaning); the result has the type of this graph
+    Graph& iadd(const gsp::BaseGraph& other) { BaseGraph::iadd(other); return *this; }
+    Graph& isub(const gsp::BaseGraph& other) { BaseGraph::isub(other); return *this; }
+    Graph& imaximum(const gsp::BaseGraph& other) { BaseGraph::imaximum(other); return *this; }
+    Graph& iminimum(const gsp::BaseGraph& other) { BaseGraph::iminimum(other); return *this; }
+    Graph& iscale(double factor) { BaseGraph::iscale(factor); return *this; }
+    Graph& idivide(double divisor) { BaseGraph::idivide(divisor); return *this; }
+    Graph& ineg() { BaseGraph::ineg(); return *this; }
+    Graph& iabs() { BaseGraph::iabs(); return *this; }
+    Graph add(const gsp::BaseGraph& other) const { Graph out(this); out.iadd(other); return out; }
+    Graph sub(const gsp::BaseGraph& other) const { Graph out(this); out.isub(other); return out; }
+    Graph maximum(const gsp::BaseGraph& other) const { Graph out(this); out.imaximum(other); return out; }
+    Graph minimum(const gsp::BaseGraph& other) const { Graph out(this); out.iminimum(other); return out; }
+    Graph scale(double factor) const { Graph out(this); out.iscale(factor); return out; }
+    Graph divide(double divisor) const { Graph out(this); out.idivide(divisor); return out; }
+    Graph neg() const { Graph out(this); out.ineg(); return out; }
+    Graph abs() const { Graph out(this); out.iabs(); return out; }
 
-    // nodes x edges, B(i, e) = -sqrt(w) and B(j, e) = +sqrt(w) for the edge e = (i < j), so that L = B B^T.
-    // Edges are ordered by (i, j); self-loops are skipped.
-    // n = number of nodes, E = number of edges.  Memory O(n + E); time O(n + E) for a sparse graph, O(n^2) for dense.
-    incidence_matrix incidence() const;
-
-    // grad: node signals -> edge signals (B^T x).  div: edge signals -> node signals (B y).  div(grad(x)) = L x.
-    // Each call builds the incidence matrix: keep incidence() to apply it many times.
-    // With m signals (columns): memory O(n + E + E m) for grad, O(n + E + n m) for div.
-    gsp::densematrix_t<float_type> grad(const gsp::densematrix_t<float_type>& x) const;
-    gsp::densematrix_t<float_type> div(const gsp::densematrix_t<float_type>& y) const;
-
-    // Edge iteration
-    gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
-    gsp::EdgeGenerator iterEdges(double thresh = 0.0) override;
-
-    // Writes one existing edge (both directions if the graph is undirected).
-    void setEdgeWeight(uint32_t source, uint32_t target, double weight) override;
-
-    // Deep copy (preserves concrete Graph<Matrix>)
-    gsp::Graph<Matrix> clone() const;
-
-    // BaseGraph::to<Target>(), with a shortcut when the target is this very type: a copy.
-    template <class Target>
-    auto to(double thresh = 0.0) const {
-        if constexpr (std::is_same_v<Matrix, Target> || std::is_same_v<gsp::Graph<Matrix>, Target>) {
-            if (thresh == 0.0) {
-                GSP_LOG(logger_, warning) << "Warning: Graph is already " << type_ << "!";
-                return clone();
-            }
-        }
-        return gsp::BaseGraph::template to<Target>(thresh);
-    }
-
-    Graph<sparsematrix_t<scalar_type>> toSparse(double thresh = 0.0) const;
-    Graph<densematrix_t<scalar_type>>  toDense(double thresh = 0.0) const;
-
-    // operators:
-    gsp::Graph<Matrix>& iadd(const gsp::Graph<Matrix>& other);
-    gsp::Graph<Matrix>& operator+=(const gsp::Graph<Matrix>& other);
-    gsp::Graph<Matrix> add(const gsp::Graph<Matrix>& other) const;
-    gsp::Graph<Matrix> operator+(const gsp::Graph<Matrix>& other) const;
+    Graph operator+(const gsp::BaseGraph& other) const { return add(other); }
+    Graph operator-(const gsp::BaseGraph& other) const { return sub(other); }
+    Graph operator|(const gsp::BaseGraph& other) const { return maximum(other); }
+    Graph operator&(const gsp::BaseGraph& other) const { return minimum(other); }
+    Graph operator-() const { return neg(); }
+    Graph operator*(double factor) const { return scale(factor); }
+    Graph operator/(double divisor) const { return divide(divisor); }
+    Graph& operator+=(const gsp::BaseGraph& other) { return iadd(other); }
+    Graph& operator-=(const gsp::BaseGraph& other) { return isub(other); }
+    Graph& operator|=(const gsp::BaseGraph& other) { return imaximum(other); }
+    Graph& operator&=(const gsp::BaseGraph& other) { return iminimum(other); }
+    Graph& operator*=(double factor) { return iscale(factor); }
+    Graph& operator/=(double divisor) { return idivide(divisor); }
+    // found by argument-dependent lookup only, so that they do not hide std::abs inside namespace gsp
+    friend Graph operator*(double factor, const Graph& graph) { return graph.scale(factor); }
+    friend Graph abs(const Graph& graph) { return graph.abs(); }
 
     gsp::Graph<Matrix> kron(const gsp::Graph<Matrix>& other) const;
     gsp::Graph<Matrix> mul(const gsp::Graph<Matrix>& other) const;
     gsp::Graph<Matrix> operator*(const gsp::Graph<Matrix>& other) const;
 
 protected:
+    void assignWeights(const gsp::sparsematrix& weights, bool is_directed) override;
+
     Matrix weights_;
     gsp::logging::Logger logger_;
 
@@ -163,11 +159,10 @@ private:
 // ---------------- Graph ----------------
 
 template <class Matrix>
-gsp::Graph<Matrix>::Graph(uint32_t num_nodes, bool is_directed)
+gsp::Graph<Matrix>::Graph(uint32_t num_nodes)
     : BaseGraph(num_nodes),
       logger_(gsp::logging::getLogger(detType())) {
     type_ = detType();
-    is_directed_ = is_directed;
 }
 
 template <class Matrix>
@@ -370,82 +365,40 @@ typename gsp::Graph<Matrix>::normalized_matrix gsp::Graph<Matrix>::asymmetricNor
     return gsp::matrix::asymmetricNormalizedWeight(weights_);
 }
 
-// ---- differential operators ----
-
-template <class Matrix>
-typename gsp::Graph<Matrix>::incidence_matrix gsp::Graph<Matrix>::incidence() const {
-    if (is_directed_) {
-        const std::string msg = "incidence() needs an undirected graph.";
-        GSP_LOG(logger_, error) << msg;
-        throw std::invalid_argument(msg);
-    }
-
-    const auto n = static_cast<Eigen::Index>(this->numNodes());
-    std::vector<Eigen::Triplet<float_type>> triplets;
-    Eigen::Index num_edges = 0;
-
-    const auto append = [&](Eigen::Index i, Eigen::Index j, float_type w) {
-        if (j <= i || w == float_type(0)) return;
-        if (!(w > float_type(0))) throw std::invalid_argument("Edge weights must be non-negative.");
-        const float_type root = std::sqrt(w);
-        triplets.emplace_back(i, num_edges, -root);
-        triplets.emplace_back(j, num_edges, root);
-        ++num_edges;
-    };
-
-    gsp::sparsematrix storage;
-    const gsp::sparsematrix& w = sparseWeights(storage);
-    for (Eigen::Index i = 0; i < w.outerSize(); ++i)
-        for (gsp::sparsematrix::InnerIterator it(w, i); it; ++it) append(it.row(), it.col(), static_cast<float_type>(it.value()));
-
-    incidence_matrix b(n, num_edges);
-    b.setFromTriplets(triplets.begin(), triplets.end());
-    return b;
-}
-
-template <class Matrix>
-gsp::densematrix_t<typename gsp::Graph<Matrix>::float_type> gsp::Graph<Matrix>::grad(const gsp::densematrix_t<float_type>& x) const {
-    if (x.rows() != static_cast<Eigen::Index>(this->numNodes())) throw std::invalid_argument("grad: x must have one row per node.");
-    return incidence().transpose() * x;
-}
-
-template <class Matrix>
-gsp::densematrix_t<typename gsp::Graph<Matrix>::float_type> gsp::Graph<Matrix>::div(const gsp::densematrix_t<float_type>& y) const {
-    const incidence_matrix b = incidence();
-    if (y.rows() != b.cols()) throw std::invalid_argument("div: y must have one row per edge.");
-    return b * y;
-}
-
 // ---------------- operators ----------------
 
 template <class Matrix>
-gsp::Graph<Matrix>& gsp::Graph<Matrix>::iadd(const gsp::Graph<Matrix>& other) {
-    if (numNodes() != other.numNodes()) {
-        std::string msg = httpp::str_cat("Number of nodes has mismatched! (", numNodes(), " != ", other.numNodes(), ")");
-        GSP_LOG(logger_, error) << msg;
-        throw std::invalid_argument(msg);
+gsp::Graph<Matrix>& gsp::Graph<Matrix>::setDirected(bool is_directed) {
+    if (!is_directed && is_directed_) {
+        gsp::sparsematrix storage;
+        const gsp::sparsematrix& w = sparseWeights(storage);
+        const gsp::sparsematrix transposed = w.transpose();
+        if ((w - transposed).norm() != 0.0) throw std::invalid_argument("setDirected(false): the weights are not symmetric.");
     }
-    gsp::VertexGraph::iadd(dynamic_cast<const gsp::VertexGraph&>(other));
-    is_directed_ |= other.is_directed_;
-    weights_ += other.weights_;
+    is_directed_ = is_directed;
     return *this;
 }
 
 template <class Matrix>
-gsp::Graph<Matrix>& gsp::Graph<Matrix>::operator+=(const gsp::Graph<Matrix>& other) {
-    return iadd(other);
-}
+void gsp::Graph<Matrix>::assignWeights(const gsp::sparsematrix& weights, bool is_directed) {
+    // never truncate silently in a graph of integers or booleans
+    if constexpr (std::is_integral_v<scalar_type>) {
+        for (Eigen::Index i = 0; i < weights.outerSize(); ++i) {
+            for (gsp::sparsematrix::InnerIterator it(weights, i); it; ++it) {
+                const double v = it.value();
+                bool fits = v >= static_cast<double>(std::numeric_limits<scalar_type>::lowest());
+                if constexpr (!std::is_same_v<scalar_type, bool>)
+                    fits = fits && v == std::floor(v) && v <= static_cast<double>(std::numeric_limits<scalar_type>::max());
+                if (!fits) throw std::invalid_argument("The result does not fit the weight type of this graph.");
+            }
+        }
+    }
 
-template <class Matrix>
-gsp::Graph<Matrix> gsp::Graph<Matrix>::add(const gsp::Graph<Matrix>& other) const {
-    gsp::Graph<Matrix> out(this);
-    out.iadd(other);
-    return out;
-}
-
-template <class Matrix>
-gsp::Graph<Matrix> gsp::Graph<Matrix>::operator+(const gsp::Graph<Matrix>& other) const {
-    return add(other);
+    if constexpr (gsp::types::is_eigen_sparse<Matrix>::value)
+        weights_ = weights.template cast<scalar_type>();
+    else
+        weights_ = gsp::densematrix(weights).template cast<scalar_type>();
+    is_directed_ = is_directed;
 }
 
 template <class Matrix>

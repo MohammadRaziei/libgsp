@@ -48,7 +48,7 @@ inline void save(const gsp::BaseGraph& graph, const std::filesystem::path& path,
 // load<SparseGraph>: from a .gsp file the matrix is filled from the stored arrays, without a list of edges.
 GSP_API gsp::SparseGraph loadSparse(const std::filesystem::path& path);
 
-// GraphT: any graph with a (num_nodes) constructor, e.g. SparseGraph, DenseGraph, EdgeGraph (undirected only).
+// GraphT: any graph with a (num_nodes) constructor, e.g. SparseGraph, DenseGraph, EdgeGraph.
 // Include the header of GraphT where this is called.
 template <class GraphT>
 GraphT load(const std::filesystem::path& path) {

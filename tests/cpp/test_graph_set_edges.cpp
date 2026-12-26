@@ -49,7 +49,8 @@ struct RandomEdges {
 template <class TypeParam>
 static void SetEdges_UndirectedEdgesAreMirrored(int* utest_result) {
     const RandomEdges r(60, 200, 1);
-    TypeParam g(60, false);
+    TypeParam g(60);
+    g.setDirected(false);
     g.setEdges(r.edges, false);
 
     EXPECT_FALSE(g.isDirected());
@@ -60,7 +61,7 @@ UTEST(SetEdges, UndirectedEdgesAreMirrored_DenseGraph) { SetEdges_UndirectedEdge
 
 template <class TypeParam>
 static void SetEdges_DirectedEdgesAreNotMirroredAndTheLastOneWins(int* utest_result) {
-    TypeParam g(4, true);
+    TypeParam g(4);
     g.setEdges({gsp::Edge(0, 1, 2.0), gsp::Edge(1, 2, 3.0), gsp::Edge(0, 1, 5.0)}, true);
 
     Dense expected = Dense::Zero(4, 4);
@@ -74,7 +75,8 @@ UTEST(SetEdges, DirectedEdgesAreNotMirroredAndTheLastOneWins_DenseGraph) { SetEd
 
 template <class TypeParam>
 static void SetEdges_ZeroWeightEdgesAndSelfLoopsAndMirroredDuplicates(int* utest_result) {
-    TypeParam g(4, false);
+    TypeParam g(4);
+    g.setDirected(false);
     // (1,0) repeats (0,1) with the same weight: allowed. (2,3) has weight 0: skipped. (3,3): self-loop.
     g.setEdges({gsp::Edge(0, 1, 2.0), gsp::Edge(1, 0, 2.0), gsp::Edge(2, 3, 0.0), gsp::Edge(3, 3, 4.0)}, false);
 
@@ -88,7 +90,8 @@ UTEST(SetEdges, ZeroWeightEdgesAndSelfLoopsAndMirroredDuplicates_DenseGraph) { S
 
 template <class TypeParam>
 static void SetEdges_UndirectedEdgeGivenTwiceWithDifferentWeightsThrows(int* utest_result) {
-    TypeParam g(3, false);
+    TypeParam g(3);
+    g.setDirected(false);
     EXPECT_EXCEPTION(g.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(1, 0, 2.0)}, false), std::invalid_argument);
     EXPECT_EXCEPTION(g.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(0, 1, 2.0)}, false), std::invalid_argument);
 }
@@ -97,7 +100,8 @@ UTEST(SetEdges, UndirectedEdgeGivenTwiceWithDifferentWeightsThrows_DenseGraph) {
 
 template <class TypeParam>
 static void SetEdges_EndpointsMustBeNodes(int* utest_result) {
-    TypeParam g(3, false);
+    TypeParam g(3);
+    g.setDirected(false);
     EXPECT_EXCEPTION(g.setEdges({gsp::Edge(0, 3, 1.0)}, false), std::invalid_argument);
     EXPECT_EXCEPTION(g.setEdges({gsp::Edge(7, 1, 1.0)}, false), std::invalid_argument);
 }
@@ -107,7 +111,8 @@ UTEST(SetEdges, EndpointsMustBeNodes_DenseGraph) { SetEdges_EndpointsMustBeNodes
 template <class TypeParam>
 static void SetEdges_AFailedCallLeavesTheGraphUnchanged(int* utest_result) {
     const RandomEdges r(20, 40, 2);
-    TypeParam g(20, false);
+    TypeParam g(20);
+    g.setDirected(false);
     g.setEdges(r.edges, false);
     const Dense before = weightsOf(g);
 
@@ -122,10 +127,12 @@ UTEST(SetEdges, AFailedCallLeavesTheGraphUnchanged_DenseGraph) { SetEdges_AFaile
 template <class TypeParam>
 static void SetEdges_GeneratorOverloadGivesTheSameGraph(int* utest_result) {
     const RandomEdges r(50, 150, 3);
-    TypeParam source(50, false);
+    TypeParam source(50);
+    source.setDirected(false);
     source.setEdges(r.edges, false);
 
-    TypeParam copy(50, false);
+    TypeParam copy(50);
+    copy.setDirected(false);
     auto generator = static_cast<const TypeParam&>(source).iterEdges();
     copy.setEdges(generator, false);
     EXPECT_EQ(weightsOf(copy), weightsOf(source));
@@ -136,7 +143,10 @@ UTEST(SetEdges, GeneratorOverloadGivesTheSameGraph_DenseGraph) { SetEdges_Genera
 template <class TypeParam>
 static void SetEdges_SetWeightsWithEdgesIsTheSameAsSetEdges(int* utest_result) {
     const RandomEdges r(30, 80, 4);
-    TypeParam a(30, false), b(30, false);
+    TypeParam a(30);
+    a.setDirected(false);
+    TypeParam b(30);
+    b.setDirected(false);
     a.setEdges(r.edges, false);
     b.setWeights(r.edges, false);
     EXPECT_EQ(weightsOf(a), weightsOf(b));
@@ -146,7 +156,8 @@ UTEST(SetEdges, SetWeightsWithEdgesIsTheSameAsSetEdges_DenseGraph) { SetEdges_Se
 
 template <class TypeParam>
 static void SetEdges_ReplacesWhateverWasThereBefore(int* utest_result) {
-    TypeParam g(5, false);
+    TypeParam g(5);
+    g.setDirected(false);
     g.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(2, 3, 1.0)}, false);
     g.setEdges({gsp::Edge(3, 4, 7.0)}, false);
 
@@ -172,7 +183,8 @@ UTEST(SetEdgesCost, SparseAssemblyIsLinearInTheNumberOfEdges) {
         if (seen.insert({i, j}).second) edges.emplace_back(i, j, 1.0);
     }
 
-    gsp::SparseGraph g(n, false);
+    gsp::SparseGraph g(n);
+    g.setDirected(false);
     const auto start = std::chrono::steady_clock::now();
     g.setEdges(edges, false);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

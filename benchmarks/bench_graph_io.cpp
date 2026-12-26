@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
     const int n = argc > 1 ? std::atoi(argv[1]) : 200000;
     const int degree = argc > 2 ? std::atoi(argv[2]) : 10;
 
-    gsp::SparseGraph g(n, true);
+    gsp::SparseGraph g(n);
     std::vector<gsp::Edge> edges;
     for (int i = 0; i < n; ++i)
         for (int k = 1; k <= degree; ++k) edges.emplace_back(i, (i + k * 7919) % n, 1.0 / (i + k));

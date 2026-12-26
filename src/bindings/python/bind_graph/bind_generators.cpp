@@ -78,7 +78,7 @@ void def_set_layout(nb::class_<gg::GraphGenerator>& cls) {
 }  // namespace
 
 void bind_generators(nb::module_& m) {
-    nb::class_<gsp::EdgeGraph, gsp::BaseGraph>(m, "EdgeGraph", "An undirected graph stored as its edges, without a matrix.")
+    nb::class_<gsp::EdgeGraph, gsp::BaseGraph>(m, "EdgeGraph", "A graph stored as its edges, without a matrix.")
         .def(nb::init<std::uint32_t>(), "num_nodes"_a)
         .def("to_sparse", [](const gsp::EdgeGraph& e) { return e.toSparse(); })
         .def("to_dense", [](const gsp::EdgeGraph& e) { return e.to<gsp::DenseGraph>(); });

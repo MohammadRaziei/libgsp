@@ -39,7 +39,8 @@ Eigen::MatrixXd pathMatrix() {
 UTEST(EdgeSet, ConstructorChecksTheEdgeList) {
     gsp::EdgeSet(4, {0, 0, 2}, {1, 3, 3});
     EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {0, 0}, {1}), std::invalid_argument, "sizes differ");
-    EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {1}, {1}), std::invalid_argument, "self-loop");
+    ASSERT_TRUE(gsp::EdgeSet(4, {1}, {1}).hasSelfLoops());
+    ASSERT_TRUE(gsp::EdgeSet(4, {2}, {1}, true).isDirected());
     EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {2}, {1}), std::invalid_argument, "i > j");
     EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {0}, {4}), std::invalid_argument, "out of range");
     EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {1, 0}, {2, 3}), std::invalid_argument, "unsorted");
@@ -92,9 +93,7 @@ UTEST(EdgeGraph, SetEdgesSortsNormalisesAndMergesRepeatedEdges) {
 UTEST(EdgeGraph, SetEdgesRejectsWhatAnUndirectedEdgeListCannotHold) {
     gsp::EdgeGraph g(4);
     EXPECT_EXCEPTION_MSG(g.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(1, 0, 2.0)}, false), std::invalid_argument, "unequal weights");
-    EXPECT_EXCEPTION_MSG(g.setEdges({gsp::Edge(2, 2, 1.0)}, false), std::invalid_argument, "self-loop");
     EXPECT_EXCEPTION_MSG(g.setEdges({gsp::Edge(0, 4, 1.0)}, false), std::invalid_argument, "endpoint out of range");
-    EXPECT_EXCEPTION_MSG(g.setEdges(pathEdges(), true), std::invalid_argument, "directed");
 }
 
 UTEST(EdgeGraph, ARejectedSetEdgesLeavesTheGraphAsItWas) {
@@ -189,7 +188,7 @@ UTEST(EdgeGraph, SetEdgeWeightTakesTheEdgeInEitherOrder) {
     g.setEdgeWeight(2, 1, 7.0);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 7.0, 3.0}));
     EXPECT_EXCEPTION_MSG(g.setEdgeWeight(0, 2, 1.0), std::invalid_argument, "not an edge");
-    EXPECT_EXCEPTION_MSG(g.setEdgeWeight(1, 1, 1.0), std::invalid_argument, "self-loop");
+    EXPECT_EXCEPTION_MSG(g.setEdgeWeight(1, 1, 1.0), std::invalid_argument, "not an edge");
     EXPECT_EXCEPTION_MSG(g.setEdgeWeight(0, 9, 1.0), std::invalid_argument, "out of range");
 }
 
@@ -258,7 +257,8 @@ namespace {
 
 template <class G>
 G pathMatrixGraph() {
-    G g(4, false);
+    G g(4);
+    g.setDirected(false);
     g.setEdges(pathEdges(), false);
     return g;
 }
@@ -303,14 +303,13 @@ UTEST(GraphTo, RoundTripThroughAnEdgeGraphKeepsTheMatrix) {
     EXPECT_EQ(Eigen::MatrixXd(back.weights()), pathMatrix());
 }
 
-UTEST(GraphTo, AnEdgeGraphHasNoDirectionAndNoSelfLoops) {
-    gsp::SparseGraph directed(3, true);
-    directed.setEdges({gsp::Edge(0, 1, 1.0)}, true);
-    EXPECT_EXCEPTION(directed.to<gsp::EdgeGraph>(), std::invalid_argument);
-
-    gsp::SparseGraph loop(3, false);
-    loop.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(2, 2, 1.0)}, false);
-    EXPECT_EXCEPTION(loop.to<gsp::EdgeGraph>(), std::invalid_argument);
+UTEST(GraphTo, AnEdgeGraphKeepsDirectionAndSelfLoops) {
+    gsp::SparseGraph directed(3);
+    directed.setEdges({gsp::Edge(1, 0, 2.0), gsp::Edge(2, 2, 1.0)}, true);
+    const auto edges = directed.to<gsp::EdgeGraph>();
+    ASSERT_TRUE(edges.isDirected());
+    EXPECT_EQ(edges.degrees(), (Eigen::VectorXd(3) << 0.0, 2.0, 1.0).finished());
+    EXPECT_EQ(Eigen::MatrixXd(edges.toDense().weights()), Eigen::MatrixXd(directed.weights()));
 }
 
 // --- EdgeGraph::toDense ------------------------------------------------------------------------------

@@ -198,7 +198,7 @@ UTEST(GraphDerivedMatricesTest, ASelfLoopCountsInTheDegreeButNotInTheLaplacian_D
 
 template <class TypeParam>
 static void GraphDerivedMatricesTest_DegreesOfADirectedGraphAreRowSums(int* utest_result) {
-    TypeParam g(3, true);
+    TypeParam g(3);
     g.setEdges({{0, 1, 2.0}, {0, 2, 3.0}, {1, 2, 4.0}}, true);
     EXPECT_NEAR(g.degrees()[0], 5.0, ulps(5.0));
     EXPECT_NEAR(g.degrees()[1], 4.0, ulps(4.0));

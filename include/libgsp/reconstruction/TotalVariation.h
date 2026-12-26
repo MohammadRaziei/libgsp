@@ -22,7 +22,7 @@ namespace gsp {
 
 class TotalVariation {
 public:
-    /// b: the incidence matrix (nodes x edges), as returned by Graph::incidence().
+    /// b: the incidence matrix (nodes x edges), as returned by BaseGraph::incidence().
     template <class Derived>
     explicit TotalVariation(const Eigen::SparseMatrixBase<Derived>& b)
         : incidence_(b.template cast<double>()), transposed_(incidence_.transpose()) {

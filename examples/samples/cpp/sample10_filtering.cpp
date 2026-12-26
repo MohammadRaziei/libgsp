@@ -66,20 +66,8 @@ int main() {
     std::cout << "RMSE  reconstructed from " << nodes.size() << "/" << n << " nodes " << rmse(full) << "\n";
 
     // 3) Kron reduction onto the sampled nodes
-    const gsp::sparsematrix reduced = gsp::KronReduction(L).apply(nodes);
-    std::vector<Eigen::Triplet<double>> triplets;
-    for (Eigen::Index i = 0; i < reduced.outerSize(); ++i)
-        for (gsp::sparsematrix::InnerIterator it(reduced, i); it; ++it)
-            if (it.row() != it.col() && it.value() < 0.0) triplets.emplace_back(it.row(), it.col(), -it.value());
-
-    const auto k = static_cast<uint32_t>(nodes.size());
-    gsp::sparsematrix weights(k, k);
-    weights.setFromTriplets(triplets.begin(), triplets.end());
-
-    gsp::SparseGraph small(k, false);
-    small.setWeights(weights, false);
-    for (uint32_t r = 0; r < k; ++r) small.setCoord(r, graph.coord(static_cast<uint32_t>(nodes[r])));
-    std::cout << "Kron  " << n << " -> " << k << " nodes, " << triplets.size() / 2 << " edges\n";
+    const auto small = gsp::KronReduction(L).setThreshold(0.01).graph(nodes, graph);
+    std::cout << "Kron  " << n << " -> " << small.numNodes() << " nodes\n";
 
     save(graph, noisy, "gsp_noisy.svg");
     save(graph, smoothed, "gsp_filtered.svg");

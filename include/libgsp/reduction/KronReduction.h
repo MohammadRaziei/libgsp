@@ -11,12 +11,14 @@
 #define LIBGSP_REDUCTION_KRONREDUCTION_H
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
 #include <Eigen/SparseCholesky>
 
+#include "libgsp/Graph.h"
 #include "libgsp/utils/SymmetricSparse.h"
 #include "libgsp/utils/Types.h"
 
@@ -27,6 +29,15 @@ public:
     /// l: a laplacian (symmetric positive semidefinite), dense or sparse.
     template <class Derived>
     explicit KronReduction(const Eigen::EigenBase<Derived>& l) : laplacian_(gsp::detail::symmetricSparse(l.derived())) {}
+
+    /// Edges of the result weaker than threshold * (its largest weight) are removed, and the diagonal is corrected so
+    /// that it stays a laplacian.  Default 0: keep everything.  This is not a spectral sparsification: the spectrum
+    /// is not guaranteed, and the graph may become disconnected.
+    KronReduction& setThreshold(double threshold) {
+        if (!(threshold >= 0.0 && threshold <= 1.0)) throw std::invalid_argument("KronReduction: threshold must be in [0, 1].");
+        threshold_ = threshold;
+        return *this;
+    }
 
     /// The reduced laplacian; row r belongs to nodes[r].  The edge weights are its negated off-diagonal entries.
     /// Every connected component needs at least one kept node.
@@ -81,11 +92,63 @@ public:
         gsp::sparsematrix out = 0.5 * (reduced + transposed);
         const double threshold = 1e-12 * laplacian_.diagonal().cwiseAbs().maxCoeff();
         out.prune([threshold](Eigen::Index, Eigen::Index, double v) { return std::abs(v) > threshold; });
+        if (threshold_ > 0.0) removeWeakEdges(out);
+        return out;
+    }
+
+    /// The reduced graph; its node r is nodes[r].
+    gsp::SparseGraph graph(const std::vector<Eigen::Index>& nodes) const {
+        const gsp::sparsematrix reduced = apply(nodes);
+        std::vector<Eigen::Triplet<double>> triplets;
+        for (Eigen::Index i = 0; i < reduced.outerSize(); ++i)
+            for (gsp::sparsematrix::InnerIterator it(reduced, i); it; ++it)
+                if (it.row() != it.col() && it.value() < 0.0) triplets.emplace_back(it.row(), it.col(), -it.value());
+
+        const auto k = static_cast<uint32_t>(nodes.size());
+        gsp::sparsematrix weights(k, k);
+        weights.setFromTriplets(triplets.begin(), triplets.end());
+
+        gsp::SparseGraph out(k);
+        out.setWeights(weights, false);
+        return out;
+    }
+
+    /// Same, with the coordinates of the kept nodes taken from the original graph.
+    gsp::SparseGraph graph(const std::vector<Eigen::Index>& nodes, const gsp::VertexGraph& original) const {
+        if (static_cast<Eigen::Index>(original.numNodes()) != laplacian_.rows())
+            throw std::invalid_argument("KronReduction: the original graph has a different number of nodes.");
+        gsp::SparseGraph out = graph(nodes);
+        if (original.coords().rows() > 0)
+            for (std::size_t r = 0; r < nodes.size(); ++r)
+                out.setCoord(static_cast<uint32_t>(r), original.coord(static_cast<uint32_t>(nodes[r])));
         return out;
     }
 
 private:
+    void removeWeakEdges(gsp::sparsematrix& l) const {
+        double largest = 0.0;
+        for (Eigen::Index i = 0; i < l.outerSize(); ++i)
+            for (gsp::sparsematrix::InnerIterator it(l, i); it; ++it)
+                if (it.row() != it.col()) largest = std::max(largest, -it.value());
+
+        // l is symmetric: (i, j) and (j, i) are both visited, each correcting its own diagonal entry
+        Eigen::VectorXd removed = Eigen::VectorXd::Zero(l.rows());
+        const double limit = threshold_ * largest;
+        for (Eigen::Index i = 0; i < l.outerSize(); ++i) {
+            for (gsp::sparsematrix::InnerIterator it(l, i); it; ++it) {
+                const double weight = -it.value();
+                if (it.row() == it.col() || !(weight > 0.0 && weight < limit)) continue;
+                removed(i) += weight;
+                it.valueRef() = 0.0;
+            }
+        }
+        for (Eigen::Index i = 0; i < l.rows(); ++i)
+            if (removed(i) > 0.0) l.coeffRef(i, i) -= removed(i);
+        l.prune([](Eigen::Index r, Eigen::Index c, double v) { return r == c || v != 0.0; });
+    }
+
     gsp::sparsematrix laplacian_;
+    double threshold_ = 0.0;
 };
 
 }  // namespace gsp

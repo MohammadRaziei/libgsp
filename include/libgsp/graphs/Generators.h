@@ -97,7 +97,7 @@ gsp::Graph<Matrix> assemble(const Topology& topology) {
     using scalar_type = typename gsp::Graph<Matrix>::scalar_type;
 
     const auto n = static_cast<Eigen::Index>(topology.num_nodes);
-    gsp::Graph<Matrix> graph(topology.num_nodes, false);
+    gsp::Graph<Matrix> graph(topology.num_nodes);
 
     Matrix weights;
     if constexpr (gsp::types::is_eigen_sparse<Matrix>::value) {

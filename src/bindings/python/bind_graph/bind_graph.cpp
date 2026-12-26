@@ -147,7 +147,10 @@ template <class Matrix>
 nb::class_<gsp::Graph<Matrix>, gsp::BaseGraph> bind_graph_class(nb::module_& m, const char* name) {
     using G = gsp::Graph<Matrix>;
     nb::class_<G, gsp::BaseGraph> cls(m, name);
-    cls.def(nb::init<uint32_t, bool>(), "num_nodes"_a, "directed"_a = GSP_IS_DIRECTED_DEFAULT)
+    cls.def(
+           "__init__",
+           [](G* self, uint32_t num_nodes, bool directed) { (new (self) G(num_nodes))->setDirected(directed); },
+           "num_nodes"_a, "directed"_a = GSP_IS_DIRECTED_DEFAULT)
         .def_static("load", &gsp::io::load<G>, "path"_a, "Read a .graphml or .gsp file.")
         .def(nb::init<gsp::VertexGraph&&>(), "other"_a)
         .def("set_edges", nb::overload_cast<const std::vector<gsp::Edge>&, bool>(&G::setEdges), "edges"_a,

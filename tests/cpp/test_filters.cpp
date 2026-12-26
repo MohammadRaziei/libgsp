@@ -4,6 +4,7 @@
 
 #include "libgsp/filters/GraphFilter.h"
 #include "libgsp/graphs/Generators.h"
+#include "libgsp/operators/GraphGradient.h"
 
 namespace {
 
@@ -26,7 +27,8 @@ UTEST(Filters, LmaxBoundsTheLargestEigenvalue) {
 UTEST(Filters, DivOfGradIsTheLaplacian) {
     const auto graph = gg::Sensor(40).build<gsp::DenseGraph>();
     const Eigen::MatrixXd x = Eigen::MatrixXd::Random(40, 3);
-    const Eigen::MatrixXd residual = graph.div(graph.grad(x)) - graph.laplacian() * x;
+    const gsp::GraphGradient gradient(graph.incidence());
+    const Eigen::MatrixXd residual = gradient.adjoint(gradient.apply(x)) - graph.laplacian() * x;
     EXPECT_NEAR(residual.norm(), 0.0, 1e-9);
 }
 

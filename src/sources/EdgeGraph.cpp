@@ -41,10 +41,10 @@ gsp::EdgeGraph::EdgeGraph(uint32_t num_nodes) : gsp::BaseGraph(num_nodes), edge_
 
 gsp::EdgeGraph::EdgeGraph(gsp::EdgeSet edge_set, std::vector<double> weights)
     : gsp::BaseGraph(static_cast<uint32_t>(edge_set.nodes())), edge_set_(std::move(edge_set)), weights_(std::move(weights)) {
+    is_directed_ = edge_set_.isDirected();
     if (static_cast<Eigen::Index>(weights_.size()) != edge_set_.size()) {
         throw std::invalid_argument("EdgeGraph: there must be one weight per edge");
     }
-    is_directed_ = false;
 }
 
 gsp::EdgeGraph::EdgeGraph(const gsp::VertexGraph* vertices)
@@ -56,25 +56,25 @@ gsp::EdgeGraph gsp::EdgeGraph::clone() const {
     gsp::EdgeGraph copy(dynamic_cast<const gsp::VertexGraph*>(this));
     copy.edge_set_ = edge_set_;
     copy.weights_ = weights_;
+    copy.is_directed_ = is_directed_;
     return copy;
 }
 
 void gsp::EdgeGraph::setEdges(const std::vector<gsp::Edge>& edges, bool is_directed) {
-    if (is_directed) throw std::invalid_argument("EdgeGraph is undirected: setEdges(edges, true) is not supported.");
-
     const std::uint64_t n = numNodes();
     std::vector<Eigen::Triplet<double>> triplets;
     triplets.reserve(edges.size());
     for (const auto& e : edges) {
         if (e.source() >= n || e.target() >= n) throw std::invalid_argument("Edge endpoint is out of range.");
-        if (e.source() == e.target()) throw std::invalid_argument("EdgeGraph has no self-loops.");
-        triplets.emplace_back(static_cast<int>(std::min(e.source(), e.target())), static_cast<int>(std::max(e.source(), e.target())), e.weight());
+        const auto source = static_cast<int>(e.source()), target = static_cast<int>(e.target());
+        if (is_directed) triplets.emplace_back(source, target, e.weight());
+        else triplets.emplace_back(std::min(source, target), std::max(source, target), e.weight());
     }
 
-    // The upper triangle in row-major order is the edge list: sorted by (i, j), duplicates merged.
+    // Row-major order (the upper triangle if undirected) is the edge list: sorted by (i, j), duplicates merged.
     Eigen::SparseMatrix<double, Eigen::RowMajor> sorted(static_cast<Eigen::Index>(n), static_cast<Eigen::Index>(n));
     sorted.setFromTriplets(triplets.begin(), triplets.end(), [](double previous, double next) {
-        if (previous != next) throw std::invalid_argument("Weights for undirected edges must be equal.");
+        if (previous != next) throw std::invalid_argument("An edge listed twice must have the same weight.");
         return previous;
     });
     const auto m = static_cast<std::size_t>(sorted.nonZeros());
@@ -89,8 +89,9 @@ void gsp::EdgeGraph::setEdges(const std::vector<gsp::Edge>& edges, bool is_direc
     }
     std::vector<double> weights(sorted.valuePtr(), sorted.valuePtr() + m);
 
-    edge_set_ = gsp::EdgeSet(static_cast<Eigen::Index>(n), std::move(rows), std::move(cols));
+    edge_set_ = gsp::EdgeSet(static_cast<Eigen::Index>(n), std::move(rows), std::move(cols), is_directed);
     weights_ = std::move(weights);
+    is_directed_ = is_directed;
 }
 
 void gsp::EdgeGraph::setEdges(gsp::ConstEdgeGenerator& generator, bool is_directed) {
@@ -101,7 +102,7 @@ void gsp::EdgeGraph::setEdges(gsp::ConstEdgeGenerator& generator, bool is_direct
 
 void gsp::EdgeGraph::setEdgeWeight(uint32_t source, uint32_t target, double weight) {
     const auto e = edge_set_.find(static_cast<int>(source), static_cast<int>(target));
-    if (source == target || !e) throw std::invalid_argument("EdgeGraph::setEdgeWeight: the pair is not an edge of the graph.");
+    if (!e) throw std::invalid_argument("EdgeGraph::setEdgeWeight: the pair is not an edge of the graph.");
     weights_[static_cast<std::size_t>(*e)] = weight;
 }
 
@@ -119,10 +120,11 @@ gsp::DenseGraph gsp::EdgeGraph::toDense(double thresh) const {
     for (Eigen::Index e = 0; e < edge_set_.size(); ++e) {
         const double w = weights_[static_cast<std::size_t>(e)];
         if (std::abs(w) <= thresh) continue;
-        weights(edge_set_.row(e), edge_set_.col(e)) = weights(edge_set_.col(e), edge_set_.row(e)) = static_cast<gsp::densematrix::Scalar>(w);
+        weights(edge_set_.row(e), edge_set_.col(e)) = static_cast<gsp::densematrix::Scalar>(w);
+        if (!is_directed_) weights(edge_set_.col(e), edge_set_.row(e)) = static_cast<gsp::densematrix::Scalar>(w);
     }
     gsp::DenseGraph graph(static_cast<const gsp::VertexGraph*>(this));
-    graph.setWeights(weights, false);
+    graph.setWeights(weights, is_directed_);
     return graph;
 }
 
@@ -130,4 +132,17 @@ Eigen::VectorXd gsp::EdgeGraph::degrees() const {
     Eigen::VectorXd out;
     edge_set_.degrees(Eigen::Map<const Eigen::VectorXd>(weights_.data(), static_cast<Eigen::Index>(weights_.size())), out);
     return out;
+}
+
+// ---- algebra ----
+
+void gsp::EdgeGraph::assignWeights(const gsp::sparsematrix& weights, bool is_directed) {
+    std::vector<gsp::Edge> edges;
+    for (Eigen::Index i = 0; i < weights.outerSize(); ++i) {
+        for (gsp::sparsematrix::InnerIterator it(weights, i); it; ++it) {
+            if (is_directed || it.col() >= it.row())
+                edges.emplace_back(static_cast<uint32_t>(it.row()), static_cast<uint32_t>(it.col()), it.value());
+        }
+    }
+    setEdges(edges, is_directed);
 }

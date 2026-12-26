@@ -10,7 +10,8 @@
 
 template <class G>
 void run(int n, int degree) {
-    G g(n, false);
+    G g(n);
+    g.setDirected(false);
     std::vector<gsp::Edge> edges;
     for (int i = 0; i < n; ++i)
         for (int k = 1; k <= degree; ++k) edges.emplace_back(i, (i + k) % n, 1.0 + k);

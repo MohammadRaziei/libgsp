@@ -127,8 +127,7 @@ class GSP_API gsp::BaseGraph : public gsp::VertexGraph {
     // The same graph as a graph of another type, whatever the type of this one: Target is the graph type
     // (to<gsp::DenseGraph>(), to<gsp::EdgeGraph>()) or the matrix type of a Graph<Matrix>. The vertex data is
     // copied and the edges with |weight| <= thresh are left out, so by default those of weight 0. The result is
-    // directed as this graph is; an EdgeGraph is undirected and has no self-loops, so converting a directed
-    // graph, or one with self-loops, to one throws std::invalid_argument.
+    // directed as this graph is.
     // The header of the target type (Graph.h, EdgeGraph.h) has to be included where this is called.
     template <class Target>
     auto to(double thresh = 0.0) const {
@@ -142,8 +141,37 @@ class GSP_API gsp::BaseGraph : public gsp::VertexGraph {
     bool isDirected() const;
     void setIsDirectedUnsafe(bool);
 
+    // nodes x edges, B(i, e) = -sqrt(w) and B(j, e) = +sqrt(w) for the edge e = (i < j), so that L = B B^T.
+    // Edges are ordered by (i, j); self-loops are skipped.  Needs an undirected graph with non-negative weights.
+    // n = number of nodes, E = number of edges: the result takes O(n + E) memory.
+    gsp::sparsematrix incidence() const;
+
+    // ---- algebra on the weight matrix, in place ----
+    // The other graph may be of another type; it needs the same number of nodes, in the same order.  An absent edge
+    // is a weight of 0, and weights that become 0 are removed.  The binary operations give a directed graph if one
+    // of the two is directed, and take the names and coordinates this graph does not have from the other.
+    // Negative weights are allowed here, but not by incidence(), TotalVariation, Reconstructor or KronReduction.
+    using gsp::VertexGraph::iadd;
+    BaseGraph& iadd(const gsp::BaseGraph& other);      // W1 + W2
+    BaseGraph& isub(const gsp::BaseGraph& other);      // W1 - W2
+    BaseGraph& imaximum(const gsp::BaseGraph& other);  // union:        max(W1, W2), so max(-1, absent) = 0
+    BaseGraph& iminimum(const gsp::BaseGraph& other);  // intersection: min(W1, W2), so min(-1, absent) = -1
+    BaseGraph& iscale(double factor);
+    BaseGraph& idivide(double divisor);
+    BaseGraph& ineg();
+    BaseGraph& iabs();
+
 protected:
+    // The one write the algebra needs (Graph<Matrix> and EdgeGraph override it).
+    virtual void assignWeights(const gsp::sparsematrix& weights, bool is_directed);
+
     bool is_directed_ = GSP_IS_DIRECTED_DEFAULT;
+
+private:
+    gsp::sparsematrix squareWeights() const;
+    void replaceWeights(gsp::sparsematrix weights, bool is_directed);
+    template <class Op>
+    BaseGraph& combine(const gsp::BaseGraph& other, const Op& op);
 };
 
 #include "libgsp/iterators/EdgeGenerator.h"

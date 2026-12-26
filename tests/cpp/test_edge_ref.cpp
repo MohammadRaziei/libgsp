@@ -27,7 +27,8 @@ void bump(gsp::Edge& e) { e += 1.0; }
 
 template <class G>
 G makeGraph() {
-    G g(4, false);
+    G g(4);
+    g.setDirected(false);
     g.setEdges({gsp::Edge(0, 1, 2.0), gsp::Edge(1, 2, 3.0), gsp::Edge(2, 3, 4.0)}, false);
     return g;
 }
