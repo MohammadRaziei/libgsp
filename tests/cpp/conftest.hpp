@@ -276,6 +276,7 @@ bool add_params(const Values& values) {
 #undef EXPECT_GT
 #undef EXPECT_GE
 #undef EXPECT_NEAR
+#undef ASSERT_NEAR
 #undef EXPECT_STREQ
 #undef ASSERT_STREQ
 #undef ASSERT_LE
@@ -325,6 +326,10 @@ bool add_params(const Values& values) {
     GSPTEST_CHECK(gsptest::compare(static_cast<double>(A), static_cast<double>(B),                               \
                                    [&](double a_, double b_) { return std::fabs(a_ - b_) <= (TOL); },           \
                                    "|" #A " - " #B "| <= " #TOL), )
+#define ASSERT_NEAR(A, B, TOL)                                                                                   \
+    GSPTEST_CHECK(gsptest::compare(static_cast<double>(A), static_cast<double>(B),                               \
+                                   [&](double a_, double b_) { return std::fabs(a_ - b_) <= (TOL); },           \
+                                   "|" #A " - " #B "| <= " #TOL), return)
 
 #define EXPECT_DOUBLE_EQ(A, B) \
     GSPTEST_CHECK(gsptest::compare(static_cast<double>(A), static_cast<double>(B), gsptest::almost_equal, #A " == " #B), )
