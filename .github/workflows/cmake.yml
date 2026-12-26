@@ -17,11 +17,11 @@ jobs:
       with:
         python-version: "3.11"
 
-    - name: Install the polybind of the stamp
-      run: pip install "polybind==$(head -n 1 cmake/vendor/polybind/VENDORED | cut -d ' ' -f 2)"
+    - name: Install the polybind of the lock
+      run: pip install "polybind==$(python -c "import tomllib; print(tomllib.load(open('polybind.lock', 'rb'))['polybind']['version'])")"
 
     - name: Check the vendored copy
-      run: polybind vendor --check --deps --root . cmake/vendor
+      run: polybind sync --check
 
   build-and-test:
     strategy:
