@@ -213,18 +213,21 @@
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom) * (n.op >= 0 ? n.op : shown(-(n.l + 1)) && d.stems.some(function (t) { return String(t.p) === String(n.p); }) ? 0.65 : 1), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(-(t.l + 1))) return;
       var a = map(t.p), h = upright(t), b = h == null ? map(t.q) : [a[0], a[1] - h * cam.k * a[3], a[2], a[3]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
-      if (len < 2) return;
-      var ux = dx / len, uy = dy / len, ra = t.r * a[3], to = [b[0] + ux * t.r * b[3], b[1] + uy * t.r * b[3]];
-      var s = [{ k: 'line', a: [a[0] + ux * ra, a[1] + uy * ra], b: to, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: to, r: 4 * b[3], c: t.c }];
-      if (t.s) s.push({ k: 'text', p: [to[0] + ux * 14 * b[3], to[1] + uy * 14 * b[3]], s: t.s, c: t.c, size: 12 * b[3] });
-      if (f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); })) s.forEach(function (x) { x.o = 0.15; });
-      s.forEach(function (x) { x.o = (x.o != null ? x.o : 1) * haze(a[3] / cam.zoom); });
-      items.push({ z: b[2] >= a[2] ? a[2] + 1e-6 : a[2] - 1e-6, s: s });
+      // The stem starts at the centre of the node, on the plane, so it stays put when the graph is hidden. The ball is
+      // drawn over it; the value label is kept outside the ball. A zero value is a dot at the centre.
+      var ux = len > 1e-9 ? dx / len : 0, uy = len > 1e-9 ? dy / len : -1;
+      var s = [{ k: 'line', a: a, b: b, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: b, r: 4 * b[3], c: t.c }];
+      var reach = Math.max(len, t.r * a[3]) + 14 * b[3];
+      var label = t.s ? [{ k: 'text', p: [a[0] + ux * reach, a[1] + uy * reach], s: t.s, c: t.c, size: 12 * b[3] }] : [];
+      var faded = f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); });
+      s.concat(label).forEach(function (x) { x.o = (faded ? 0.15 : 1) * haze(a[3] / cam.zoom); });
+      items.push({ z: a[2] - 1e-6, s: s });
+      items.push({ z: a[2] + 1e-6, s: label });
     });
     items.sort(function (a, b) { return a.z - b.z; }).forEach(function (i) { out.push.apply(out, i.s); });
     var n0 = d.nodes[0];

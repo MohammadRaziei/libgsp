@@ -91,6 +91,7 @@ struct Point {
     std::string label;  // tooltip text
     std::string text;   // drawn inside the marker
     std::optional<Color> tint;  // colour of the value, used by views that hide the stems
+    double opacity = -1;        // 0..1 for a graph node; -1 = automatic
 };
 
 struct Segment {

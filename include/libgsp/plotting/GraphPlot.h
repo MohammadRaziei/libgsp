@@ -54,6 +54,8 @@ class GSP_API GraphPlot : public PlotHandle<GraphPlot> {
     // channel or edge widths); setNodeSize(px) gives every node exactly this radius and ignores the node scale.
     GraphPlot& setNodeSize(double px);
     GraphPlot& setNodeScale(double factor);
+    // 0 (invisible) to 1 (solid). Without it nodes are solid, and see-through where a signal stem starts inside them.
+    GraphPlot& setNodeOpacity(double opacity);
     GraphPlot& setEdgeScale(double factor);
     GraphPlot& setNodeColor(const Channel& channel);  // colormap (default viridis) and its colorbar, ChannelScale::Linear
     // width of an edge (source, target, weight), mapped linearly to [low, high] px

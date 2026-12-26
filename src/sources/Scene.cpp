@@ -22,7 +22,7 @@ Vec3 unit(const Vec3& a) {
     return l > 0 ? Vec3{a[0] / l, a[1] / l, a[2] / l} : Vec3{0, 0, 1};
 }
 
-struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; int layer = 0; };
+struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; int layer = 0; double opacity = -1; };
 struct Edge { Vec3 a, b; int layer = 0; int source = -1, target = -1; bool directed = false; double width = 2; };
 struct Stem { Vec3 p, q; Color color; std::string label; double r; int layer = 0; };
 
@@ -47,7 +47,7 @@ Scene build(const AxisModel& m) {
             if (const auto* n = std::get_if<prim::Point>(&p)) {
                 const Color c = n->color.value_or(Color(0x22, 0xb8, 0xd6));
                 s.nodes.push_back({{n->x, n->y, n->z}, c, n->tint.value_or(c), n->label, n->text,
-                                   n->size > 0 ? n->size : l.style.size, layer});
+                                   n->size > 0 ? n->size : l.style.size, layer, n->opacity});
             } else if (const auto* e = std::get_if<prim::Segment>(&p)) {
                 s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}, layer,
                                    e->source < 0 ? -1 : first + e->source, e->target < 0 ? -1 : first + e->target, e->directed, e->width > 0 ? e->width : 2.0});
@@ -194,7 +194,7 @@ std::string json(const AxisModel& model) {
     for (size_t i = 0; i < s.nodes.size(); ++i) {
         const auto& n = s.nodes[i];
         o << (i ? "," : "") << "{\"p\":" << vec(n.p) << ",\"c\":" << quote(n.color.toHex()) << ",\"t\":" << quote(n.tint.toHex())
-          << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << ",\"l\":" << n.layer << '}';
+          << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << ",\"l\":" << n.layer << ",\"op\":" << num(n.opacity) << '}';
     }
     o << "],\"edges\":[";
     for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ',' << s.edges[i].layer
@@ -316,7 +316,7 @@ std::string svgBody(const AxisModel& model) {
         const double f = scaleAt(q);
         const Color& fill = n.color;
         std::string g = "<circle cx=\"" + num(q.x) + "\" cy=\"" + num(q.y) + "\" r=\"" + num(n.r * f) +
-                        "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);fill:" + fill.toHex() + "\"><title>" +
+                        "\" stroke-width=\"1.2\" style=\"stroke:var(--gsp-stroke);" + (n.opacity >= 0 ? "fill-opacity:" + num(n.opacity) + ";" : s.stems.empty() ? std::string() : std::string("fill-opacity:.65;")) + "fill:" + fill.toHex() + "\"><title>" +
                         escapeHtml(n.tip) + "</title></circle>\n";
         if (!n.text.empty()) {
             // dark text on light fills, white on dark ones
@@ -329,14 +329,15 @@ std::string svgBody(const AxisModel& model) {
         P2 b = map(t.q);
         if (upright(t)) b = {a.x, a.y - (t.q[2] - t.p[2]) * k * scaleAt(a), a.depth};
         const double dx = b.x - a.x, dy = b.y - a.y, len = std::hypot(dx, dy);
-        if (len < 2) continue;  // pointing at the viewer
-        const double ux = dx / len, uy = dy / len;
+        // from the centre of the node, behind the ball, as in gsp.js
+        const double ux = len > 1e-9 ? dx / len : 0, uy = len > 1e-9 ? dy / len : -1;
         const double fa = scaleAt(a), fb = scaleAt(b);
-        const P2 from{a.x + ux * t.r * fa, a.y + uy * t.r * fa, 0}, to{b.x + ux * t.r * fb, b.y + uy * t.r * fb, 0};
-        std::string g = line(from, to, t.color.toHex(), 1.5 * (fa + fb)) + "<circle cx=\"" + num(to.x) + "\" cy=\"" + num(to.y) +
+        std::string g = line(a, b, t.color.toHex(), 1.5 * (fa + fb)) + "<circle cx=\"" + num(b.x) + "\" cy=\"" + num(b.y) +
                         "\" r=\"" + num(4 * fb) + "\" style=\"fill:" + t.color.toHex() + "\"/>\n";
-        if (!t.label.empty()) g += text(to.x + ux * 14, to.y + uy * 14, t.label, t.color.toHex(), 12 * fb);
-        items.push_back({b.depth >= a.depth ? a.depth + 1e-6 : a.depth - 1e-6, std::move(g)});
+        items.push_back({a.depth - 1e-6, std::move(g)});
+        if (t.label.empty()) continue;
+        const double reach = std::max(len, t.r * fa) + 14 * fb;
+        items.push_back({a.depth + 1e-6, text(a.x + ux * reach, a.y + uy * reach, t.label, t.color.toHex(), 12 * fb)});
     }
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.depth < b.depth; });
     for (const auto& i : items) o << i.svg;

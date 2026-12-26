@@ -75,6 +75,7 @@ struct GraphModel : PlotModel {
     std::array<double, 3> _stem_dir{0, 0, 0};  // 0 => automatic
     bool _show_stems = true;
     std::vector<double> _node_radius;    // empty => automatic
+    double _node_opacity = -1.0;        // -1 => automatic
     double _node_px = 0.0;               // exact radius of every node; 0 => not set
     double _node_scale = 1.0, _edge_scale = 1.0;
     std::vector<double> _color_at;       // position in the colormap; empty => not set
@@ -222,6 +223,13 @@ GraphPlot& GraphPlot::setNodeScale(double factor) {
     return *this;
 }
 
+GraphPlot& GraphPlot::setNodeOpacity(double opacity) {
+    if (!(opacity >= 0.0 && opacity <= 1.0)) throw std::invalid_argument("GraphPlot::setNodeOpacity: need a number in [0, 1]");
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._node_opacity = opacity; });
+    return *this;
+}
+
 GraphPlot& GraphPlot::setEdgeScale(double factor) {
     positive(factor, "setEdgeScale");
     auto& m = model<GraphModel>();
@@ -357,6 +365,7 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
             p.color = *p.tint;
         }
         p.size = node_radius(i);
+        p.opacity = _node_opacity;
         if (_tooltip) {
             p.label = _tooltip(i, v, name);
         } else {
