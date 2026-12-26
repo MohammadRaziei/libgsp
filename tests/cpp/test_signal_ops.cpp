@@ -36,7 +36,7 @@ void checkOperations(int* utest_result) {
 
 UTEST(SignalOps, SparseGraph) { checkOperations<gsp::SparseGraph>(utest_result); }
 UTEST(SignalOps, DenseGraph) { checkOperations<gsp::DenseGraph>(utest_result); }
-UTEST(SignalOps, EdgeGraphUsesTheGenericShift) { checkOperations<gsp::EdgeGraph>(utest_result); }
+UTEST(SignalOps, EdgeGraph) { checkOperations<gsp::EdgeGraph>(utest_result); }
 
 UTEST(SignalOps, RejectsDirectedGraphsAndWrongSizes) {
     gsp::SparseGraph graph(2);
@@ -45,6 +45,31 @@ UTEST(SignalOps, RejectsDirectedGraphsAndWrongSizes) {
     EXPECT_EXCEPTION(gsp::dirichletEnergy(graph, x), std::invalid_argument);
     EXPECT_EXCEPTION(gsp::interpolate(graph, x), std::invalid_argument);
     EXPECT_EXCEPTION(gsp::shift(graph, gsp::Signal<double>({1})), std::invalid_argument);
+}
+
+UTEST(SignalOps, IntegerSignalsStayIntegerAndAreRounded) {
+    const auto graph = pathGraph<gsp::SparseGraph>();
+    const gsp::Signal<int> x({1, 2, 4, 7});
+    const gsp::Signal<int> y = gsp::shift(graph, x);
+    EXPECT_EQ(y.signal()(1), 12);  // 11.5
+}
+
+UTEST(SignalOps, EveryGraphStorageGivesTheSameShift) {
+    const auto sparse = pathGraph<gsp::SparseGraph>();
+    const auto dense = pathGraph<gsp::DenseGraph>();
+    const auto list = pathGraph<gsp::EdgeGraph>();
+    gsp::Signal<double> x({1, 2, 4, 7});
+    x.setMask(2, false);
+    for (const auto type : {gsp::ShiftType::Weights, gsp::ShiftType::Laplacian, gsp::ShiftType::NormalizedWeights,
+                            gsp::ShiftType::NormalizedLaplacian}) {
+        const auto expected = gsp::shift(sparse, x, type);
+        for (const auto& other : {gsp::shift(dense, x, type), gsp::shift(list, x, type)}) {
+            for (uint32_t i = 0; i < 4; ++i) {
+                EXPECT_EQ(other.get(i).has_value(), expected.get(i).has_value());
+                EXPECT_NEAR(other.get(i).value_or(0), expected.get(i).value_or(0), 1e-12);
+            }
+        }
+    }
 }
 
 UTEST(SignalOps, SparseGraphLendsItsWeightMatrix) {

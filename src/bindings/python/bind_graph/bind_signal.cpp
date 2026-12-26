@@ -163,6 +163,22 @@ nb::class_<gsp::Signal<T>> bind_signal_class(nb::module_& m, const char* name) {
     return cls;
 }
 
+template <class G, class T>
+void bind_shift(nb::module_& m) {
+    m.def("shift", [](const G& g, const gsp::Signal<T>& s, const std::string& type) {
+        return gsp::shift(g, s, gsp_py::shift_from_name(type));
+    }, "graph"_a, "signal"_a, "type"_a = "weights");
+}
+
+template <class T>
+void bind_signal_ops(nb::module_& m) {
+    bind_shift<gsp::SparseGraph, T>(m);
+    bind_shift<gsp::DenseGraph, T>(m);
+    m.def("dirichlet_energy", &gsp::dirichletEnergy<T>, "graph"_a, "signal"_a);
+    m.def("total_variation", &gsp::totalVariation<T>, "graph"_a, "signal"_a);
+    m.def("interpolate", &gsp::interpolate<T>, "graph"_a, "signal"_a);
+}
+
 }  // namespace
 
 void bind_signals(nb::module_& m) {
@@ -206,13 +222,9 @@ void bind_signals(nb::module_& m) {
 
     auto both = [&] { return polybind::in(sf, sd); };
 
-    // a signal on the nodes of a graph
-    m.def("shift", [](const gsp::BaseGraph& g, const gsp::Signal<double>& s, const std::string& type) {
-        return gsp::shift(g, s, gsp_py::shift_from_name(type));
-    }, "graph"_a, "signal"_a, "type"_a = "weights");
-    m.def("dirichlet_energy", &gsp::dirichletEnergy, "graph"_a, "signal"_a);
-    m.def("total_variation", &gsp::totalVariation, "graph"_a, "signal"_a);
-    m.def("interpolate", &gsp::interpolate, "graph"_a, "signal"_a);
+    // a signal on the nodes of a graph; the result has the scalar of the signal
+    bind_signal_ops<float>(m);
+    bind_signal_ops<double>(m);
 
     // the values: a copy as an Array (a masked value is 0), or as a list (a masked value is None)
     polybind::def_dispatch(m, both(), "values", gsp_py::signal_kinds, [](const auto& s) {
