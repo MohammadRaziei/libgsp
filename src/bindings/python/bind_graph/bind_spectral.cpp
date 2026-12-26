@@ -14,7 +14,7 @@
 // itself; an unknown name is a ValueError that lists the right ones.
 // The transform belongs to the matrix as it was when it was made: a graph that changes later does not change it.
 // Vectors and matrices come out as Arrays (buffer protocol, DLPack, .numpy(): graph_kinds.hpp) and go in as a float64 buffer or lists.
-// The transform of a vector is a vector, of a matrix (columns: several signals) a matrix, of a Signal a Signal, of a GraphSignal a Signal.
+// The transform of a vector is a vector, of a matrix (columns: several signals) a matrix, of a Signal a Signal.
 
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/optional.h>
@@ -29,7 +29,7 @@
 #include <vector>
 
 #include "buffers.hpp"
-#include "libgsp/GraphSignal.h"
+#include "shift_names.hpp"
 #include "libgsp/spectral/GraphFourier.h"
 #include "signal_kinds.hpp"
 
@@ -37,21 +37,6 @@ namespace nb = nanobind;
 using namespace nb::literals;
 
 namespace gsp_py {
-
-inline std::string normalized_name(std::string_view name) {
-    std::string out;
-    for (char c : name) out += (c == '-' || c == ' ') ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return out;
-}
-
-inline gsp::ShiftType shift_from_name(std::string_view name) {
-    const std::string n = normalized_name(name);
-    if (n == "weights") return gsp::ShiftType::Weights;
-    if (n == "laplacian") return gsp::ShiftType::Laplacian;
-    if (n == "normalized_weights") return gsp::ShiftType::NormalizedWeights;
-    if (n == "normalized_laplacian") return gsp::ShiftType::NormalizedLaplacian;
-    throw std::invalid_argument("unknown shift \"" + std::string(name) + "\": use weights, laplacian, normalized_weights or normalized_laplacian");
-}
 
 inline gsp::FourierMethod method_from_name(std::string_view name) {
     const std::string n = normalized_name(name);
@@ -101,7 +86,7 @@ auto without_gil(F&& f) {
     return f();
 }
 
-// forward and backward share their shape: a vector, a matrix, lists, a Signal (and for forward a GraphSignal)
+// forward and backward share their shape: a vector, a matrix, lists, a Signal
 template <class Apply>
 void def_transform(nb::class_<Transform>& cls, const char* name, Apply apply) {
     using Vec = Transform::densevector;
@@ -166,9 +151,7 @@ void bind_spectral(nb::module_& m) {
         });
     // a signal living on a graph (the graph itself is not used: the size is checked). Before def_transform: its last overload, the one
     // for lists, takes any object, so everything registered after it would never be tried.
-    transform
-        .def("forward", [](Transform& f, gsp::GraphSignal<gsp::sparsematrix, double>& gs) { return f.forward(gs); }, "graph_signal"_a)
-        .def("forward", [](Transform& f, gsp::GraphSignal<gsp::densematrix, double>& gs) { return f.forward(gs); }, "graph_signal"_a);
+    transform;
     def_transform(transform, "forward", [](Transform& f, const auto& x) { return f.forward(x); });
     def_transform(transform, "backward", [](Transform& f, const auto& x) { return f.backward(x); });
 

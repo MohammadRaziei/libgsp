@@ -112,7 +112,7 @@ TEST(DenseGraphFourier, EveryShiftOfEitherKindOfGraphIsTheSameTransform) {
     }
 }
 
-TEST(GraphFourierTransform, SignalsAndGraphSignalsGoThroughTheVersionsOfTheVectors) {
+TEST(GraphFourierTransform, SignalsGoThroughTheVersionsOfTheVectors) {
     const auto g = makeRing<gsp::DenseGraph>(10);
     DenseGraphFourier algorithm = DenseGraphFourier::fromGraph(g);
     GraphFourierTransform& f = algorithm;
@@ -124,13 +124,8 @@ TEST(GraphFourierTransform, SignalsAndGraphSignalsGoThroughTheVersionsOfTheVecto
     EXPECT_EQ(spectrum.size(), 10u);
     EXPECT_LT((spectrum.signal() - f.forward(x)).norm(), 1e-12);
     EXPECT_LT((f.backward(spectrum).signal() - x).norm(), 1e-12);
-    gsp::GraphSignal<gsp::densematrix_t<double>, double> gs(g, gsp::Signal<double>(sampleSignal(10)));
-    EXPECT_LT((f.forward(gs).signal() - f.forward(sampleSignal(10))).norm(), 1e-12);
     EXPECT_THROW(f.forward(gsp::Signal<double>(Vec::Ones(9))), std::invalid_argument);
     EXPECT_THROW(f.backward(gsp::Signal<double>(Vec::Ones(9))), std::invalid_argument);
-    const auto small = makeRing<gsp::DenseGraph>(6);
-    gsp::GraphSignal<gsp::densematrix_t<double>, double> wrong(small, gsp::Signal<double>(Vec::Ones(6)));
-    EXPECT_THROW(f.forward(wrong), std::invalid_argument);
 }
 
 TEST(SparseGraphFourier, TheBuilderTunesItAndInitRunsIt) {

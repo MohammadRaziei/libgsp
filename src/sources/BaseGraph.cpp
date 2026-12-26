@@ -2,6 +2,8 @@
 // Created by Mohammad on 8/17/2025.
 //
 
+#include "libgsp/Graph.h"
+#include "libgsp/Signal.h"
 #include "libgsp/BaseGraph.h"
 
 
@@ -63,3 +65,6 @@ void gsp::BaseGraph::setIsDirectedUnsafe(bool is_directed) {
     this->is_directed_ = is_directed;
 }
 
+gsp::Signal<double> gsp::BaseGraph::applyShift(const gsp::Signal<double>& x, gsp::ShiftType type) const {
+    return to<gsp::SparseGraph>().applyShift(x, type);
+}

@@ -9,7 +9,7 @@
 
 #include <filesystem>
 
-#include "libgsp/GraphSignal.h"
+#include "libgsp/Graph.h"
 
 namespace fs = std::filesystem;
 

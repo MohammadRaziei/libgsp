@@ -16,7 +16,8 @@
 #include <Eigen/Core>
 
 #include "BaseGraph.h"
-#include "GraphSignal.h"
+#include "Graph.h"
+#include "Signal.h"
 
 namespace gsp {
 

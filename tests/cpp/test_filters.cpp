@@ -26,8 +26,8 @@ TEST(Filters, LmaxBoundsTheLargestEigenvalue) {
 TEST(Filters, DivOfGradIsTheLaplacian) {
     const auto graph = gg::Sensor(40).build<gsp::DenseGraph>();
     const Eigen::MatrixXd x = Eigen::MatrixXd::Random(40, 3);
-    const Eigen::MatrixXd diff = graph.div(graph.grad(x)) - graph.laplacian() * x;
-    ASSERT_NEAR(diff.norm(), 0.0, 1e-9);
+    const Eigen::MatrixXd residual = graph.div(graph.grad(x)) - graph.laplacian() * x;
+    EXPECT_NEAR(residual.norm(), 0.0, 1e-9);
 }
 
 TEST(Filters, ChebyshevMatchesTheEigendecomposition) {
@@ -39,10 +39,10 @@ TEST(Filters, ChebyshevMatchesTheEigendecomposition) {
     const Eigen::MatrixXd expected = es.eigenvectors() * response.asDiagonal() * es.eigenvectors().transpose() * x;
 
     const gf::ChebyshevOperator op(graph.laplacian(), h, 40);
-    ASSERT_NEAR((op.analysis(x)[0] - expected).norm(), 0.0, 1e-6);
+    EXPECT_NEAR((op.analysis(x)[0] - expected).norm(), 0.0, 1e-6);
 
     const gf::ChebyshevOperator given(graph.laplacian(), h, 40, {0.0, es.eigenvalues().maxCoeff()});
-    ASSERT_NEAR((given.analysis(x)[0] - expected).norm(), 0.0, 1e-6);
+    EXPECT_NEAR((given.analysis(x)[0] - expected).norm(), 0.0, 1e-6);
 }
 
 TEST(Filters, ChebyshevOnTheWeightMatrix) {
@@ -51,5 +51,5 @@ TEST(Filters, ChebyshevOnTheWeightMatrix) {
     const Eigen::MatrixXd x = Eigen::MatrixXd::Random(60, 2);
     const gf::ChebyshevOperator op(w, gf::Filter(gf::Kernel([](double l) { return l * l; })));
     ASSERT_LE(op.interval().lmin, Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>(w).eigenvalues().minCoeff() + 1e-9);
-    ASSERT_NEAR((op.analysis(x)[0] - w * (w * x)).norm(), 0.0, 1e-6);
+    EXPECT_NEAR((op.analysis(x)[0] - w * (w * x)).norm(), 0.0, 1e-6);
 }

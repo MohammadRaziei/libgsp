@@ -63,9 +63,6 @@
 
 namespace gsp {
 
-template <class Matrix, class T>
-class GraphSignal;  // libgsp/GraphSignal.h
-
 namespace detail {
 struct BasisReport;
 }
@@ -179,7 +176,7 @@ public:
     /// Inverse transform of ANY x_hat of the right size (it need not come from forward()).
     densevector backward(const densevector& xhat) override;
     densematrix backward(const densematrix& Xhat) override;
-    // the Signal / GraphSignal versions are the ones of GraphFourierTransform
+    // the Signal versions are the ones of GraphFourierTransform
     using GraphFourierTransform::backward;
     using GraphFourierTransform::forward;
     /// Eigenvalues aligned with x_hat.  Needs the basis: the first call may run one pass.  Empty when the algorithm is

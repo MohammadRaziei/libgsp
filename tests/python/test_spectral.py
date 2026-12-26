@@ -246,19 +246,6 @@ def test_a_signal_goes_in_and_a_signal_comes_out_and_a_masked_value_enters_as_ze
     close(f.backward(spectrum).values().tolist(), [0.0 if i == 3 else v for i, v in enumerate(sample(10))], 1e-12)
 
 
-@pytest.mark.parametrize(("kind", "graph_signal"), [(graph.SparseGraph, graph.SparseGraphSignal), (graph.DenseGraph, graph.DenseGraphSignal)])
-def test_a_signal_on_a_graph_goes_in(kind, graph_signal):
-    g = ring(kind, 10)
-    f = spectral.DenseGraphFourier(g)
-    gs = graph_signal(g, graph.SignalDouble(sample(10)))
-    assert type(f.forward(gs)) is graph.SignalDouble
-    from_signal = f.forward(gs).to_list()  # on separate lines, so that a failure shows which call raised
-    from_array = f.forward(sample(10))
-    assert from_signal == from_array.tolist()
-    other = graph_signal(ring(kind, 8), graph.SignalDouble(sample(8)))
-    with pytest.raises(ValueError, match="different number of vertices"):
-        f.forward(other)
-
 
 def test_a_buffer_goes_in_with_its_strides_and_a_buffer_of_another_type_is_not_converted():
     f = spectral.DenseGraphFourier(ring(graph.DenseGraph, 6))

@@ -21,6 +21,7 @@
 #include <Eigen/SparseCore>
 
 #include "BaseGraph.h"
+#include "libgsp/Signal.h"
 #include "libgsp/utils/Types.h"
 #include "libgsp/utils/GraphMatrices.h"
 #include "libgsp/utils/Logging.h"
@@ -72,6 +73,8 @@ public:
     // graph from several threads is safe; changing a graph while another thread reads it is not. Keep the result
     // if it is needed again.
     Matrix laplacian() const;
+
+    gsp::Signal<double> applyShift(const gsp::Signal<double>& x, gsp::ShiftType type) const override;
 
     // ONLY these are float_of-based (matrix_float_t)
     normalized_matrix normalizedLaplacian() const;
@@ -331,6 +334,26 @@ gsp::Graph<gsp::densematrix_t<gsp::types::elem_t<Matrix>>> gsp::Graph<Matrix>::t
 template <class Matrix>
 typename gsp::Graph<Matrix>::densevector gsp::Graph<Matrix>::degrees() const {
     return gsp::matrix::degrees(weights_);
+}
+
+template <class Matrix>
+gsp::Signal<double> gsp::Graph<Matrix>::applyShift(const gsp::Signal<double>& x, gsp::ShiftType type) const {
+    // Signal<double>::mul takes a dense or a column-major sparse matrix of doubles
+    const auto apply = [&x](const auto& matrix) {
+        using M = std::decay_t<decltype(matrix)>;
+        if constexpr (std::is_base_of_v<Eigen::SparseMatrixBase<M>, M>) {
+            return x.mul(Eigen::SparseMatrix<double>(matrix.template cast<double>()));
+        } else {
+            return x.mul(Eigen::MatrixXd(matrix.template cast<double>()));
+        }
+    };
+    switch (type) {
+        case gsp::ShiftType::Weights: return apply(weights_);
+        case gsp::ShiftType::Laplacian: return apply(laplacian());
+        case gsp::ShiftType::NormalizedWeights: return apply(normalizedWeight());
+        case gsp::ShiftType::NormalizedLaplacian: return apply(normalizedLaplacian());
+    }
+    throw std::invalid_argument("applyShift: unknown shift type");
 }
 
 template <class Matrix>

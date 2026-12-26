@@ -213,20 +213,6 @@ def test_a_matrix_with_the_wrong_number_of_columns_is_an_error(graph_kind):
     assert s.to_list() == [1.0, 2.0]
 
 
-@pytest.mark.parametrize(("graph_kind", "graph_signal"), [(graph.SparseGraph, graph.SparseGraphSignal), (graph.DenseGraph, graph.DenseGraphSignal)])
-def test_a_signal_on_a_graph_keeps_the_graph_alive(graph_kind, graph_signal):
-    gs = graph_signal(path(graph_kind), graph.SignalDouble([1.0, 2.0, 3.0]))  # the graph has no other name
-    gc.collect()
-    assert gs.graph.num_nodes == 3
-    assert gs.graph.degrees().tolist() == [1.5, 4.0, 2.5]
-    assert gs.signal.to_list() == [1.0, 2.0, 3.0]
-    assert repr(gs).endswith("GraphSignal(num_nodes=3)")
-    with pytest.raises(ValueError, match="does not match"):
-        graph_signal(path(graph_kind), graph.SignalDouble([1.0]))  # the sizes differ
-    with pytest.raises(TypeError):
-        graph_signal(path(graph_kind), graph.SignalFloat([1.0, 2.0, 3.0]))
-
-
 def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
     script = textwrap.dedent("""
         import sys
@@ -236,7 +222,7 @@ def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
         s = graph.Signal([1.0, None, 3.0])
         t = (s + s) * s
         t.values(); t.to_list(); t.compressed(); s.mul(g.laplacian()); s.mul(g.to_dense().laplacian()); s.mul([[1, 1, 1]])
-        gs = graph.SparseGraphSignal(g, s)
+        graph.shift(g, s, "laplacian"); graph.interpolate(g, s); graph.dirichlet_energy(g, s)
         memoryview(s.values()); s.values().__dlpack__()
         print([m for m in ("numpy", "scipy", "torch") if m in sys.modules])
     """)
@@ -245,16 +231,20 @@ def test_nothing_imports_numpy_scipy_or_torch_even_when_they_are_installed():
     assert done.stdout.strip() == "[]"
 
 
-@pytest.mark.parametrize(("graph_kind", "graph_signal"), [(graph.SparseGraph, graph.SparseGraphSignal), (graph.DenseGraph, graph.DenseGraphSignal)])
-def test_a_graph_signal_keeps_one_value_per_node(graph_kind, graph_signal):
-    gs = graph_signal(path(graph_kind), graph.SignalDouble([1.0, 2.0, 3.0]))
-    gs.signal.resize(10)  # a copy
-    assert len(gs.signal) == 3
-    with pytest.raises(ValueError, match="does not match"):
-        gs.signal = graph.SignalDouble([1.0])
-    gs.set_mask(0, False)
-    gs.set(-1, 7.0)
-    assert gs.signal.to_list() == [None, 2.0, 7.0]
+@pytest.mark.parametrize("kind", [graph.SparseGraph, graph.DenseGraph])
+def test_operations_of_a_signal_on_a_graph(kind):
+    g = path(kind)  # weights 1.5 and 2.5
+    s = graph.SignalDouble([1.0, 2.0, 4.0])
+    assert graph.shift(g, s).to_list() == [3.0, 11.5, 5.0]
+    assert graph.shift(g, s, "laplacian").to_list() == [-1.5, -3.5, 5.0]
+    assert graph.dirichlet_energy(g, s) == 11.5
+    assert graph.total_variation(g, s) == 6.5
+    s.set_mask(1, False)
+    assert graph.shift(g, s).mask.tolist() == [False, True, False]  # only node 1 does not read node 1
+    assert graph.dirichlet_energy(g, s) == 0.0
+    assert graph.interpolate(g, s).to_list() == [1.0, (1.5 * 1.0 + 2.5 * 4.0) / 4.0, 4.0]
+    with pytest.raises(ValueError):
+        graph.shift(g, graph.SignalDouble([1.0]))
 
 
 def test_a_hidden_value_does_not_leave_the_signal():

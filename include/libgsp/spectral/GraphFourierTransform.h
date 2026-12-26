@@ -5,7 +5,7 @@
 // SparseGraphFourier never does (exact or approximate, O(n log n) memory). Code that only transforms signals (filters, learning,
 // the bindings) takes a GraphFourierTransform and does not care which one it got; you choose it by the class, and tune the sparse one with its set...() calls.
 //
-// The vector and matrix versions are the algorithm's; the Signal / GraphSignal versions are written once, here (a Template Method on the
+// The vector and matrix versions are the algorithm's; the Signal versions are written once, here (a Template Method on the
 // vector ones): missing samples enter the transform as zeros (Signal::masked), and the spectrum comes back as an unmasked
 // Signal of coefficientCount() samples.
 //
@@ -26,9 +26,6 @@
 #include "libgsp/utils/Types.h"
 
 namespace gsp {
-
-template <class Matrix, class T>
-class GraphSignal;  // libgsp/GraphSignal.h
 
 class GraphFourierTransform {
 public:
@@ -87,15 +84,6 @@ public:
                                         " samples, the transform has " + std::to_string(coefficientCount()) + " coefficients");
         const densevector xh = spectrum.masked().signal();
         return gsp::Signal<double>(backward(xh));
-    }
-    /// A signal living on a graph; the graph must have size() vertices. The graph itself is NOT used (the transform belongs to the
-    /// matrix it was built from): this only checks the size.
-    template <class Matrix, class T>
-    gsp::Signal<double> forward(const GraphSignal<Matrix, T>& graphSignal) {
-        if (static_cast<Eigen::Index>(graphSignal.graph().numNodes()) != size())
-            throw std::invalid_argument("GraphFourierTransform::forward: the graph of the signal has a different number of vertices");
-        const densevector x = graphSignal.signal().masked().signal().template cast<double>();
-        return gsp::Signal<double>(forward(x));
     }
 
 protected:

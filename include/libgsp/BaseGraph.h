@@ -13,6 +13,7 @@
 #include <type_traits>
 
 #include "VertexGraph.h"
+#include "libgsp/spectral/SpectralTypes.h"
 
 #define GSP_IS_DIRECTED_DEFAULT true
 
@@ -22,6 +23,9 @@ namespace gsp {
     class EdgeGenerator;
     class ConstEdgeGenerator;
     class Edge;
+template <typename T>
+class Signal;  // libgsp/Signal.h
+
     class BaseGraph;
     class EdgeRef;
     template <class Matrix> class Graph;
@@ -112,6 +116,10 @@ class GSP_API gsp::BaseGraph : public gsp::VertexGraph {
     // way an EdgeRef writes: the graph keeps its invariants (an undirected edge is written in both directions,
     // derived matrices are recomputed on next use).
     virtual void setEdgeWeight(uint32_t source, uint32_t target, double weight) = 0;
+
+    // S x for the shift operator of `type` (see algorithms/SignalOps.h). This version converts to a sparse graph;
+    // a graph that holds its matrix overrides it.
+    virtual gsp::Signal<double> applyShift(const gsp::Signal<double>& x, gsp::ShiftType type) const;
 
     virtual gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const = 0;
     virtual gsp::EdgeGenerator iterEdges(double thresh = 0.0) = 0;

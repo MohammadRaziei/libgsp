@@ -2,7 +2,7 @@
 //
 //   DenseGraphFourier       exact, by the dense eigendecomposition (graphs that fit in n^2 numbers)       init / forward / backward
 //   SparseGraphFourier      exact or controlled-error, memory O(n log n) (large sparse graphs)            init / forward / backward
-//   GraphFourierTransform   what both are: forward / backward of vectors, matrices, Signals, GraphSignals; theta(); info()
+//   GraphFourierTransform   what both are: forward / backward of vectors, matrices, Signals; theta(); info()
 //
 // Both are used the same way: made from a matrix or a graph, tuned by the set...() calls (the builder: each returns the object; they
 // come before init()), init() (when the time is spent; forward()/backward() run it if you did not), then forward()/backward():
@@ -14,7 +14,7 @@
 #pragma once
 
 #include "libgsp/Graph.h"
-#include "libgsp/GraphSignal.h"
+#include "libgsp/Signal.h"
 #include "libgsp/spectral/DenseGraphFourier.h"
 #include "libgsp/spectral/GraphFourierTransform.h"
 #include "libgsp/spectral/SparseGraphFourier.h"

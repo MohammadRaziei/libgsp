@@ -2,7 +2,7 @@
 //
 //   - SignalMask       which values of a signal are there (the others are "missing")
 //   - SignalFloat, SignalDouble   a vector of numbers and its mask; `Signal` is SignalDouble. A missing value is None: Signal([1.0, None, 3.0])
-//   - SparseGraphSignal, DenseGraphSignal   a signal on the nodes of a graph (the signal has as many values as the graph has nodes)
+//   - shift, dirichlet_energy, total_variation, interpolate   a signal on the nodes of a graph
 //
 // What the functions of the two signals have in common is registered once (polybind::def_dispatch): a method of each class and a
 // function of the module, and what makes a new signal gives back one of the same type; `*_inplace` changes the signal and gives it back.
@@ -27,7 +27,8 @@
 #include <vector>
 
 #include "libgsp/Graph.h"
-#include "libgsp/GraphSignal.h"
+#include "libgsp/algorithms/SignalOps.h"
+#include "shift_names.hpp"
 #include "libgsp/Signal.h"
 #include "buffers.hpp"
 #include "signal_kinds.hpp"
@@ -162,27 +163,6 @@ nb::class_<gsp::Signal<T>> bind_signal_class(nb::module_& m, const char* name) {
     return cls;
 }
 
-template <class Matrix>
-void bind_graph_signal(nb::module_& m, const char* name) {
-    using G = gsp::Graph<Matrix>;
-    using GS = gsp::GraphSignal<Matrix, double>;
-    nb::class_<GS>(m, name)
-        // the graph is not copied: the signal keeps it alive
-        .def(nb::init<const G&, gsp::Signal<double>>(), "graph"_a, "signal"_a, nb::keep_alive<1, 2>())
-        .def_prop_ro("graph", [](const GS& gs) -> const G& { return gs.graph(); }, nb::rv_policy::reference_internal)
-        // a copy: changing it cannot break the size; assign it back, or use set / set_mask
-        .def_prop_rw("signal", [](const GS& gs) -> gsp::Signal<double> { return gs.signal(); },
-                     [](GS& gs, const gsp::Signal<double>& s) { gs.setSignal(s); })
-        .def("set", [](GS& gs, std::int64_t i, const std::optional<double>& v) { gs.set(index_of(i, gs.signal().size()), v); },
-             "idx"_a, "value"_a.none())
-        .def("set_mask", [](GS& gs, std::int64_t i, bool v) {
-            gs.setMask(static_cast<uint32_t>(index_of(i, gs.signal().size())), v);
-        }, "idx"_a, "value"_a)
-        .def("__repr__", [name](const GS& gs) {
-            return std::string(name) + "(num_nodes=" + std::to_string(gs.graph().numNodes()) + ")";
-        });
-}
-
 }  // namespace
 
 void bind_signals(nb::module_& m) {
@@ -226,6 +206,14 @@ void bind_signals(nb::module_& m) {
 
     auto both = [&] { return polybind::in(sf, sd); };
 
+    // a signal on the nodes of a graph
+    m.def("shift", [](const gsp::BaseGraph& g, const gsp::Signal<double>& s, const std::string& type) {
+        return gsp::shift(g, s, gsp_py::shift_from_name(type));
+    }, "graph"_a, "signal"_a, "type"_a = "weights");
+    m.def("dirichlet_energy", &gsp::dirichletEnergy, "graph"_a, "signal"_a);
+    m.def("total_variation", &gsp::totalVariation, "graph"_a, "signal"_a);
+    m.def("interpolate", &gsp::interpolate, "graph"_a, "signal"_a);
+
     // the values: a copy as an Array (a masked value is 0), or as a list (a masked value is None)
     polybind::def_dispatch(m, both(), "values", gsp_py::signal_kinds, [](const auto& s) {
         return typename std::decay_t<decltype(s)>::VectorT(s.masked().signal());
@@ -246,6 +234,4 @@ void bind_signals(nb::module_& m) {
     polybind::def_dispatch(m, both(), "multiply_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a *= b; }, "s"_a, "other"_a);
     polybind::def_dispatch(m, both(), "divide_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a /= b; }, "s"_a, "other"_a);
 
-    bind_graph_signal<gsp::sparsematrix>(m, "SparseGraphSignal");
-    bind_graph_signal<gsp::densematrix>(m, "DenseGraphSignal");
 }

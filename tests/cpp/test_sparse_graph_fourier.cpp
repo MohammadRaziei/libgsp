@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "libgsp/Graph.h"
-#include "libgsp/GraphSignal.h"
 #include "libgsp/Signal.h"
 #include "libgsp/spectral/SparseGraphFourier.h"
 #include "libgsp/utils/Threads.h"
@@ -269,7 +268,7 @@ TEST(SparseGraphFourier, AutoPicksBandWhenTheFactorWouldNotFit) {
     EXPECT_FALSE(f.reason().empty());
 }
 
-TEST(SparseGraphFourier, SignalAndGraphSignalOverloads) {
+TEST(SparseGraphFourier, SignalOverloads) {
     const int a = 12, n = a * a;
     gsp::SparseGraph graph(n);
     std::vector<gsp::Edge> edges;
@@ -284,9 +283,6 @@ TEST(SparseGraphFourier, SignalAndGraphSignalOverloads) {
     ASSERT_EQ(static_cast<Eigen::Index>(sh.size()), xh.size());
     EXPECT_LT((Vec(sh.signal()) - xh).norm(), 1e-12);
     EXPECT_LT((Vec(f.backward(sh).signal()) - x).norm(), 1e-5 * x.norm());
-
-    gsp::GraphSignal<gsp::sparsematrix, double> gs(graph, s);
-    EXPECT_LT((Vec(f.forward(gs).signal()) - xh).norm(), 1e-12);
 
     gsp::Signal<double> wrong(Vec::Zero(n + 1));
     EXPECT_THROW(f.forward(wrong), std::invalid_argument);

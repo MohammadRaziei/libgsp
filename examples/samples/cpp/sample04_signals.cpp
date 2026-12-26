@@ -2,7 +2,7 @@
 // Created by Mohammad on 8/22/2025.
 //
 
-#include "libgsp/GraphSignal.h"
+#include "libgsp/Graph.h"
 #include "libgsp/Signal.h"
 #include "libgsp/utils/Logging.h"
 #include <cmath>

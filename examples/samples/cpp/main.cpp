@@ -10,7 +10,6 @@
 //
 // #include "libgsp/EdgeGenerator.h"
 // #include "libgsp/Graph.h"
-// #include "libgsp/GraphSignal.h"
 // #include "libgsp/utils/Logging.h"
 //
 // #include "common.h"
@@ -92,7 +91,6 @@ int main(int argc, char** argv) {
 //     GSP_LOG(logger, info) << "Laplacian matrix L:\n" << (L);
 //
 //     // Signal (view over std::vector without copy)
-//     gsp::GraphSignal graph_signal(graph, signal);
 //
 //
 //     // Render SVG (unchanged)
