@@ -15,7 +15,7 @@ struct RestoreAuto {
 };
 }  // namespace
 
-TEST(GspSimd, BackendsAreListedBestFirstAndEndWithScalar) {
+UTEST(GspSimd, BackendsAreListedBestFirstAndEndWithScalar) {
     const std::vector<std::string> b = gsp::simd_backends();
     ASSERT_FALSE(b.empty());
     ASSERT_EQ(b.back(), "scalar");
@@ -24,10 +24,10 @@ TEST(GspSimd, BackendsAreListedBestFirstAndEndWithScalar) {
     ASSERT_EQ(std::string(gsp::simd_name()), b.front());  // the default is the best one
 }
 
-TEST(GspSimd, SetSimdSwitchesToAnyListedNameAndRejectsOthers) {
+UTEST(GspSimd, SetSimdSwitchesToAnyListedNameAndRejectsOthers) {
     RestoreAuto restore;
     for (const std::string& name : gsp::simd_backends()) {
-        ASSERT_TRUE(gsp::set_simd(name)) << name;
+        ASSERT_TRUE_MSG(gsp::set_simd(name), message(name).c_str());
         ASSERT_EQ(std::string(gsp::simd_name()), name);
     }
     const std::string before = gsp::simd_name();
@@ -35,7 +35,7 @@ TEST(GspSimd, SetSimdSwitchesToAnyListedNameAndRejectsOthers) {
     ASSERT_EQ(std::string(gsp::simd_name()), before);  // unchanged
 }
 
-TEST(GspSimd, ScopeIsPerThreadNestsAndRestores) {
+UTEST(GspSimd, ScopeIsPerThreadNestsAndRestores) {
     RestoreAuto restore;
     gsp::set_simd("auto");
     const std::string best = gsp::simd_name();
@@ -53,6 +53,6 @@ TEST(GspSimd, ScopeIsPerThreadNestsAndRestores) {
         ASSERT_EQ(other, best);  // another thread is not affected
     }
     ASSERT_EQ(std::string(gsp::simd_name()), best);
-    ASSERT_THROW(gsp::simd_scope bad("nonsense"), std::invalid_argument);
+    ASSERT_EXCEPTION(gsp::simd_scope bad("nonsense"), std::invalid_argument);
     ASSERT_EQ(std::string(gsp::simd_name()), best);
 }

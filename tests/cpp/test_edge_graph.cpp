@@ -36,17 +36,17 @@ Eigen::MatrixXd pathMatrix() {
 
 // --- EdgeSet ------------------------------------------------------------------------------------
 
-TEST(EdgeSet, ConstructorChecksTheEdgeList) {
-    EXPECT_NO_THROW(gsp::EdgeSet(4, {0, 0, 2}, {1, 3, 3}));
-    EXPECT_THROW(gsp::EdgeSet(4, {0, 0}, {1}), std::invalid_argument) << "sizes differ";
-    EXPECT_THROW(gsp::EdgeSet(4, {1}, {1}), std::invalid_argument) << "self-loop";
-    EXPECT_THROW(gsp::EdgeSet(4, {2}, {1}), std::invalid_argument) << "i > j";
-    EXPECT_THROW(gsp::EdgeSet(4, {0}, {4}), std::invalid_argument) << "out of range";
-    EXPECT_THROW(gsp::EdgeSet(4, {1, 0}, {2, 3}), std::invalid_argument) << "unsorted";
-    EXPECT_THROW(gsp::EdgeSet(4, {0, 0}, {1, 1}), std::invalid_argument) << "duplicate";
+UTEST(EdgeSet, ConstructorChecksTheEdgeList) {
+    gsp::EdgeSet(4, {0, 0, 2}, {1, 3, 3});
+    EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {0, 0}, {1}), std::invalid_argument, "sizes differ");
+    EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {1}, {1}), std::invalid_argument, "self-loop");
+    EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {2}, {1}), std::invalid_argument, "i > j");
+    EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {0}, {4}), std::invalid_argument, "out of range");
+    EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {1, 0}, {2, 3}), std::invalid_argument, "unsorted");
+    EXPECT_EXCEPTION_MSG(gsp::EdgeSet(4, {0, 0}, {1, 1}), std::invalid_argument, "duplicate");
 }
 
-TEST(EdgeSet, FindLooksAtTheEdgeInEitherOrder) {
+UTEST(EdgeSet, FindLooksAtTheEdgeInEitherOrder) {
     const gsp::EdgeSet t(5, {0, 0, 1, 3}, {2, 4, 2, 4});
     EXPECT_EQ(t.find(0, 2), 0);
     EXPECT_EQ(t.find(4, 0), 1);
@@ -58,7 +58,7 @@ TEST(EdgeSet, FindLooksAtTheEdgeInEitherOrder) {
     EXPECT_FALSE(gsp::EdgeSet().find(0, 1).has_value());
 }
 
-TEST(EdgeSet, DegreesAndSpreadOnAPath) {
+UTEST(EdgeSet, DegreesAndSpreadOnAPath) {
     const gsp::EdgeSet t(4, {0, 1, 2}, {1, 2, 3});
     Eigen::VectorXd w(3), d, s;
     w << 2.0, 1.0, 3.0;
@@ -72,7 +72,7 @@ TEST(EdgeSet, DegreesAndSpreadOnAPath) {
 
 // --- EdgeGraph: building it --------------------------------------------------------------------------
 
-TEST(EdgeGraph, SetEdgesSortsNormalisesAndMergesRepeatedEdges) {
+UTEST(EdgeGraph, SetEdgesSortsNormalisesAndMergesRepeatedEdges) {
     gsp::EdgeGraph g(4);
     auto edges = pathEdges();
     edges.emplace_back(0, 1, 2.0);   // the same edge again, as given first
@@ -89,37 +89,37 @@ TEST(EdgeGraph, SetEdgesSortsNormalisesAndMergesRepeatedEdges) {
     EXPECT_FALSE(g.isDirected());
 }
 
-TEST(EdgeGraph, SetEdgesRejectsWhatAnUndirectedEdgeListCannotHold) {
+UTEST(EdgeGraph, SetEdgesRejectsWhatAnUndirectedEdgeListCannotHold) {
     gsp::EdgeGraph g(4);
-    EXPECT_THROW(g.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(1, 0, 2.0)}, false), std::invalid_argument) << "unequal weights";
-    EXPECT_THROW(g.setEdges({gsp::Edge(2, 2, 1.0)}, false), std::invalid_argument) << "self-loop";
-    EXPECT_THROW(g.setEdges({gsp::Edge(0, 4, 1.0)}, false), std::invalid_argument) << "endpoint out of range";
-    EXPECT_THROW(g.setEdges(pathEdges(), true), std::invalid_argument) << "directed";
+    EXPECT_EXCEPTION_MSG(g.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(1, 0, 2.0)}, false), std::invalid_argument, "unequal weights");
+    EXPECT_EXCEPTION_MSG(g.setEdges({gsp::Edge(2, 2, 1.0)}, false), std::invalid_argument, "self-loop");
+    EXPECT_EXCEPTION_MSG(g.setEdges({gsp::Edge(0, 4, 1.0)}, false), std::invalid_argument, "endpoint out of range");
+    EXPECT_EXCEPTION_MSG(g.setEdges(pathEdges(), true), std::invalid_argument, "directed");
 }
 
-TEST(EdgeGraph, ARejectedSetEdgesLeavesTheGraphAsItWas) {
+UTEST(EdgeGraph, ARejectedSetEdgesLeavesTheGraphAsItWas) {
     auto g = pathGraph();
-    EXPECT_THROW(g.setEdges({gsp::Edge(0, 3, 5.0), gsp::Edge(3, 0, 6.0)}, false), std::invalid_argument);
+    EXPECT_EXCEPTION(g.setEdges({gsp::Edge(0, 3, 5.0), gsp::Edge(3, 0, 6.0)}, false), std::invalid_argument);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 1.0, 3.0}));
     EXPECT_EQ(g.edgeSet().size(), 3);
 }
 
-TEST(EdgeGraph, SetEdgesReplacesTheEdgesAndKeepsZeroWeights) {
+UTEST(EdgeGraph, SetEdgesReplacesTheEdgesAndKeepsZeroWeights) {
     auto g = pathGraph();
     g.setEdges({gsp::Edge(0, 3, 0.0), gsp::Edge(1, 3, 4.0)}, false);
     EXPECT_EQ(g.numEdges(), 2u);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{0.0, 4.0}));
 }
 
-TEST(EdgeGraph, ConstructorFromTopologyAndWeights) {
+UTEST(EdgeGraph, ConstructorFromTopologyAndWeights) {
     const gsp::EdgeSet t(4, {0, 1, 2}, {1, 2, 3});
     const gsp::EdgeGraph g(t, {2.0, 1.0, 3.0});
     EXPECT_EQ(g.numNodes(), 4u);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 1.0, 3.0}));
-    EXPECT_THROW(gsp::EdgeGraph(t, {1.0}), std::invalid_argument);
+    EXPECT_EXCEPTION(gsp::EdgeGraph(t, {1.0}), std::invalid_argument);
 }
 
-TEST(EdgeGraph, AGraphWithoutEdges) {
+UTEST(EdgeGraph, AGraphWithoutEdges) {
     const gsp::EdgeGraph g(5);
     EXPECT_EQ(g.numNodes(), 5u);
     EXPECT_EQ(g.numEdges(), 0u);
@@ -127,7 +127,7 @@ TEST(EdgeGraph, AGraphWithoutEdges) {
     EXPECT_EQ(g.degrees(), Eigen::VectorXd::Zero(5));
 }
 
-TEST(EdgeGraph, CloneIsIndependentAndMoveKeepsTheEdges) {
+UTEST(EdgeGraph, CloneIsIndependentAndMoveKeepsTheEdges) {
     auto g = pathGraph();
     auto copy = g.clone();
     copy.setEdgeWeight(0, 1, 9.0);
@@ -141,7 +141,7 @@ TEST(EdgeGraph, CloneIsIndependentAndMoveKeepsTheEdges) {
 
 // --- EdgeGraph: as a BaseGraph -----------------------------------------------------------------------
 
-TEST(EdgeGraph, IterEdgesVisitsEachEdgeOnceInStorageOrder) {
+UTEST(EdgeGraph, IterEdgesVisitsEachEdgeOnceInStorageOrder) {
     const auto g = pathGraph();
     auto gen = g.iterEdges();
     std::vector<std::array<double, 3>> seen;
@@ -152,15 +152,15 @@ TEST(EdgeGraph, IterEdgesVisitsEachEdgeOnceInStorageOrder) {
     EXPECT_TRUE(gen.next().has_value());
 }
 
-TEST(EdgeGraph, IterEdgesSkipsEdgesAtOrBelowTheThreshold) {
+UTEST(EdgeGraph, IterEdgesSkipsEdgesAtOrBelowTheThreshold) {
     gsp::EdgeGraph g(4);
     g.setEdges({gsp::Edge(0, 1, 0.0), gsp::Edge(1, 2, 1.0), gsp::Edge(2, 3, 3.0)}, false);
-    EXPECT_EQ(g.edges().size(), 2u) << "zero weight is not visited by default";
+    EXPECT_EQ_MSG(g.edges().size(), 2u, "zero weight is not visited by default");
     EXPECT_EQ(g.edges(1.0).size(), 1u);
-    EXPECT_EQ(g.edges(-1.0).size(), 3u) << "a negative threshold visits every stored edge";
+    EXPECT_EQ_MSG(g.edges(-1.0).size(), 3u, "a negative threshold visits every stored edge");
 }
 
-TEST(EdgeGraph, EdgesAreReadThroughTheBaseGraphInterface) {
+UTEST(EdgeGraph, EdgesAreReadThroughTheBaseGraphInterface) {
     const auto g = pathGraph();
     const gsp::BaseGraph& base = g;
     const auto edges = base.edges();
@@ -170,7 +170,7 @@ TEST(EdgeGraph, EdgesAreReadThroughTheBaseGraphInterface) {
     EXPECT_EQ(edges[1].weight(), 1.0);
 }
 
-TEST(EdgeGraph, WritingThroughAnEdgeRefChangesTheWeight) {
+UTEST(EdgeGraph, WritingThroughAnEdgeRefChangesTheWeight) {
     auto g = pathGraph();
     auto gen = g.iterEdges();
     while (auto e = gen.next()) *e = e->weight() * 10.0;
@@ -180,41 +180,40 @@ TEST(EdgeGraph, WritingThroughAnEdgeRefChangesTheWeight) {
     auto first = again.next();
     auto snapshot = first->detach();
     snapshot = 99.0;
-    EXPECT_EQ(g.edgeWeights()[0], 20.0) << "a detached copy is not tied to the graph";
+    EXPECT_EQ_MSG(g.edgeWeights()[0], 20.0, "a detached copy is not tied to the graph");
     EXPECT_FALSE(first->isDetached());
 }
 
-TEST(EdgeGraph, SetEdgeWeightTakesTheEdgeInEitherOrder) {
+UTEST(EdgeGraph, SetEdgeWeightTakesTheEdgeInEitherOrder) {
     auto g = pathGraph();
     g.setEdgeWeight(2, 1, 7.0);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 7.0, 3.0}));
-    EXPECT_THROW(g.setEdgeWeight(0, 2, 1.0), std::invalid_argument) << "not an edge";
-    EXPECT_THROW(g.setEdgeWeight(1, 1, 1.0), std::invalid_argument) << "self-loop";
-    EXPECT_THROW(g.setEdgeWeight(0, 9, 1.0), std::invalid_argument) << "out of range";
+    EXPECT_EXCEPTION_MSG(g.setEdgeWeight(0, 2, 1.0), std::invalid_argument, "not an edge");
+    EXPECT_EXCEPTION_MSG(g.setEdgeWeight(1, 1, 1.0), std::invalid_argument, "self-loop");
+    EXPECT_EXCEPTION_MSG(g.setEdgeWeight(0, 9, 1.0), std::invalid_argument, "out of range");
 }
 
-TEST(EdgeGraph, DegreesAreTheWeightedNodeDegrees) {
+UTEST(EdgeGraph, DegreesAreTheWeightedNodeDegrees) {
     const auto g = pathGraph();
     EXPECT_EQ(g.degrees(), (Eigen::VectorXd(4) << 2.0, 3.0, 4.0, 3.0).finished());
 }
 
 // --- EdgeGraph::to -----------------------------------------------------------------------------------
 
-template <class G>
-class EdgeGraphTo : public ::testing::Test {};
-using TargetGraphs = ::testing::Types<gsp::SparseGraph, gsp::DenseGraph>;
-TYPED_TEST_SUITE(EdgeGraphTo, TargetGraphs);
-
-TYPED_TEST(EdgeGraphTo, GivesTheSameGraphAsAMatrixGraph) {
+template <class TypeParam>
+static void EdgeGraphTo_GivesTheSameGraphAsAMatrixGraph(int* utest_result) {
     const auto g = pathGraph();
     const TypeParam other = g.template to<TypeParam>();
     EXPECT_FALSE(other.isDirected());
     EXPECT_EQ(other.numNodes(), 4u);
     EXPECT_EQ(Eigen::MatrixXd(other.weights()), pathMatrix());
-    EXPECT_EQ(other.degrees(), g.degrees().template cast<typename TypeParam::scalar_type>());
+    EXPECT_EQ(other.degrees(), g.degrees().template cast<typename TypeParam::scalar_type>().eval());
 }
+UTEST(EdgeGraphTo, GivesTheSameGraphAsAMatrixGraph_SparseGraph) { EdgeGraphTo_GivesTheSameGraphAsAMatrixGraph<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeGraphTo, GivesTheSameGraphAsAMatrixGraph_DenseGraph) { EdgeGraphTo_GivesTheSameGraphAsAMatrixGraph<gsp::DenseGraph>(utest_result); }
 
-TYPED_TEST(EdgeGraphTo, WorksOnAGraphWrittenThroughAnEdgeRef) {
+template <class TypeParam>
+static void EdgeGraphTo_WorksOnAGraphWrittenThroughAnEdgeRef(int* utest_result) {
     auto g = pathGraph();
     auto gen = g.iterEdges();
     auto first = gen.next();
@@ -222,8 +221,10 @@ TYPED_TEST(EdgeGraphTo, WorksOnAGraphWrittenThroughAnEdgeRef) {
     const TypeParam other = g.template to<TypeParam>();
     EXPECT_EQ(Eigen::MatrixXd(other.weights())(1, 0), 5.0);
 }
+UTEST(EdgeGraphTo, WorksOnAGraphWrittenThroughAnEdgeRef_SparseGraph) { EdgeGraphTo_WorksOnAGraphWrittenThroughAnEdgeRef<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeGraphTo, WorksOnAGraphWrittenThroughAnEdgeRef_DenseGraph) { EdgeGraphTo_WorksOnAGraphWrittenThroughAnEdgeRef<gsp::DenseGraph>(utest_result); }
 
-TEST(EdgeGraph, ToAcceptsTheGraphTypeOrItsMatrixType) {
+UTEST(EdgeGraph, ToAcceptsTheGraphTypeOrItsMatrixType) {
     const auto g = pathGraph();
     const auto by_graph = g.to<gsp::DenseGraph>();
     const auto by_matrix = g.to<gsp::densematrix>();
@@ -236,14 +237,14 @@ TEST(EdgeGraph, ToAcceptsTheGraphTypeOrItsMatrixType) {
     EXPECT_EQ(Eigen::MatrixXd(dense.weights()), pathMatrix());
 }
 
-TEST(EdgeGraph, ToLeavesOutEdgesAtOrBelowTheThreshold) {
+UTEST(EdgeGraph, ToLeavesOutEdgesAtOrBelowTheThreshold) {
     const auto g = pathGraph();
     Eigen::MatrixXd expected = pathMatrix();
     expected(1, 2) = expected(2, 1) = 0.0;
     EXPECT_EQ(Eigen::MatrixXd(g.to<gsp::SparseGraph>(1.0).weights()), expected);
 }
 
-TEST(EdgeGraph, ToGivesTheLaplacianOfThePath) {
+UTEST(EdgeGraph, ToGivesTheLaplacianOfThePath) {
     const auto g = pathGraph();
     const Eigen::MatrixXd L = g.toSparse().laplacian();
     Eigen::MatrixXd expected = -pathMatrix();
@@ -262,7 +263,7 @@ G pathMatrixGraph() {
     return g;
 }
 
-void expectIsThePath(const gsp::EdgeGraph& g) {
+void expectIsThePath(int* utest_result, const gsp::EdgeGraph& g) {
     EXPECT_EQ(g.numEdges(), 3u);
     EXPECT_EQ(g.edgeWeights(), (std::vector<double>{2.0, 1.0, 3.0}));
     EXPECT_FALSE(g.isDirected());
@@ -270,57 +271,57 @@ void expectIsThePath(const gsp::EdgeGraph& g) {
 
 } // namespace
 
-TEST(GraphTo, AMatrixGraphBecomesAnEdgeGraph) {
-    expectIsThePath(pathMatrixGraph<gsp::SparseGraph>().to<gsp::EdgeGraph>());
-    expectIsThePath(pathMatrixGraph<gsp::DenseGraph>().to<gsp::EdgeGraph>());
+UTEST(GraphTo, AMatrixGraphBecomesAnEdgeGraph) {
+    expectIsThePath(utest_result, pathMatrixGraph<gsp::SparseGraph>().to<gsp::EdgeGraph>());
+    expectIsThePath(utest_result, pathMatrixGraph<gsp::DenseGraph>().to<gsp::EdgeGraph>());
 }
 
-TEST(GraphTo, AMatrixGraphBecomesTheOtherMatrixGraph) {
+UTEST(GraphTo, AMatrixGraphBecomesTheOtherMatrixGraph) {
     EXPECT_EQ(Eigen::MatrixXd(pathMatrixGraph<gsp::SparseGraph>().to<gsp::DenseGraph>().weights()), pathMatrix());
     EXPECT_EQ(Eigen::MatrixXd(pathMatrixGraph<gsp::DenseGraph>().to<gsp::SparseGraph>().weights()), pathMatrix());
     EXPECT_EQ(Eigen::MatrixXd(pathMatrixGraph<gsp::DenseGraph>().to<gsp::densematrix>().weights()), pathMatrix());
 }
 
-TEST(GraphTo, TheTargetIsChosenAtTheCallThroughABaseGraphToo) {
+UTEST(GraphTo, TheTargetIsChosenAtTheCallThroughABaseGraphToo) {
     const auto g = pathGraph();
     const gsp::BaseGraph& base = g;
     EXPECT_EQ(Eigen::MatrixXd(base.to<gsp::SparseGraph>().weights()), pathMatrix());
-    expectIsThePath(base.to<gsp::EdgeGraph>());
+    expectIsThePath(utest_result, base.to<gsp::EdgeGraph>());
 }
 
-TEST(GraphTo, EdgeGraphToEdgeGraphIsACopy) {
+UTEST(GraphTo, EdgeGraphToEdgeGraphIsACopy) {
     const auto g = pathGraph();
     auto copy = g.to<gsp::EdgeGraph>();
-    expectIsThePath(copy);
+    expectIsThePath(utest_result, copy);
     copy.setEdgeWeight(0, 1, 9.0);
     EXPECT_EQ(g.edgeWeights()[0], 2.0);
 }
 
-TEST(GraphTo, RoundTripThroughAnEdgeGraphKeepsTheMatrix) {
+UTEST(GraphTo, RoundTripThroughAnEdgeGraphKeepsTheMatrix) {
     const auto sparse = pathMatrixGraph<gsp::SparseGraph>();
     const auto back = sparse.to<gsp::EdgeGraph>().to<gsp::DenseGraph>();
     EXPECT_EQ(Eigen::MatrixXd(back.weights()), pathMatrix());
 }
 
-TEST(GraphTo, AnEdgeGraphHasNoDirectionAndNoSelfLoops) {
+UTEST(GraphTo, AnEdgeGraphHasNoDirectionAndNoSelfLoops) {
     gsp::SparseGraph directed(3, true);
     directed.setEdges({gsp::Edge(0, 1, 1.0)}, true);
-    EXPECT_THROW(directed.to<gsp::EdgeGraph>(), std::invalid_argument);
+    EXPECT_EXCEPTION(directed.to<gsp::EdgeGraph>(), std::invalid_argument);
 
     gsp::SparseGraph loop(3, false);
     loop.setEdges({gsp::Edge(0, 1, 1.0), gsp::Edge(2, 2, 1.0)}, false);
-    EXPECT_THROW(loop.to<gsp::EdgeGraph>(), std::invalid_argument);
+    EXPECT_EXCEPTION(loop.to<gsp::EdgeGraph>(), std::invalid_argument);
 }
 
 // --- EdgeGraph::toDense ------------------------------------------------------------------------------
 
-TEST(EdgeGraph, ToDenseIsTheSameAsToDenseGraphThroughTheGenericPath) {
+UTEST(EdgeGraph, ToDenseIsTheSameAsToDenseGraphThroughTheGenericPath) {
     const auto g = pathGraph();
     EXPECT_EQ(Eigen::MatrixXd(g.toDense().weights()), Eigen::MatrixXd(g.to<gsp::DenseGraph>().weights()));
     EXPECT_EQ(Eigen::MatrixXd(g.toDense().weights()), pathMatrix());
 }
 
-TEST(EdgeGraph, ToDenseLeavesOutEdgesAtOrBelowTheThresholdAndKeepsTheVertexData) {
+UTEST(EdgeGraph, ToDenseLeavesOutEdgesAtOrBelowTheThresholdAndKeepsTheVertexData) {
     gsp::EdgeGraph g(4);
     g.setEdges({gsp::Edge(0, 1, 0.0), gsp::Edge(1, 2, 1.0), gsp::Edge(2, 3, 3.0)}, false);
     Eigen::MatrixXd expected = Eigen::MatrixXd::Zero(4, 4);

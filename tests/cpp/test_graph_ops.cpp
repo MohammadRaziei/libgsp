@@ -77,32 +77,36 @@ bool subgraphIsRight() {
 
 }  // namespace
 
-#define GSP_ON_ALL_GRAPHS(suite, name, check)            \
-    TEST(suite, name) {                                  \
-        EXPECT_TRUE(check<gsp::SparseGraph>());          \
-        EXPECT_TRUE(check<gsp::DenseGraph>());           \
-        EXPECT_TRUE(check<gsp::EdgeGraph>());            \
-    }
+UTEST(GraphPaths, ShortestPaths_SparseGraph) { EXPECT_TRUE(pathsAreRight<gsp::SparseGraph>()); }
+UTEST(GraphPaths, ShortestPaths_DenseGraph) { EXPECT_TRUE(pathsAreRight<gsp::DenseGraph>()); }
+UTEST(GraphPaths, ShortestPaths_EdgeGraph) { EXPECT_TRUE(pathsAreRight<gsp::EdgeGraph>()); }
 
-GSP_ON_ALL_GRAPHS(GraphPaths, ShortestPaths, pathsAreRight)
-GSP_ON_ALL_GRAPHS(GraphOps, TransformAndFilter, transformsAreRight)
-GSP_ON_ALL_GRAPHS(GraphOps, ThrowingTransformKeepsWeights, throwingTransformKeepsWeights)
-GSP_ON_ALL_GRAPHS(GraphOps, InducedSubgraph, subgraphIsRight)
+UTEST(GraphOps, TransformAndFilter_SparseGraph) { EXPECT_TRUE(transformsAreRight<gsp::SparseGraph>()); }
+UTEST(GraphOps, TransformAndFilter_DenseGraph) { EXPECT_TRUE(transformsAreRight<gsp::DenseGraph>()); }
+UTEST(GraphOps, TransformAndFilter_EdgeGraph) { EXPECT_TRUE(transformsAreRight<gsp::EdgeGraph>()); }
 
-TEST(GraphPaths, DirectedEdgesAreOneWay) {
+UTEST(GraphOps, ThrowingTransformKeepsWeights_SparseGraph) { EXPECT_TRUE(throwingTransformKeepsWeights<gsp::SparseGraph>()); }
+UTEST(GraphOps, ThrowingTransformKeepsWeights_DenseGraph) { EXPECT_TRUE(throwingTransformKeepsWeights<gsp::DenseGraph>()); }
+UTEST(GraphOps, ThrowingTransformKeepsWeights_EdgeGraph) { EXPECT_TRUE(throwingTransformKeepsWeights<gsp::EdgeGraph>()); }
+
+UTEST(GraphOps, InducedSubgraph_SparseGraph) { EXPECT_TRUE(subgraphIsRight<gsp::SparseGraph>()); }
+UTEST(GraphOps, InducedSubgraph_DenseGraph) { EXPECT_TRUE(subgraphIsRight<gsp::DenseGraph>()); }
+UTEST(GraphOps, InducedSubgraph_EdgeGraph) { EXPECT_TRUE(subgraphIsRight<gsp::EdgeGraph>()); }
+
+UTEST(GraphPaths, DirectedEdgesAreOneWay) {
     gsp::SparseGraph g(2);
     g.setEdges({{0, 1, 1.0}}, true);
     EXPECT_TRUE(gsp::algorithms::dijkstra(g, 1).path(0).empty());
 }
 
-TEST(GraphPaths, NegativeWeightThrows) {
+UTEST(GraphPaths, NegativeWeightThrows) {
     gsp::SparseGraph g(2);
     g.setEdges({{0, 1, -1.0}}, true);
-    EXPECT_THROW(gsp::algorithms::dijkstra(g, 0), std::invalid_argument);
+    EXPECT_EXCEPTION(gsp::algorithms::dijkstra(g, 0), std::invalid_argument);
 }
 
 // admissible but inconsistent: vertex 1 is reached first by the longer way and must be opened again
-TEST(GraphPaths, AStarWithInconsistentHeuristic) {
+UTEST(GraphPaths, AStarWithInconsistentHeuristic) {
     gsp::SparseGraph g(4);
     g.setEdges({{0, 1, 3.0}, {0, 2, 1.0}, {2, 1, 1.0}, {1, 3, 5.0}}, true);
     const auto p = gsp::algorithms::astar(g, 0, 3, [](std::uint32_t v) { return v == 2 ? 6.0 : 0.0; });

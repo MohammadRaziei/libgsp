@@ -7,9 +7,10 @@
 
 #include "libgsp/VertexGraph.h"
 
-class VertexIteratorTest : public ::testing::Test {
-protected:
-    void SetUp() override {
+struct VertexIteratorTest_State {
+    std::unique_ptr<gsp::VertexGraph> graph;
+
+    VertexIteratorTest_State() {
         graph = std::make_unique<gsp::VertexGraph>(5);
 
         // Set coordinates and names for the nodes
@@ -22,67 +23,74 @@ protected:
         std::vector<std::string> names = {"node0", "node1", "node2", "node3", "node4"};
         graph->setNames(names);
     }
-
-    std::unique_ptr<gsp::VertexGraph> graph;
 };
 
-TEST_F(VertexIteratorTest, NonConstBeginEnd) {
+struct VertexIteratorTest {
+    VertexIteratorTest_State* state;
+};
+
+UTEST_F_SETUP(VertexIteratorTest) { utest_fixture->state = new VertexIteratorTest_State(); }
+UTEST_F_TEARDOWN(VertexIteratorTest) { delete utest_fixture->state; }
+
+UTEST_F(VertexIteratorTest, NonConstBeginEnd) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
     // Test non-const begin/end
-    auto begin_it = graph->begin();
-    auto end_it = graph->end();
+    auto begin_it = f.graph->begin();
+    auto end_it = f.graph->end();
 
     ASSERT_NE(begin_it, end_it);  // Should not be equal initially
 
     // Test dereference operator
     EXPECT_EQ(begin_it->id, 0);
     EXPECT_EQ(begin_it->name, "node0");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 0.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 0.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 0.0);
+    EXPECT_NEAR(begin_it->coord.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(begin_it->coord.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(begin_it->coord.z(), 0.0, ulps(0.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 1);
     EXPECT_EQ(begin_it->name, "node1");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 1.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 1.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 1.0);
+    EXPECT_NEAR(begin_it->coord.x(), 1.0, ulps(1.0));
+    EXPECT_NEAR(begin_it->coord.y(), 1.0, ulps(1.0));
+    EXPECT_NEAR(begin_it->coord.z(), 1.0, ulps(1.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 2);
     EXPECT_EQ(begin_it->name, "node2");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 2.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 2.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 2.0);
+    EXPECT_NEAR(begin_it->coord.x(), 2.0, ulps(2.0));
+    EXPECT_NEAR(begin_it->coord.y(), 2.0, ulps(2.0));
+    EXPECT_NEAR(begin_it->coord.z(), 2.0, ulps(2.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 3);
     EXPECT_EQ(begin_it->name, "node3");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 3.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 3.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 3.0);
+    EXPECT_NEAR(begin_it->coord.x(), 3.0, ulps(3.0));
+    EXPECT_NEAR(begin_it->coord.y(), 3.0, ulps(3.0));
+    EXPECT_NEAR(begin_it->coord.z(), 3.0, ulps(3.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 4);
     EXPECT_EQ(begin_it->name, "node4");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 4.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 4.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 4.0);
+    EXPECT_NEAR(begin_it->coord.x(), 4.0, ulps(4.0));
+    EXPECT_NEAR(begin_it->coord.y(), 4.0, ulps(4.0));
+    EXPECT_NEAR(begin_it->coord.z(), 4.0, ulps(4.0));
 
     // Test increment to end
     ++begin_it;
     EXPECT_EQ(begin_it, end_it);  // Should now be at end
 }
 
-TEST_F(VertexIteratorTest, ConstBeginEnd) {
-    const gsp::VertexGraph& const_graph = *graph;
+UTEST_F(VertexIteratorTest, ConstBeginEnd) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    const gsp::VertexGraph& const_graph = *f.graph;
 
     // Test const begin/end
     auto begin_it = const_graph.begin();
@@ -93,53 +101,54 @@ TEST_F(VertexIteratorTest, ConstBeginEnd) {
     // Test dereference operator
     EXPECT_EQ(begin_it->id, 0);
     EXPECT_EQ(begin_it->name, "node0");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 0.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 0.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 0.0);
+    EXPECT_NEAR(begin_it->coord.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(begin_it->coord.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(begin_it->coord.z(), 0.0, ulps(0.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 1);
     EXPECT_EQ(begin_it->name, "node1");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 1.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 1.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 1.0);
+    EXPECT_NEAR(begin_it->coord.x(), 1.0, ulps(1.0));
+    EXPECT_NEAR(begin_it->coord.y(), 1.0, ulps(1.0));
+    EXPECT_NEAR(begin_it->coord.z(), 1.0, ulps(1.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 2);
     EXPECT_EQ(begin_it->name, "node2");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 2.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 2.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 2.0);
+    EXPECT_NEAR(begin_it->coord.x(), 2.0, ulps(2.0));
+    EXPECT_NEAR(begin_it->coord.y(), 2.0, ulps(2.0));
+    EXPECT_NEAR(begin_it->coord.z(), 2.0, ulps(2.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 3);
     EXPECT_EQ(begin_it->name, "node3");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 3.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 3.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 3.0);
+    EXPECT_NEAR(begin_it->coord.x(), 3.0, ulps(3.0));
+    EXPECT_NEAR(begin_it->coord.y(), 3.0, ulps(3.0));
+    EXPECT_NEAR(begin_it->coord.z(), 3.0, ulps(3.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 4);
     EXPECT_EQ(begin_it->name, "node4");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 4.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 4.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 4.0);
+    EXPECT_NEAR(begin_it->coord.x(), 4.0, ulps(4.0));
+    EXPECT_NEAR(begin_it->coord.y(), 4.0, ulps(4.0));
+    EXPECT_NEAR(begin_it->coord.z(), 4.0, ulps(4.0));
 
     // Test increment to end
     ++begin_it;
     EXPECT_EQ(begin_it, end_it);  // Should now be at end
 }
 
-TEST_F(VertexIteratorTest, CBeginCEnd) {
-    const gsp::VertexGraph& const_graph = *graph;
+UTEST_F(VertexIteratorTest, CBeginCEnd) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    const gsp::VertexGraph& const_graph = *f.graph;
 
     // Test cbegin/cend
     auto begin_it = const_graph.cbegin();
@@ -150,54 +159,55 @@ TEST_F(VertexIteratorTest, CBeginCEnd) {
     // Test dereference operator
     EXPECT_EQ(begin_it->id, 0);
     EXPECT_EQ(begin_it->name, "node0");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 0.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 0.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 0.0);
+    EXPECT_NEAR(begin_it->coord.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(begin_it->coord.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(begin_it->coord.z(), 0.0, ulps(0.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 1);
     EXPECT_EQ(begin_it->name, "node1");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 1.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 1.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 1.0);
+    EXPECT_NEAR(begin_it->coord.x(), 1.0, ulps(1.0));
+    EXPECT_NEAR(begin_it->coord.y(), 1.0, ulps(1.0));
+    EXPECT_NEAR(begin_it->coord.z(), 1.0, ulps(1.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 2);
     EXPECT_EQ(begin_it->name, "node2");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 2.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 2.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 2.0);
+    EXPECT_NEAR(begin_it->coord.x(), 2.0, ulps(2.0));
+    EXPECT_NEAR(begin_it->coord.y(), 2.0, ulps(2.0));
+    EXPECT_NEAR(begin_it->coord.z(), 2.0, ulps(2.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 3);
     EXPECT_EQ(begin_it->name, "node3");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 3.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 3.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 3.0);
+    EXPECT_NEAR(begin_it->coord.x(), 3.0, ulps(3.0));
+    EXPECT_NEAR(begin_it->coord.y(), 3.0, ulps(3.0));
+    EXPECT_NEAR(begin_it->coord.z(), 3.0, ulps(3.0));
 
     // Test increment
     ++begin_it;
     ASSERT_NE(begin_it, end_it);  // Should not be at end yet
     EXPECT_EQ(begin_it->id, 4);
     EXPECT_EQ(begin_it->name, "node4");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 4.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 4.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 4.0);
+    EXPECT_NEAR(begin_it->coord.x(), 4.0, ulps(4.0));
+    EXPECT_NEAR(begin_it->coord.y(), 4.0, ulps(4.0));
+    EXPECT_NEAR(begin_it->coord.z(), 4.0, ulps(4.0));
 
     // Test increment to end
     ++begin_it;
     EXPECT_EQ(begin_it, end_it);  // Should now be at end
 }
 
-TEST_F(VertexIteratorTest, IteratorEquality) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin();
+UTEST_F(VertexIteratorTest, IteratorEquality) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin();
     
     EXPECT_EQ(it1, it2);  // Two iterators at same position should be equal
     
@@ -208,68 +218,71 @@ TEST_F(VertexIteratorTest, IteratorEquality) {
     EXPECT_EQ(it1, it2);  // Same position again should be equal
 }
 
-TEST_F(VertexIteratorTest, IteratorDereference) {
-    auto it = graph->begin();
+UTEST_F(VertexIteratorTest, IteratorDereference) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
     
     // Test operator*
     auto& node_ref = *it;
     EXPECT_EQ(node_ref.id, 0);
     EXPECT_EQ(node_ref.name, "node0");
-    EXPECT_DOUBLE_EQ(node_ref.coord.x(), 0.0);
-    EXPECT_DOUBLE_EQ(node_ref.coord.y(), 0.0);
-    EXPECT_DOUBLE_EQ(node_ref.coord.z(), 0.0);
+    EXPECT_NEAR(node_ref.coord.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(node_ref.coord.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(node_ref.coord.z(), 0.0, ulps(0.0));
     
     // Test operator->
     EXPECT_EQ(it->id, 0);
     EXPECT_EQ(it->name, "node0");
-    EXPECT_DOUBLE_EQ(it->coord.x(), 0.0);
-    EXPECT_DOUBLE_EQ(it->coord.y(), 0.0);
-    EXPECT_DOUBLE_EQ(it->coord.z(), 0.0);
+    EXPECT_NEAR(it->coord.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(it->coord.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(it->coord.z(), 0.0, ulps(0.0));
 }
 
-TEST_F(VertexIteratorTest, RangeBasedForLoop) {
+UTEST_F(VertexIteratorTest, RangeBasedForLoop) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
     std::vector<gsp::Node> nodes;
 
     // Test range-based for with non-const
-    for (auto& node : *graph) {
+    for (auto& node : *f.graph) {
         nodes.push_back(node);
     }
 
     EXPECT_EQ(nodes.size(), 5);
     EXPECT_EQ(nodes[0].id, 0);
     EXPECT_EQ(nodes[0].name, "node0");
-    EXPECT_DOUBLE_EQ(nodes[0].coord.x(), 0.0);
-    EXPECT_DOUBLE_EQ(nodes[0].coord.y(), 0.0);
-    EXPECT_DOUBLE_EQ(nodes[0].coord.z(), 0.0);
+    EXPECT_NEAR(nodes[0].coord.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(nodes[0].coord.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(nodes[0].coord.z(), 0.0, ulps(0.0));
 
     EXPECT_EQ(nodes[1].id, 1);
     EXPECT_EQ(nodes[1].name, "node1");
-    EXPECT_DOUBLE_EQ(nodes[1].coord.x(), 1.0);
-    EXPECT_DOUBLE_EQ(nodes[1].coord.y(), 1.0);
-    EXPECT_DOUBLE_EQ(nodes[1].coord.z(), 1.0);
+    EXPECT_NEAR(nodes[1].coord.x(), 1.0, ulps(1.0));
+    EXPECT_NEAR(nodes[1].coord.y(), 1.0, ulps(1.0));
+    EXPECT_NEAR(nodes[1].coord.z(), 1.0, ulps(1.0));
 
     EXPECT_EQ(nodes[2].id, 2);
     EXPECT_EQ(nodes[2].name, "node2");
-    EXPECT_DOUBLE_EQ(nodes[2].coord.x(), 2.0);
-    EXPECT_DOUBLE_EQ(nodes[2].coord.y(), 2.0);
-    EXPECT_DOUBLE_EQ(nodes[2].coord.z(), 2.0);
+    EXPECT_NEAR(nodes[2].coord.x(), 2.0, ulps(2.0));
+    EXPECT_NEAR(nodes[2].coord.y(), 2.0, ulps(2.0));
+    EXPECT_NEAR(nodes[2].coord.z(), 2.0, ulps(2.0));
 
     EXPECT_EQ(nodes[3].id, 3);
     EXPECT_EQ(nodes[3].name, "node3");
-    EXPECT_DOUBLE_EQ(nodes[3].coord.x(), 3.0);
-    EXPECT_DOUBLE_EQ(nodes[3].coord.y(), 3.0);
-    EXPECT_DOUBLE_EQ(nodes[3].coord.z(), 3.0);
+    EXPECT_NEAR(nodes[3].coord.x(), 3.0, ulps(3.0));
+    EXPECT_NEAR(nodes[3].coord.y(), 3.0, ulps(3.0));
+    EXPECT_NEAR(nodes[3].coord.z(), 3.0, ulps(3.0));
 
     EXPECT_EQ(nodes[4].id, 4);
     EXPECT_EQ(nodes[4].name, "node4");
-    EXPECT_DOUBLE_EQ(nodes[4].coord.x(), 4.0);
-    EXPECT_DOUBLE_EQ(nodes[4].coord.y(), 4.0);
-    EXPECT_DOUBLE_EQ(nodes[4].coord.z(), 4.0);
+    EXPECT_NEAR(nodes[4].coord.x(), 4.0, ulps(4.0));
+    EXPECT_NEAR(nodes[4].coord.y(), 4.0, ulps(4.0));
+    EXPECT_NEAR(nodes[4].coord.z(), 4.0, ulps(4.0));
 }
 
-TEST_F(VertexIteratorTest, ConstRangeBasedForLoop) {
+UTEST_F(VertexIteratorTest, ConstRangeBasedForLoop) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
     std::vector<gsp::Node> nodes;
-    const gsp::VertexGraph& const_graph = *graph;
+    const gsp::VertexGraph& const_graph = *f.graph;
 
     // Test range-based for with const
     for (const auto& node : const_graph) {
@@ -279,37 +292,38 @@ TEST_F(VertexIteratorTest, ConstRangeBasedForLoop) {
     EXPECT_EQ(nodes.size(), 5);
     EXPECT_EQ(nodes[0].id, 0);
     EXPECT_EQ(nodes[0].name, "node0");
-    EXPECT_DOUBLE_EQ(nodes[0].coord.x(), 0.0);
-    EXPECT_DOUBLE_EQ(nodes[0].coord.y(), 0.0);
-    EXPECT_DOUBLE_EQ(nodes[0].coord.z(), 0.0);
+    EXPECT_NEAR(nodes[0].coord.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(nodes[0].coord.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(nodes[0].coord.z(), 0.0, ulps(0.0));
 
     EXPECT_EQ(nodes[1].id, 1);
     EXPECT_EQ(nodes[1].name, "node1");
-    EXPECT_DOUBLE_EQ(nodes[1].coord.x(), 1.0);
-    EXPECT_DOUBLE_EQ(nodes[1].coord.y(), 1.0);
-    EXPECT_DOUBLE_EQ(nodes[1].coord.z(), 1.0);
+    EXPECT_NEAR(nodes[1].coord.x(), 1.0, ulps(1.0));
+    EXPECT_NEAR(nodes[1].coord.y(), 1.0, ulps(1.0));
+    EXPECT_NEAR(nodes[1].coord.z(), 1.0, ulps(1.0));
 
     EXPECT_EQ(nodes[2].id, 2);
     EXPECT_EQ(nodes[2].name, "node2");
-    EXPECT_DOUBLE_EQ(nodes[2].coord.x(), 2.0);
-    EXPECT_DOUBLE_EQ(nodes[2].coord.y(), 2.0);
-    EXPECT_DOUBLE_EQ(nodes[2].coord.z(), 2.0);
+    EXPECT_NEAR(nodes[2].coord.x(), 2.0, ulps(2.0));
+    EXPECT_NEAR(nodes[2].coord.y(), 2.0, ulps(2.0));
+    EXPECT_NEAR(nodes[2].coord.z(), 2.0, ulps(2.0));
 
     EXPECT_EQ(nodes[3].id, 3);
     EXPECT_EQ(nodes[3].name, "node3");
-    EXPECT_DOUBLE_EQ(nodes[3].coord.x(), 3.0);
-    EXPECT_DOUBLE_EQ(nodes[3].coord.y(), 3.0);
-    EXPECT_DOUBLE_EQ(nodes[3].coord.z(), 3.0);
+    EXPECT_NEAR(nodes[3].coord.x(), 3.0, ulps(3.0));
+    EXPECT_NEAR(nodes[3].coord.y(), 3.0, ulps(3.0));
+    EXPECT_NEAR(nodes[3].coord.z(), 3.0, ulps(3.0));
 
     EXPECT_EQ(nodes[4].id, 4);
     EXPECT_EQ(nodes[4].name, "node4");
-    EXPECT_DOUBLE_EQ(nodes[4].coord.x(), 4.0);
-    EXPECT_DOUBLE_EQ(nodes[4].coord.y(), 4.0);
-    EXPECT_DOUBLE_EQ(nodes[4].coord.z(), 4.0);
+    EXPECT_NEAR(nodes[4].coord.x(), 4.0, ulps(4.0));
+    EXPECT_NEAR(nodes[4].coord.y(), 4.0, ulps(4.0));
+    EXPECT_NEAR(nodes[4].coord.z(), 4.0, ulps(4.0));
 }
 
-TEST_F(VertexIteratorTest, IteratorDecrement) {
-    auto it = graph->begin();
+UTEST_F(VertexIteratorTest, IteratorDecrement) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
     
     // Move to the second element
     ++it;
@@ -326,9 +340,10 @@ TEST_F(VertexIteratorTest, IteratorDecrement) {
     // (behavior depends on implementation, but we should not crash)
 }
 
-TEST_F(VertexIteratorTest, IteratorComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin();
+UTEST_F(VertexIteratorTest, IteratorComparison) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin();
     ++it2;  // it2 is now at position 1
     
     EXPECT_NE(it1, it2);
@@ -341,7 +356,7 @@ TEST_F(VertexIteratorTest, IteratorComparison) {
     EXPECT_FALSE(it1 != it2);
 }
 
-TEST_F(VertexIteratorTest, EmptyGraph) {
+UTEST_F(VertexIteratorTest, EmptyGraph) {
     auto empty_graph = std::make_unique<gsp::VertexGraph>(0);
     
     auto begin_it = empty_graph->begin();
@@ -350,7 +365,7 @@ TEST_F(VertexIteratorTest, EmptyGraph) {
     EXPECT_EQ(begin_it, end_it);  // For empty graph, begin should equal end
 }
 
-TEST_F(VertexIteratorTest, SingleElementGraph) {
+UTEST_F(VertexIteratorTest, SingleElementGraph) {
     auto single_graph = std::make_unique<gsp::VertexGraph>(1);
     single_graph->setCoord(0, gsp::Coord(5.0, 5.0, 5.0));
     std::vector<std::string> names = {"single"};
@@ -363,17 +378,18 @@ TEST_F(VertexIteratorTest, SingleElementGraph) {
     
     EXPECT_EQ(begin_it->id, 0);
     EXPECT_EQ(begin_it->name, "single");
-    EXPECT_DOUBLE_EQ(begin_it->coord.x(), 5.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.y(), 5.0);
-    EXPECT_DOUBLE_EQ(begin_it->coord.z(), 5.0);
+    EXPECT_NEAR(begin_it->coord.x(), 5.0, ulps(5.0));
+    EXPECT_NEAR(begin_it->coord.y(), 5.0, ulps(5.0));
+    EXPECT_NEAR(begin_it->coord.z(), 5.0, ulps(5.0));
 
     ++begin_it;
     EXPECT_EQ(begin_it, end_it);  // Should now be at end
 }
 
 // Additional tests for enhanced iterator functionality
-TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticPlusEquals) {
-    auto it = graph->begin();
+UTEST_F(VertexIteratorTest, EnhancedIteratorArithmeticPlusEquals) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
 
     // Test += operator
     EXPECT_EQ(it->id, 0);
@@ -388,8 +404,9 @@ TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticPlusEquals) {
     EXPECT_EQ(it->name, "node2");
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticMinusEquals) {
-    auto it = graph->begin() + 2;
+UTEST_F(VertexIteratorTest, EnhancedIteratorArithmeticMinusEquals) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin() + 2;
 
     // Test -= operator
     EXPECT_EQ(it->id, 2);
@@ -404,8 +421,9 @@ TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticMinusEquals) {
     EXPECT_EQ(it->name, "node0");
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticPlusOperator) {
-    auto it = graph->begin();
+UTEST_F(VertexIteratorTest, EnhancedIteratorArithmeticPlusOperator) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
 
     // Test + operator
     auto it_plus_2 = it + 2;
@@ -421,8 +439,9 @@ TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticPlusOperator) {
     EXPECT_EQ(it->name, "node0");
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticMinusOperator) {
-    auto it = graph->begin() + 2;
+UTEST_F(VertexIteratorTest, EnhancedIteratorArithmeticMinusOperator) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin() + 2;
 
     // Test - operator
     auto it_minus_1 = it - 1;
@@ -438,9 +457,10 @@ TEST_F(VertexIteratorTest, EnhancedIteratorArithmeticMinusOperator) {
     EXPECT_EQ(it->name, "node2");
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorSubtraction) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 2;
+UTEST_F(VertexIteratorTest, EnhancedIteratorSubtraction) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 2;
 
     // Test subtraction between iterators
     auto distance = it2 - it1;
@@ -454,8 +474,9 @@ TEST_F(VertexIteratorTest, EnhancedIteratorSubtraction) {
     EXPECT_EQ(distance3, 0);
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorSubscriptOperator) {
-    auto it = graph->begin();
+UTEST_F(VertexIteratorTest, EnhancedIteratorSubscriptOperator) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
 
     // Test subscript operator
     EXPECT_EQ(it[0].id, 0);
@@ -472,8 +493,9 @@ TEST_F(VertexIteratorTest, EnhancedIteratorSubscriptOperator) {
     EXPECT_EQ(it->name, "node0");
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorSubscriptOperatorConst) {
-    const gsp::VertexGraph& const_graph = *graph;
+UTEST_F(VertexIteratorTest, EnhancedIteratorSubscriptOperatorConst) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    const gsp::VertexGraph& const_graph = *f.graph;
     auto it = const_graph.begin();
 
     // Test subscript operator with const iterator
@@ -484,10 +506,11 @@ TEST_F(VertexIteratorTest, EnhancedIteratorSubscriptOperatorConst) {
     EXPECT_EQ(it[3].name, "node3");
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorLessThanComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 1;
-    auto it3 = graph->begin() + 2;
+UTEST_F(VertexIteratorTest, EnhancedIteratorLessThanComparison) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 1;
+    auto it3 = f.graph->begin() + 2;
 
     // Test < operator
     EXPECT_TRUE(it1 < it2);
@@ -502,23 +525,25 @@ TEST_F(VertexIteratorTest, EnhancedIteratorLessThanComparison) {
     EXPECT_FALSE(it1 < it1);
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorLessThanOrEqualComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 2;
+UTEST_F(VertexIteratorTest, EnhancedIteratorLessThanOrEqualComparison) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 2;
 
     // Test <= operator
     EXPECT_TRUE(it1 <= it2);
     EXPECT_TRUE(it1 <= it1);  // Self comparison
     EXPECT_FALSE(it2 <= it1);
 
-    auto it3 = graph->begin() + 2;
+    auto it3 = f.graph->begin() + 2;
     EXPECT_TRUE(it2 <= it3);  // Equal iterators
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorGreaterThanComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 1;
-    auto it3 = graph->begin() + 2;
+UTEST_F(VertexIteratorTest, EnhancedIteratorGreaterThanComparison) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 1;
+    auto it3 = f.graph->begin() + 2;
 
     // Test > operator
     EXPECT_TRUE(it2 > it1);
@@ -533,24 +558,26 @@ TEST_F(VertexIteratorTest, EnhancedIteratorGreaterThanComparison) {
     EXPECT_FALSE(it1 > it1);
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorGreaterThanOrEqualComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 2;
+UTEST_F(VertexIteratorTest, EnhancedIteratorGreaterThanOrEqualComparison) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 2;
 
     // Test >= operator
     EXPECT_TRUE(it2 >= it1);
     EXPECT_TRUE(it1 >= it1);  // Self comparison
     EXPECT_FALSE(it1 >= it2);
 
-    auto it3 = graph->begin() + 2;
+    auto it3 = f.graph->begin() + 2;
     EXPECT_TRUE(it2 >= it3);  // Equal iterators
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorRandomAccessIteration) {
+UTEST_F(VertexIteratorTest, EnhancedIteratorRandomAccessIteration) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
     // Test random access iteration
     std::vector<gsp::Node> nodes;
     for (int i = 0; i < 3; ++i) {  // Use smaller range for our test graph
-        auto it = graph->begin() + i;
+        auto it = f.graph->begin() + i;
         nodes.push_back(*it);
     }
 
@@ -563,8 +590,9 @@ TEST_F(VertexIteratorTest, EnhancedIteratorRandomAccessIteration) {
     EXPECT_EQ(nodes[2].name, "node2");
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorConstIteratorArithmetic) {
-    const gsp::VertexGraph& const_graph = *graph;
+UTEST_F(VertexIteratorTest, EnhancedIteratorConstIteratorArithmetic) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    const gsp::VertexGraph& const_graph = *f.graph;
     auto it = const_graph.begin();
 
     // Test arithmetic operations with const iterator
@@ -581,9 +609,10 @@ TEST_F(VertexIteratorTest, EnhancedIteratorConstIteratorArithmetic) {
     EXPECT_TRUE(it_plus_2 > it);
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorDistanceCalculation) {
-    auto begin_it = graph->begin();
-    auto end_it = graph->end();
+UTEST_F(VertexIteratorTest, EnhancedIteratorDistanceCalculation) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto begin_it = f.graph->begin();
+    auto end_it = f.graph->end();
 
     // Calculate total distance
     auto total_distance = end_it - begin_it;
@@ -595,18 +624,20 @@ TEST_F(VertexIteratorTest, EnhancedIteratorDistanceCalculation) {
     EXPECT_EQ((end_it - mid_it), 3);
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorOutOfRangeSubscript) {
-    auto it = graph->begin();
+UTEST_F(VertexIteratorTest, EnhancedIteratorOutOfRangeSubscript) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
 
     // Test that out of range access throws exception
-    EXPECT_THROW(it[10], std::out_of_range);
-    EXPECT_THROW((it + 5)[0], std::out_of_range);
-    EXPECT_THROW((it - 1)[0], std::out_of_range);
+    EXPECT_EXCEPTION(it[10], std::out_of_range);
+    EXPECT_EXCEPTION((it + 5)[0], std::out_of_range);
+    EXPECT_EXCEPTION((it - 1)[0], std::out_of_range);
 }
 
-TEST_F(VertexIteratorTest, EnhancedIteratorBidirectionalCompatibility) {
+UTEST_F(VertexIteratorTest, EnhancedIteratorBidirectionalCompatibility) {
+    VertexIteratorTest_State& f = *utest_fixture->state;
     // Ensure backward compatibility with bidirectional operations
-    auto it = graph->begin();
+    auto it = f.graph->begin();
 
     // Test increment
     ++it;
@@ -629,11 +660,10 @@ TEST_F(VertexIteratorTest, EnhancedIteratorBidirectionalCompatibility) {
     EXPECT_EQ(it->id, 0);
 }
 
+struct EnhancedIteratorTest_State {
+    std::unique_ptr<gsp::VertexGraph> graph;
 
-
-class EnhancedIteratorTest : public ::testing::Test {
-protected:
-    void SetUp() override {
+    EnhancedIteratorTest_State() {
         graph = std::make_unique<gsp::VertexGraph>(5);
         
         // Set coordinates and names for the nodes
@@ -646,12 +676,18 @@ protected:
         std::vector<std::string> names = {"node0", "node1", "node2", "node3", "node4"};
         graph->setNames(names);
     }
-
-    std::unique_ptr<gsp::VertexGraph> graph;
 };
 
-TEST_F(EnhancedIteratorTest, ArithmeticPlusEquals) {
-    auto it = graph->begin();
+struct EnhancedIteratorTest {
+    EnhancedIteratorTest_State* state;
+};
+
+UTEST_F_SETUP(EnhancedIteratorTest) { utest_fixture->state = new EnhancedIteratorTest_State(); }
+UTEST_F_TEARDOWN(EnhancedIteratorTest) { delete utest_fixture->state; }
+
+UTEST_F(EnhancedIteratorTest, ArithmeticPlusEquals) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
     
     // Test += operator
     EXPECT_EQ(it->id, 0);
@@ -666,8 +702,9 @@ TEST_F(EnhancedIteratorTest, ArithmeticPlusEquals) {
     EXPECT_EQ(it->name, "node3");
 }
 
-TEST_F(EnhancedIteratorTest, ArithmeticMinusEquals) {
-    auto it = graph->begin() + 3;
+UTEST_F(EnhancedIteratorTest, ArithmeticMinusEquals) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin() + 3;
     
     // Test -= operator
     EXPECT_EQ(it->id, 3);
@@ -682,8 +719,9 @@ TEST_F(EnhancedIteratorTest, ArithmeticMinusEquals) {
     EXPECT_EQ(it->name, "node0");
 }
 
-TEST_F(EnhancedIteratorTest, ArithmeticPlusOperator) {
-    auto it = graph->begin();
+UTEST_F(EnhancedIteratorTest, ArithmeticPlusOperator) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
     
     // Test + operator
     auto it_plus_2 = it + 2;
@@ -699,8 +737,9 @@ TEST_F(EnhancedIteratorTest, ArithmeticPlusOperator) {
     EXPECT_EQ(it->name, "node0");
 }
 
-TEST_F(EnhancedIteratorTest, ArithmeticMinusOperator) {
-    auto it = graph->begin() + 4;
+UTEST_F(EnhancedIteratorTest, ArithmeticMinusOperator) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin() + 4;
     
     // Test - operator
     auto it_minus_2 = it - 2;
@@ -716,9 +755,10 @@ TEST_F(EnhancedIteratorTest, ArithmeticMinusOperator) {
     EXPECT_EQ(it->name, "node4");
 }
 
-TEST_F(EnhancedIteratorTest, IteratorSubtraction) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 3;
+UTEST_F(EnhancedIteratorTest, IteratorSubtraction) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 3;
     
     // Test subtraction between iterators
     auto distance = it2 - it1;
@@ -732,8 +772,9 @@ TEST_F(EnhancedIteratorTest, IteratorSubtraction) {
     EXPECT_EQ(distance3, 0);
 }
 
-TEST_F(EnhancedIteratorTest, SubscriptOperator) {
-    auto it = graph->begin();
+UTEST_F(EnhancedIteratorTest, SubscriptOperator) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
     
     // Test subscript operator
     EXPECT_EQ(it[0].id, 0);
@@ -753,8 +794,9 @@ TEST_F(EnhancedIteratorTest, SubscriptOperator) {
     EXPECT_EQ(it->name, "node0");
 }
 
-TEST_F(EnhancedIteratorTest, SubscriptOperatorConst) {
-    const gsp::VertexGraph& const_graph = *graph;
+UTEST_F(EnhancedIteratorTest, SubscriptOperatorConst) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    const gsp::VertexGraph& const_graph = *f.graph;
     auto it = const_graph.begin();
     
     // Test subscript operator with const iterator
@@ -765,10 +807,11 @@ TEST_F(EnhancedIteratorTest, SubscriptOperatorConst) {
     EXPECT_EQ(it[3].name, "node3");
 }
 
-TEST_F(EnhancedIteratorTest, LessThanComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 2;
-    auto it3 = graph->begin() + 4;
+UTEST_F(EnhancedIteratorTest, LessThanComparison) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 2;
+    auto it3 = f.graph->begin() + 4;
     
     // Test < operator
     EXPECT_TRUE(it1 < it2);
@@ -783,23 +826,25 @@ TEST_F(EnhancedIteratorTest, LessThanComparison) {
     EXPECT_FALSE(it1 < it1);
 }
 
-TEST_F(EnhancedIteratorTest, LessThanOrEqualComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 2;
+UTEST_F(EnhancedIteratorTest, LessThanOrEqualComparison) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 2;
     
     // Test <= operator
     EXPECT_TRUE(it1 <= it2);
     EXPECT_TRUE(it1 <= it1);  // Self comparison
     EXPECT_FALSE(it2 <= it1);
     
-    auto it3 = graph->begin() + 2;
+    auto it3 = f.graph->begin() + 2;
     EXPECT_TRUE(it2 <= it3);  // Equal iterators
 }
 
-TEST_F(EnhancedIteratorTest, GreaterThanComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 2;
-    auto it3 = graph->begin() + 4;
+UTEST_F(EnhancedIteratorTest, GreaterThanComparison) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 2;
+    auto it3 = f.graph->begin() + 4;
     
     // Test > operator
     EXPECT_TRUE(it2 > it1);
@@ -814,24 +859,26 @@ TEST_F(EnhancedIteratorTest, GreaterThanComparison) {
     EXPECT_FALSE(it1 > it1);
 }
 
-TEST_F(EnhancedIteratorTest, GreaterThanOrEqualComparison) {
-    auto it1 = graph->begin();
-    auto it2 = graph->begin() + 2;
+UTEST_F(EnhancedIteratorTest, GreaterThanOrEqualComparison) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it1 = f.graph->begin();
+    auto it2 = f.graph->begin() + 2;
     
     // Test >= operator
     EXPECT_TRUE(it2 >= it1);
     EXPECT_TRUE(it1 >= it1);  // Self comparison
     EXPECT_FALSE(it1 >= it2);
     
-    auto it3 = graph->begin() + 2;
+    auto it3 = f.graph->begin() + 2;
     EXPECT_TRUE(it2 >= it3);  // Equal iterators
 }
 
-TEST_F(EnhancedIteratorTest, RandomAccessIteration) {
+UTEST_F(EnhancedIteratorTest, RandomAccessIteration) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
     // Test random access iteration
     std::vector<gsp::Node> nodes;
     for (int i = 0; i < 5; ++i) {
-        auto it = graph->begin() + i;
+        auto it = f.graph->begin() + i;
         nodes.push_back(*it);
     }
     
@@ -848,8 +895,9 @@ TEST_F(EnhancedIteratorTest, RandomAccessIteration) {
     EXPECT_EQ(nodes[4].name, "node4");
 }
 
-TEST_F(EnhancedIteratorTest, ConstIteratorArithmetic) {
-    const gsp::VertexGraph& const_graph = *graph;
+UTEST_F(EnhancedIteratorTest, ConstIteratorArithmetic) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    const gsp::VertexGraph& const_graph = *f.graph;
     auto it = const_graph.begin();
     
     // Test arithmetic operations with const iterator
@@ -866,9 +914,10 @@ TEST_F(EnhancedIteratorTest, ConstIteratorArithmetic) {
     EXPECT_TRUE(it_plus_3 > it);
 }
 
-TEST_F(EnhancedIteratorTest, IteratorDistanceCalculation) {
-    auto begin_it = graph->begin();
-    auto end_it = graph->end();
+UTEST_F(EnhancedIteratorTest, IteratorDistanceCalculation) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto begin_it = f.graph->begin();
+    auto end_it = f.graph->end();
     
     // Calculate total distance
     auto total_distance = end_it - begin_it;
@@ -880,18 +929,20 @@ TEST_F(EnhancedIteratorTest, IteratorDistanceCalculation) {
     EXPECT_EQ((end_it - mid_it), 2);
 }
 
-TEST_F(EnhancedIteratorTest, OutOfRangeSubscript) {
-    auto it = graph->begin();
+UTEST_F(EnhancedIteratorTest, OutOfRangeSubscript) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
+    auto it = f.graph->begin();
     
     // Test that out of range access throws exception
-    EXPECT_THROW(it[10], std::out_of_range);
-    EXPECT_THROW((it + 5)[0], std::out_of_range);
-    EXPECT_THROW((it - 1)[0], std::out_of_range);
+    EXPECT_EXCEPTION(it[10], std::out_of_range);
+    EXPECT_EXCEPTION((it + 5)[0], std::out_of_range);
+    EXPECT_EXCEPTION((it - 1)[0], std::out_of_range);
 }
 
-TEST_F(EnhancedIteratorTest, VertexIteratorSpecificFeatures) {
+UTEST_F(EnhancedIteratorTest, VertexIteratorSpecificFeatures) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
     // Test VertexIterator-specific features
-    auto it = graph->begin();
+    auto it = f.graph->begin();
     
     // Test conversion to ConstVertexIterator
     gsp::ConstVertexIterator const_it = it;
@@ -912,9 +963,10 @@ TEST_F(EnhancedIteratorTest, VertexIteratorSpecificFeatures) {
     EXPECT_EQ((it + 2)->id, 3);  // it is at position 1, so it+2 is position 3
 }
 
-TEST_F(EnhancedIteratorTest, BidirectionalCompatibility) {
+UTEST_F(EnhancedIteratorTest, BidirectionalCompatibility) {
+    EnhancedIteratorTest_State& f = *utest_fixture->state;
     // Ensure backward compatibility with bidirectional operations
-    auto it = graph->begin();
+    auto it = f.graph->begin();
     
     // Test increment
     ++it;
@@ -937,7 +989,7 @@ TEST_F(EnhancedIteratorTest, BidirectionalCompatibility) {
     EXPECT_EQ(it->id, 0);
 }
 
-TEST_F(EnhancedIteratorTest, EmptyGraphHandling) {
+UTEST_F(EnhancedIteratorTest, EmptyGraphHandling) {
     auto empty_graph = std::make_unique<gsp::VertexGraph>(0);
     
     auto begin_it = empty_graph->begin();
@@ -950,6 +1002,6 @@ TEST_F(EnhancedIteratorTest, EmptyGraphHandling) {
     EXPECT_EQ((end_it - begin_it), 0);
     
     // Attempting to access elements should throw
-    EXPECT_THROW(*begin_it, std::out_of_range);
-    EXPECT_THROW(begin_it[0], std::out_of_range);
+    EXPECT_EXCEPTION(*begin_it, std::out_of_range);
+    EXPECT_EXCEPTION(begin_it[0], std::out_of_range);
 }

@@ -59,10 +59,10 @@ void configure(Learner& l) {
 using gsp_test::readTriplets;
 
 // Compares two sparse matrices: same pattern and values within tol.
-void expectSameSparse(const Sparse& got, const Sparse& ref, double tol, const std::string& what) {
-    EXPECT_EQ(got.nonZeros(), ref.nonZeros()) << what << ": different number of edges";
+void expectSameSparse(int* utest_result, const Sparse& got, const Sparse& ref, double tol, const std::string& what) {
+    EXPECT_EQ_MSG(got.nonZeros(), ref.nonZeros(), message(what, ": different number of edges").c_str());
     const double diff = (Dense(got) - Dense(ref)).cwiseAbs().maxCoeff();
-    EXPECT_LT(diff, tol) << what << ": max |W - W_ref|";
+    EXPECT_LT_MSG(diff, tol, message(what, ": max |W - W_ref|").c_str());
 }
 
 // Mask of the demo: pairs closer than sqrt(0.02), without the diagonal.
@@ -105,7 +105,7 @@ std::vector<std::set<int>> neighbourSets(const Sparse& A) {
 // theta
 // ---------------------------------------------------------------------------
 
-TEST(LearningDemoPipeline, ThetaFromDenseZMatchesReference) {
+UTEST(LearningDemoPipeline, ThetaFromDenseZMatchesReference) {
     const Demo d;
     const Dense theta = readCsv("demo_theta.csv");   // theta_dense, theta_sorted
 
@@ -117,7 +117,7 @@ TEST(LearningDemoPipeline, ThetaFromDenseZMatchesReference) {
 // 1) dense Z
 // ---------------------------------------------------------------------------
 
-TEST(LearningDemoPipeline, DenseSolveMatchesReference) {
+UTEST(LearningDemoPipeline, DenseSolveMatchesReference) {
     const Demo d;
     const Dense stats = readCsv("demo_stats.csv");   // avg edges/node dense, mask, knn, ...
 
@@ -126,7 +126,7 @@ TEST(LearningDemoPipeline, DenseSolveMatchesReference) {
     const Dense W = gsp::threshold(learner.autoCompute(d.Z, kK), kThreshold);
     const Sparse Wt = W.sparseView();
 
-    expectSameSparse(Wt, readTriplets("demo_W_dense.csv", d.n), kWeightTol, "dense");
+    expectSameSparse(utest_result, Wt, readTriplets("demo_W_dense.csv", d.n), kWeightTol, "dense");
     EXPECT_NEAR(static_cast<double>(Wt.nonZeros()) / static_cast<double>(d.n), stats(0, 0), 1e-12);
 }
 
@@ -134,7 +134,7 @@ TEST(LearningDemoPipeline, DenseSolveMatchesReference) {
 // 2) Z restricted to a distance mask (sparse solver)
 // ---------------------------------------------------------------------------
 
-TEST(LearningDemoPipeline, MaskedSolveMatchesReference) {
+UTEST(LearningDemoPipeline, MaskedSolveMatchesReference) {
     const Demo d;
     const Dense theta = readCsv("demo_theta.csv");
 
@@ -144,14 +144,14 @@ TEST(LearningDemoPipeline, MaskedSolveMatchesReference) {
     const Sparse Z = distanceMask(d, 0.02);
     const Sparse W = gsp::threshold(learner.compute(Sparse(Z * theta(0, 0))), kThreshold);
 
-    expectSameSparse(W, readTriplets("demo_W_mask.csv", d.n), kWeightTol, "masked");
+    expectSameSparse(utest_result, W, readTriplets("demo_W_mask.csv", d.n), kWeightTol, "masked");
 }
 
 // ---------------------------------------------------------------------------
 // 3) kNN -> symmetrize -> theta from sorted distances -> learn
 // ---------------------------------------------------------------------------
 
-TEST(LearningDemoPipeline, KnnNeighboursMatchExactReference) {
+UTEST(LearningDemoPipeline, KnnNeighboursMatchExactReference) {
     const Demo d;
     const Dense ref = readCsv("demo_knn_idx.csv");   // n x 8, 1-based, self excluded
 
@@ -163,10 +163,10 @@ TEST(LearningDemoPipeline, KnnNeighboursMatchExactReference) {
         for (Eigen::Index j = 0; j < ref.cols(); ++j) expected.insert(static_cast<int>(ref(i, j)) - 1);
         if (sets[static_cast<size_t>(i)] != expected) ++differing;
     }
-    EXPECT_EQ(differing, 0) << "nodes whose neighbour set differs from the exact reference";
+    EXPECT_EQ_MSG(differing, 0, "nodes whose neighbour set differs from the exact reference");
 }
 
-TEST(LearningDemoPipeline, ThetaFromSortedKnnDistancesMatchesReference) {
+UTEST(LearningDemoPipeline, ThetaFromSortedKnnDistancesMatchesReference) {
     const Demo d;
     const Dense theta = readCsv("demo_theta.csv");
 
@@ -177,7 +177,7 @@ TEST(LearningDemoPipeline, ThetaFromSortedKnnDistancesMatchesReference) {
     EXPECT_NEAR(learner.calc_theta(Zsorted, kK, false, /*is_sorted=*/true), theta(0, 1), 1e-9 * theta(0, 1));
 }
 
-TEST(LearningDemoPipeline, KnnSolveMatchesReference) {
+UTEST(LearningDemoPipeline, KnnSolveMatchesReference) {
     const Demo d;
     const Dense theta = readCsv("demo_theta.csv");
     const Dense stats = readCsv("demo_stats.csv");
@@ -191,7 +191,7 @@ TEST(LearningDemoPipeline, KnnSolveMatchesReference) {
     learner.setAlpha(1.0).setBeta(1.0);
     const Sparse W = gsp::threshold(learner.compute(Sparse(Zsym * theta(0, 1))), kThreshold);
 
-    expectSameSparse(W, readTriplets("demo_W_knn.csv", d.n), kWeightTol, "knn");
+    expectSameSparse(utest_result, W, readTriplets("demo_W_knn.csv", d.n), kWeightTol, "knn");
     EXPECT_NEAR(static_cast<double>(W.nonZeros()) / static_cast<double>(d.n), stats(0, 2), 1e-12);
 }
 
@@ -199,7 +199,7 @@ TEST(LearningDemoPipeline, KnnSolveMatchesReference) {
 // The method's promise: about k edges per node, and the three variants agree
 // ---------------------------------------------------------------------------
 
-TEST(LearningDemoPipeline, AverageDegreeIsAboutKAndVariantsAgree) {
+UTEST(LearningDemoPipeline, AverageDegreeIsAboutKAndVariantsAgree) {
     const Dense stats = readCsv("demo_stats.csv");
     EXPECT_NEAR(stats(0, 0), kK, 0.1);
     EXPECT_NEAR(stats(0, 1), kK, 0.1);
@@ -218,7 +218,7 @@ TEST(LearningDemoPipeline, AverageDegreeIsAboutKAndVariantsAgree) {
 // It must not depend on how the points are numbered.
 // ---------------------------------------------------------------------------
 
-TEST(LearningDemoPipeline, KnnSelfQueryIsUnionOfDirectedNeighbours) {
+UTEST(LearningDemoPipeline, KnnSelfQueryIsUnionOfDirectedNeighbours) {
     const Demo d;
 
     const Sparse directed = directedKnnSquared(d, 2 * kK + 1);
@@ -229,11 +229,11 @@ TEST(LearningDemoPipeline, KnnSelfQueryIsUnionOfDirectedNeighbours) {
     const Sparse got = knn.compute(d.X);   // distances, not squared
     const Sparse got_sq = got.cwiseProduct(got);
 
-    EXPECT_EQ(got_sq.nonZeros(), expected.nonZeros()) << "edge count differs from the union of directed kNN";
+    EXPECT_EQ_MSG(got_sq.nonZeros(), expected.nonZeros(), "edge count differs from the union of directed kNN");
     EXPECT_LT((Dense(got_sq) - Dense(expected)).cwiseAbs().maxCoeff(), 1e-12);
 }
 
-TEST(LearningDemoPipeline, KnnSelfQueryDoesNotDependOnPointOrder) {
+UTEST(LearningDemoPipeline, KnnSelfQueryDoesNotDependOnPointOrder) {
     const Demo d;
 
     // reverse the numbering of the points
@@ -253,7 +253,7 @@ TEST(LearningDemoPipeline, KnnSelfQueryDoesNotDependOnPointOrder) {
     EXPECT_LT((A_rev - Ar).cwiseAbs().maxCoeff(), 1e-12);
 }
 
-TEST(LearningDemoPipeline, KnnSelfQueryOptions) {
+UTEST(LearningDemoPipeline, KnnSelfQueryOptions) {
     const Demo d;
     const Dense full = Dense(gsp::KnnDistance<double>()
             .setMetric(gsp::DistanceMetric::L2Distance).setKFixed(2 * kK + 1)
@@ -277,7 +277,7 @@ TEST(LearningDemoPipeline, KnnSelfQueryOptions) {
     EXPECT_EQ(upper, Dense(full.triangularView<Eigen::StrictlyUpper>()));
 }
 
-TEST(LearningDemoPipeline, NanoflannSelfQueryMatchesBruteForce) {
+UTEST(LearningDemoPipeline, NanoflannSelfQueryMatchesBruteForce) {
     const Demo d;
 
     for (bool exclude_self : {true, false}) {
@@ -288,8 +288,7 @@ TEST(LearningDemoPipeline, NanoflannSelfQueryMatchesBruteForce) {
             const Dense ann = Dense(gsp::NanoflannAnnDistance<double>()
                     .setMetric(gsp::DistanceMetric::L2Distance).setKFixed(2 * kK + 1)
                     .setExcludeSelf(exclude_self).setTriangularOnly(triangular).compute(d.X));
-            EXPECT_LT((brute - ann).cwiseAbs().maxCoeff(), 1e-9)
-                << "exclude_self=" << exclude_self << " triangular_only=" << triangular;
+            EXPECT_LT_MSG((brute - ann).cwiseAbs().maxCoeff(), 1e-9, message("exclude_self=", exclude_self, " triangular_only=", triangular).c_str());
         }
     }
 }

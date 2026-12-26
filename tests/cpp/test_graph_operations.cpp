@@ -4,9 +4,11 @@
 
 #include "libgsp/Graph.h"
 
-class GraphOperationsTest : public ::testing::Test {
-protected:
-    void SetUp() override {
+struct GraphOperationsTest_State {
+    std::unique_ptr<gsp::DenseGraph> original_dense;
+    std::unique_ptr<gsp::SparseGraph> original_sparse;
+
+    GraphOperationsTest_State() {
         // Create a test graph with some data
         original_dense = std::make_unique<gsp::DenseGraph>(3);
         original_sparse = std::make_unique<gsp::SparseGraph>(3);
@@ -29,13 +31,17 @@ protected:
         original_dense->setEdges(edges, false); // undirected
         original_sparse->setEdges(edges, false); // undirected
     }
-
-    std::unique_ptr<gsp::DenseGraph> original_dense;
-    std::unique_ptr<gsp::SparseGraph> original_sparse;
 };
 
 // Test move constructor
-TEST_F(GraphOperationsTest, MoveConstructor) {
+struct GraphOperationsTest {
+    GraphOperationsTest_State* state;
+};
+
+UTEST_F_SETUP(GraphOperationsTest) { utest_fixture->state = new GraphOperationsTest_State(); }
+UTEST_F_TEARDOWN(GraphOperationsTest) { delete utest_fixture->state; }
+
+UTEST_F(GraphOperationsTest, MoveConstructor) {
     gsp::DenseGraph original(3);
     original.setCoord(0, gsp::Coord(0.0, 0.0, 0.0));
     original.setCoord(1, gsp::Coord(1.0, 1.0, 1.0));
@@ -57,16 +63,16 @@ TEST_F(GraphOperationsTest, MoveConstructor) {
     EXPECT_EQ(moved_graph.name(2), "node2");
 
     auto coord0 = moved_graph.coord(0);
-    EXPECT_DOUBLE_EQ(coord0.x(), 0.0);
-    EXPECT_DOUBLE_EQ(coord0.y(), 0.0);
-    EXPECT_DOUBLE_EQ(coord0.z(), 0.0);
+    EXPECT_NEAR(coord0.x(), 0.0, ulps(0.0));
+    EXPECT_NEAR(coord0.y(), 0.0, ulps(0.0));
+    EXPECT_NEAR(coord0.z(), 0.0, ulps(0.0));
 
     auto edges_moved = moved_graph.edges();
     EXPECT_EQ(edges_moved.size(), 2);
 }
 
 // Test move assignment operator
-TEST_F(GraphOperationsTest, MoveAssignmentOperator) {
+UTEST_F(GraphOperationsTest, MoveAssignmentOperator) {
     // Create source graph
     gsp::DenseGraph source(2);
     source.setCoord(0, gsp::Coord(10.0, 10.0, 10.0));
@@ -101,16 +107,16 @@ TEST_F(GraphOperationsTest, MoveAssignmentOperator) {
     EXPECT_EQ(dest.name(1), "src1");
 
     auto new_coord0 = dest.coord(0);
-    EXPECT_DOUBLE_EQ(new_coord0.x(), 10.0);
-    EXPECT_DOUBLE_EQ(new_coord0.y(), 10.0);
-    EXPECT_DOUBLE_EQ(new_coord0.z(), 10.0);
+    EXPECT_NEAR(new_coord0.x(), 10.0, ulps(10.0));
+    EXPECT_NEAR(new_coord0.y(), 10.0, ulps(10.0));
+    EXPECT_NEAR(new_coord0.z(), 10.0, ulps(10.0));
 
     auto edges_moved = dest.edges();
     EXPECT_EQ(edges_moved.size(), 1);
 }
 
 // Test self move assignment (should be safe)
-TEST_F(GraphOperationsTest, SelfMoveAssignment) {
+UTEST_F(GraphOperationsTest, SelfMoveAssignment) {
     gsp::DenseGraph graph(2);
     graph.setCoord(0, gsp::Coord(5.0, 5.0, 5.0));
     graph.setCoord(1, gsp::Coord(6.0, 6.0, 6.0));
@@ -136,122 +142,125 @@ TEST_F(GraphOperationsTest, SelfMoveAssignment) {
     EXPECT_EQ(graph.name(1), original_name1);
 
     auto coord0_after = graph.coord(0);
-    EXPECT_DOUBLE_EQ(coord0_after.x(), original_coord0.x());
-    EXPECT_DOUBLE_EQ(coord0_after.y(), original_coord0.y());
-    EXPECT_DOUBLE_EQ(coord0_after.z(), original_coord0.z());
+    EXPECT_NEAR(coord0_after.x(), original_coord0.x(), ulps(original_coord0.x()));
+    EXPECT_NEAR(coord0_after.y(), original_coord0.y(), ulps(original_coord0.y()));
+    EXPECT_NEAR(coord0_after.z(), original_coord0.z(), ulps(original_coord0.z()));
 }
 
 // Test clone method (returns value)
-TEST_F(GraphOperationsTest, CloneMethod) {
+UTEST_F(GraphOperationsTest, CloneMethod) {
+    GraphOperationsTest_State& f = *utest_fixture->state;
     // Test clone on dense graph
-    auto cloned_dense = original_dense->clone();
+    auto cloned_dense = f.original_dense->clone();
     
     // Verify that cloned graph has same properties
-    ASSERT_EQ(cloned_dense.numNodes(), original_dense->numNodes());
-    EXPECT_EQ(cloned_dense.name(0), original_dense->name(0));
-    EXPECT_EQ(cloned_dense.name(1), original_dense->name(1));
-    EXPECT_EQ(cloned_dense.name(2), original_dense->name(2));
+    ASSERT_EQ(cloned_dense.numNodes(), f.original_dense->numNodes());
+    EXPECT_EQ(cloned_dense.name(0), f.original_dense->name(0));
+    EXPECT_EQ(cloned_dense.name(1), f.original_dense->name(1));
+    EXPECT_EQ(cloned_dense.name(2), f.original_dense->name(2));
 
-    auto orig_coord0 = original_dense->coord(0);
+    auto orig_coord0 = f.original_dense->coord(0);
     auto clone_coord0 = cloned_dense.coord(0);
-    EXPECT_DOUBLE_EQ(orig_coord0.x(), clone_coord0.x());
-    EXPECT_DOUBLE_EQ(orig_coord0.y(), clone_coord0.y());
-    EXPECT_DOUBLE_EQ(orig_coord0.z(), clone_coord0.z());
+    EXPECT_NEAR(orig_coord0.x(), clone_coord0.x(), ulps(clone_coord0.x()));
+    EXPECT_NEAR(orig_coord0.y(), clone_coord0.y(), ulps(clone_coord0.y()));
+    EXPECT_NEAR(orig_coord0.z(), clone_coord0.z(), ulps(clone_coord0.z()));
 
     // Verify independence - modifying original shouldn't affect clone
-    original_dense->setCoord(0, gsp::Coord(99.0, 99.0, 99.0));
-    EXPECT_DOUBLE_EQ(original_dense->coord(0).x(), 99.0);
-    EXPECT_DOUBLE_EQ(cloned_dense.coord(0).x(), 0.0); // Should remain unchanged
+    f.original_dense->setCoord(0, gsp::Coord(99.0, 99.0, 99.0));
+    EXPECT_NEAR(f.original_dense->coord(0).x(), 99.0, ulps(99.0));
+    EXPECT_NEAR(cloned_dense.coord(0).x(), 0.0, ulps(0.0)); // Should remain unchanged
 
     // Test clone on sparse graph
-    auto cloned_sparse = original_sparse->clone();
-    ASSERT_EQ(cloned_sparse.numNodes(), original_sparse->numNodes());
-    EXPECT_EQ(cloned_sparse.name(0), original_sparse->name(0));
+    auto cloned_sparse = f.original_sparse->clone();
+    ASSERT_EQ(cloned_sparse.numNodes(), f.original_sparse->numNodes());
+    EXPECT_EQ(cloned_sparse.name(0), f.original_sparse->name(0));
     
     // Verify independence
-    original_sparse->setCoord(1, gsp::Coord(88.0, 88.0, 88.0));
-    EXPECT_DOUBLE_EQ(original_sparse->coord(1).x(), 88.0);
-    EXPECT_DOUBLE_EQ(cloned_sparse.coord(1).x(), 1.0); // Should remain unchanged
+    f.original_sparse->setCoord(1, gsp::Coord(88.0, 88.0, 88.0));
+    EXPECT_NEAR(f.original_sparse->coord(1).x(), 88.0, ulps(88.0));
+    EXPECT_NEAR(cloned_sparse.coord(1).x(), 1.0, ulps(1.0)); // Should remain unchanged
 }
 
 // Test toSparse method (returns value)
-TEST_F(GraphOperationsTest, ToSparseMethod) {
+UTEST_F(GraphOperationsTest, ToSparseMethod) {
+    GraphOperationsTest_State& f = *utest_fixture->state;
     // Test Dense -> Sparse conversion
-    auto sparse_converted = original_dense->toSparse();
+    auto sparse_converted = f.original_dense->toSparse();
     
-    ASSERT_EQ(sparse_converted.numNodes(), original_dense->numNodes());
-    EXPECT_EQ(sparse_converted.name(0), original_dense->name(0));
-    EXPECT_EQ(sparse_converted.name(1), original_dense->name(1));
-    EXPECT_EQ(sparse_converted.name(2), original_dense->name(2));
+    ASSERT_EQ(sparse_converted.numNodes(), f.original_dense->numNodes());
+    EXPECT_EQ(sparse_converted.name(0), f.original_dense->name(0));
+    EXPECT_EQ(sparse_converted.name(1), f.original_dense->name(1));
+    EXPECT_EQ(sparse_converted.name(2), f.original_dense->name(2));
 
     // Check coordinates
-    auto orig_coord1 = original_dense->coord(1);
+    auto orig_coord1 = f.original_dense->coord(1);
     auto sparse_coord1 = sparse_converted.coord(1);
-    EXPECT_DOUBLE_EQ(orig_coord1.x(), sparse_coord1.x());
-    EXPECT_DOUBLE_EQ(orig_coord1.y(), sparse_coord1.y());
-    EXPECT_DOUBLE_EQ(orig_coord1.z(), sparse_coord1.z());
+    EXPECT_NEAR(orig_coord1.x(), sparse_coord1.x(), ulps(sparse_coord1.x()));
+    EXPECT_NEAR(orig_coord1.y(), sparse_coord1.y(), ulps(sparse_coord1.y()));
+    EXPECT_NEAR(orig_coord1.z(), sparse_coord1.z(), ulps(sparse_coord1.z()));
 
     // Check edges
-    auto orig_edges = original_dense->edges();
+    auto orig_edges = f.original_dense->edges();
     auto sparse_edges = sparse_converted.edges();
     EXPECT_EQ(orig_edges.size(), sparse_edges.size());
 
     // Verify independence
-    original_dense->setCoord(2, gsp::Coord(77.0, 77.0, 77.0));
-    EXPECT_DOUBLE_EQ(original_dense->coord(2).x(), 77.0);
-    EXPECT_DOUBLE_EQ(sparse_converted.coord(2).x(), 2.0); // Should remain unchanged
+    f.original_dense->setCoord(2, gsp::Coord(77.0, 77.0, 77.0));
+    EXPECT_NEAR(f.original_dense->coord(2).x(), 77.0, ulps(77.0));
+    EXPECT_NEAR(sparse_converted.coord(2).x(), 2.0, ulps(2.0)); // Should remain unchanged
 
     // Test no-op conversion (Sparse -> Sparse should return clone with warning)
-    auto sparse_to_sparse = original_sparse->toSparse();
-    ASSERT_EQ(sparse_to_sparse.numNodes(), original_sparse->numNodes());
-    EXPECT_EQ(sparse_to_sparse.name(0), original_sparse->name(0));
+    auto sparse_to_sparse = f.original_sparse->toSparse();
+    ASSERT_EQ(sparse_to_sparse.numNodes(), f.original_sparse->numNodes());
+    EXPECT_EQ(sparse_to_sparse.name(0), f.original_sparse->name(0));
     
     // Verify independence
-    original_sparse->setCoord(0, gsp::Coord(66.0, 66.0, 66.0));
-    EXPECT_DOUBLE_EQ(original_sparse->coord(0).x(), 66.0);
-    EXPECT_DOUBLE_EQ(sparse_to_sparse.coord(0).x(), 0.0); // Should remain unchanged
+    f.original_sparse->setCoord(0, gsp::Coord(66.0, 66.0, 66.0));
+    EXPECT_NEAR(f.original_sparse->coord(0).x(), 66.0, ulps(66.0));
+    EXPECT_NEAR(sparse_to_sparse.coord(0).x(), 0.0, ulps(0.0)); // Should remain unchanged
 }
 
 // Test toDense method (returns value)
-TEST_F(GraphOperationsTest, ToDenseMethod) {
+UTEST_F(GraphOperationsTest, ToDenseMethod) {
+    GraphOperationsTest_State& f = *utest_fixture->state;
     // Test Sparse -> Dense conversion
-    auto dense_converted = original_sparse->toDense();
+    auto dense_converted = f.original_sparse->toDense();
     
-    ASSERT_EQ(dense_converted.numNodes(), original_sparse->numNodes());
-    EXPECT_EQ(dense_converted.name(0), original_sparse->name(0));
-    EXPECT_EQ(dense_converted.name(1), original_sparse->name(1));
-    EXPECT_EQ(dense_converted.name(2), original_sparse->name(2));
+    ASSERT_EQ(dense_converted.numNodes(), f.original_sparse->numNodes());
+    EXPECT_EQ(dense_converted.name(0), f.original_sparse->name(0));
+    EXPECT_EQ(dense_converted.name(1), f.original_sparse->name(1));
+    EXPECT_EQ(dense_converted.name(2), f.original_sparse->name(2));
 
     // Check coordinates
-    auto orig_coord2 = original_sparse->coord(2);
+    auto orig_coord2 = f.original_sparse->coord(2);
     auto dense_coord2 = dense_converted.coord(2);
-    EXPECT_DOUBLE_EQ(orig_coord2.x(), dense_coord2.x());
-    EXPECT_DOUBLE_EQ(orig_coord2.y(), dense_coord2.y());
-    EXPECT_DOUBLE_EQ(orig_coord2.z(), dense_coord2.z());
+    EXPECT_NEAR(orig_coord2.x(), dense_coord2.x(), ulps(dense_coord2.x()));
+    EXPECT_NEAR(orig_coord2.y(), dense_coord2.y(), ulps(dense_coord2.y()));
+    EXPECT_NEAR(orig_coord2.z(), dense_coord2.z(), ulps(dense_coord2.z()));
 
     // Check edges
-    auto orig_edges = original_sparse->edges();
+    auto orig_edges = f.original_sparse->edges();
     auto dense_edges = dense_converted.edges();
     EXPECT_EQ(orig_edges.size(), dense_edges.size());
 
     // Verify independence
-    original_sparse->setCoord(1, gsp::Coord(55.0, 55.0, 55.0));
-    EXPECT_DOUBLE_EQ(original_sparse->coord(1).x(), 55.0);
-    EXPECT_DOUBLE_EQ(dense_converted.coord(1).x(), 1.0); // Should remain unchanged
+    f.original_sparse->setCoord(1, gsp::Coord(55.0, 55.0, 55.0));
+    EXPECT_NEAR(f.original_sparse->coord(1).x(), 55.0, ulps(55.0));
+    EXPECT_NEAR(dense_converted.coord(1).x(), 1.0, ulps(1.0)); // Should remain unchanged
 
     // Test no-op conversion (Dense -> Dense should return clone with warning)
-    auto dense_to_dense = original_dense->toDense();
-    ASSERT_EQ(dense_to_dense.numNodes(), original_dense->numNodes());
-    EXPECT_EQ(dense_to_dense.name(0), original_dense->name(0));
+    auto dense_to_dense = f.original_dense->toDense();
+    ASSERT_EQ(dense_to_dense.numNodes(), f.original_dense->numNodes());
+    EXPECT_EQ(dense_to_dense.name(0), f.original_dense->name(0));
     
     // Verify independence
-    original_dense->setCoord(0, gsp::Coord(44.0, 44.0, 44.0));
-    EXPECT_DOUBLE_EQ(original_dense->coord(0).x(), 44.0);
-    EXPECT_DOUBLE_EQ(dense_to_dense.coord(0).x(), 0.0); // Should remain unchanged
+    f.original_dense->setCoord(0, gsp::Coord(44.0, 44.0, 44.0));
+    EXPECT_NEAR(f.original_dense->coord(0).x(), 44.0, ulps(44.0));
+    EXPECT_NEAR(dense_to_dense.coord(0).x(), 0.0, ulps(0.0)); // Should remain unchanged
 }
 
 // Test that conversion methods create independent objects
-TEST_F(GraphOperationsTest, ConversionIndependence) {
+UTEST_F(GraphOperationsTest, ConversionIndependence) {
     // Create original graph
     gsp::DenseGraph original(2);
     original.setCoord(0, gsp::Coord(1.0, 1.0, 1.0));
@@ -275,9 +284,9 @@ TEST_F(GraphOperationsTest, ConversionIndependence) {
     original.setEdges(new_edges, false);
 
     // Verify all versions are independent
-    EXPECT_DOUBLE_EQ(original.coord(0).x(), 99.0);
-    EXPECT_DOUBLE_EQ(sparse_version.coord(0).x(), 1.0);  // Should be unchanged
-    EXPECT_DOUBLE_EQ(dense_converted_back.coord(0).x(), 1.0);  // Should be unchanged
+    EXPECT_NEAR(original.coord(0).x(), 99.0, ulps(99.0));
+    EXPECT_NEAR(sparse_version.coord(0).x(), 1.0, ulps(1.0));  // Should be unchanged
+    EXPECT_NEAR(dense_converted_back.coord(0).x(), 1.0, ulps(1.0));  // Should be unchanged
 
     EXPECT_EQ(original.edges().size(), 1);  // New edge added
     EXPECT_EQ(sparse_version.edges().size(), 1);  // Original edge
@@ -285,7 +294,7 @@ TEST_F(GraphOperationsTest, ConversionIndependence) {
 }
 
 // Test mixed operations with smart pointers
-TEST_F(GraphOperationsTest, MixedOperationsWithSmartPointers) {
+UTEST_F(GraphOperationsTest, MixedOperationsWithSmartPointers) {
     // Start with dense graph
     auto dense_ptr = std::make_unique<gsp::DenseGraph>(2);
     dense_ptr->setCoord(0, gsp::Coord(1.0, 1.0, 1.0));
@@ -306,10 +315,10 @@ TEST_F(GraphOperationsTest, MixedOperationsWithSmartPointers) {
     // Verify all are independent
     dense_ptr->setCoord(0, gsp::Coord(10.0, 10.0, 10.0));
 
-    EXPECT_DOUBLE_EQ(dense_ptr->coord(0).x(), 10.0);
-    EXPECT_DOUBLE_EQ(cloned.coord(0).x(), 1.0);  // Unchanged
-    EXPECT_DOUBLE_EQ(sparse.coord(0).x(), 1.0);  // Unchanged
-    EXPECT_DOUBLE_EQ(dense_again.coord(0).x(), 1.0);  // Unchanged
+    EXPECT_NEAR(dense_ptr->coord(0).x(), 10.0, ulps(10.0));
+    EXPECT_NEAR(cloned.coord(0).x(), 1.0, ulps(1.0));  // Unchanged
+    EXPECT_NEAR(sparse.coord(0).x(), 1.0, ulps(1.0));  // Unchanged
+    EXPECT_NEAR(dense_again.coord(0).x(), 1.0, ulps(1.0));  // Unchanged
 
     // Verify names are preserved
     EXPECT_EQ(dense_ptr->name(0), "ptr0");
@@ -319,7 +328,7 @@ TEST_F(GraphOperationsTest, MixedOperationsWithSmartPointers) {
 }
 
 // Test threshold functionality in toSparse and toDense methods
-TEST_F(GraphOperationsTest, ThresholdFunctionality) {
+UTEST_F(GraphOperationsTest, ThresholdFunctionality) {
     // Create a dense graph with various edge weights
     gsp::DenseGraph dense_graph(4);
 
@@ -348,10 +357,10 @@ TEST_F(GraphOperationsTest, ThresholdFunctionality) {
     
     for (const auto& edge : sparse_edges) {
         if (edge.source() == 0 && edge.target() == 1) {
-            EXPECT_DOUBLE_EQ(edge.weight(), 0.8);
+            EXPECT_NEAR(edge.weight(), 0.8, ulps(0.8));
             found_edge_0_1 = true;
         } else if (edge.source() == 2 && edge.target() == 3) {
-            EXPECT_DOUBLE_EQ(edge.weight(), 0.6);
+            EXPECT_NEAR(edge.weight(), 0.6, ulps(0.6));
             found_edge_2_3 = true;
         }
     }

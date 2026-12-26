@@ -38,12 +38,12 @@ double maxAbsDiff(const Dense& a, const Dense& b) {
 }
 
 // Compares with a relative tolerance, treating matching infinities as equal.
-void expectClose(double got, double expected, double rel, const std::string& ctx) {
+void expectClose(int* utest_result, double got, double expected, double rel, const std::string& ctx) {
     if (std::isinf(expected)) {
-        EXPECT_TRUE(std::isinf(got) && (got > 0) == (expected > 0)) << ctx << ": got " << got << ", expected " << expected;
+        EXPECT_TRUE_MSG(std::isinf(got) && (got > 0) == (expected > 0), message(ctx, ": got ", got, ", expected ", expected).c_str());
         return;
     }
-    EXPECT_NEAR(got, expected, rel * std::max(1.0, std::abs(expected))) << ctx;
+    EXPECT_NEAR_MSG(got, expected, rel * std::max(1.0, std::abs(expected)), message(ctx).c_str());
 }
 
 template <class Learner>
@@ -57,7 +57,7 @@ void configure(Learner& l) {
 // theta (gsp_compute_graph_learning_theta)
 // ---------------------------------------------------------------------------
 
-TEST(LearningLogDegreesTheta, MatchesGspbox) {
+UTEST(LearningLogDegreesTheta, MatchesGspbox) {
     const Dense Z = readCsv("Z.csv");
     const Dense ref = readCsv("theta.csv");   // columns: k, geom_mean, theta, theta_min, theta_max
 
@@ -67,16 +67,16 @@ TEST(LearningLogDegreesTheta, MatchesGspbox) {
         const bool geom = ref(r, 1) != 0.0;
         const std::string ctx = "k=" + std::to_string(k) + " geom_mean=" + std::to_string(geom);
 
-        expectClose(learner.calc_theta(Z, k, geom), ref(r, 2), 1e-9, ctx + " theta");
+        expectClose(utest_result, learner.calc_theta(Z, k, geom), ref(r, 2), 1e-9, ctx + " theta");
 
         const auto b = learner.theta_bounds(Z, k, geom);
-        expectClose(b.theta,     ref(r, 2), 1e-9, ctx + " bounds.theta");
-        expectClose(b.theta_min, ref(r, 3), 1e-9, ctx + " theta_min");
-        expectClose(b.theta_max, ref(r, 4), 1e-9, ctx + " theta_max");
+        expectClose(utest_result, b.theta,     ref(r, 2), 1e-9, ctx + " bounds.theta");
+        expectClose(utest_result, b.theta_min, ref(r, 3), 1e-9, ctx + " theta_min");
+        expectClose(utest_result, b.theta_max, ref(r, 4), 1e-9, ctx + " theta_max");
     }
 }
 
-TEST(LearningLogDegreesTheta, SortedInputGivesSameResult) {
+UTEST(LearningLogDegreesTheta, SortedInputGivesSameResult) {
     // is_sorted = true: Z is an n x (n-1) matrix of ascending neighbour distances (no diagonal).
     const Dense Z = readCsv("Z.csv");
     const Eigen::Index n = Z.rows();
@@ -90,19 +90,19 @@ TEST(LearningLogDegreesTheta, SortedInputGivesSameResult) {
 
     gsp::GraphLearningLogDegrees<Dense> learner;
     for (int k : {1, 2, 3, 5, 8}) {
-        expectClose(learner.calc_theta(Zs, k, false, true), learner.calc_theta(Z, k), 1e-12, "k=" + std::to_string(k));
+        expectClose(utest_result, learner.calc_theta(Zs, k, false, true), learner.calc_theta(Z, k), 1e-12, "k=" + std::to_string(k));
     }
 }
 
-TEST(LearningLogDegreesTheta, RejectsInvalidK) {
+UTEST(LearningLogDegreesTheta, RejectsInvalidK) {
     const Dense Z = readCsv("Z.csv");   // 20 nodes -> at most 19 neighbours per row
     gsp::GraphLearningLogDegrees<Dense> learner;
-    EXPECT_THROW(learner.calc_theta(Z, 0), std::invalid_argument);
-    EXPECT_THROW(learner.calc_theta(Z, -3), std::invalid_argument);
-    EXPECT_THROW(learner.calc_theta(Z, 20), std::invalid_argument);
+    EXPECT_EXCEPTION(learner.calc_theta(Z, 0), std::invalid_argument);
+    EXPECT_EXCEPTION(learner.calc_theta(Z, -3), std::invalid_argument);
+    EXPECT_EXCEPTION(learner.calc_theta(Z, 20), std::invalid_argument);
 }
 
-TEST(LearningLogDegreesProx, SumLogMatchesUnlocbox) {
+UTEST(LearningLogDegreesProx, SumLogMatchesUnlocbox) {
     const Dense ref = readCsv("prox_sum_log.csv");   // columns: x, gamma, prox_sum_log(x, gamma)
     Eigen::VectorXd x = ref.col(0);
     const double gamma = ref(0, 1);
@@ -110,7 +110,7 @@ TEST(LearningLogDegreesProx, SumLogMatchesUnlocbox) {
     const Eigen::VectorXd y = gsp::GraphLearningLogDegrees<Dense>::prox_sum_log(x, gamma);
     ASSERT_EQ(y.size(), ref.rows());
     for (Eigen::Index i = 0; i < y.size(); ++i) {
-        EXPECT_NEAR(y(i), ref(i, 2), 1e-12) << "x=" << x(i);
+        EXPECT_NEAR_MSG(y(i), ref(i, 2), 1e-12, message("x=", x(i)).c_str());
     }
 }
 
@@ -118,7 +118,7 @@ TEST(LearningLogDegreesProx, SumLogMatchesUnlocbox) {
 // Solver, dense input
 // ---------------------------------------------------------------------------
 
-TEST(LearningLogDegreesDense, Case1_AlphaBetaOne) {
+UTEST(LearningLogDegreesDense, Case1_AlphaBetaOne) {
     const Dense Zs  = readCsv("Zs_case1.csv");
     const Dense ref = readCsv("W_case1.csv");
 
@@ -128,10 +128,10 @@ TEST(LearningLogDegreesDense, Case1_AlphaBetaOne) {
     const Dense W = learner.compute(Zs);
 
     EXPECT_LT(maxAbsDiff(W, ref), kWeightTol);
-    EXPECT_LT(learner.getStats().iterations, kMaxIter) << "did not converge";
+    EXPECT_LT_MSG(learner.getStats().iterations, kMaxIter, "did not converge");
 }
 
-TEST(LearningLogDegreesDense, Case2_DifferentAlphaBeta) {
+UTEST(LearningLogDegreesDense, Case2_DifferentAlphaBeta) {
     const Dense Zs  = readCsv("Zs_case1.csv");
     const Dense ref = readCsv("W_case2.csv");
 
@@ -142,7 +142,7 @@ TEST(LearningLogDegreesDense, Case2_DifferentAlphaBeta) {
     EXPECT_LT(maxAbsDiff(learner.compute(Zs), ref), kWeightTol);
 }
 
-TEST(LearningLogDegreesDense, Case3_MaxWeight) {
+UTEST(LearningLogDegreesDense, Case3_MaxWeight) {
     const Dense Zs  = readCsv("Zs_case3.csv");
     const Dense ref = readCsv("W_case3.csv");
 
@@ -155,7 +155,7 @@ TEST(LearningLogDegreesDense, Case3_MaxWeight) {
     EXPECT_LT(maxAbsDiff(W, ref), kWeightTol);
 }
 
-TEST(LearningLogDegreesDense, Case4_Prior) {
+UTEST(LearningLogDegreesDense, Case4_Prior) {
     const Dense Zs  = readCsv("Zs_case1.csv");
     const Dense W0  = readCsv("W0_case4.csv");
     const Dense ref = readCsv("W_case4.csv");
@@ -167,25 +167,25 @@ TEST(LearningLogDegreesDense, Case4_Prior) {
     EXPECT_LT(maxAbsDiff(learner.compute(Zs), ref), kWeightTol);
 }
 
-TEST(LearningLogDegreesDense, ResultIsAValidGraph) {
+UTEST(LearningLogDegreesDense, ResultIsAValidGraph) {
     const Dense Zs = readCsv("Zs_case1.csv");
 
     gsp::GraphLearningLogDegrees<Dense> learner;
     configure(learner);
     const Dense W = learner.compute(Zs);
 
-    EXPECT_LT((W - W.transpose()).cwiseAbs().maxCoeff(), 1e-10) << "W must be symmetric";
-    EXPECT_EQ(W.diagonal().cwiseAbs().maxCoeff(), 0.0) << "W must have a zero diagonal";
+    EXPECT_LT_MSG((W - W.transpose()).cwiseAbs().maxCoeff(), 1e-10, "W must be symmetric");
+    EXPECT_EQ_MSG(W.diagonal().cwiseAbs().maxCoeff(), 0.0, "W must have a zero diagonal");
     // The reference (GSPBox) also returns round-off negatives of about -1e-13.
-    EXPECT_GE(W.minCoeff(), -1e-9) << "weights must be non-negative";
-    EXPECT_GT(W.rowwise().sum().minCoeff(), 0.0) << "every node must have positive degree";
+    EXPECT_GE_MSG(W.minCoeff(), -1e-9, "weights must be non-negative");
+    EXPECT_GT_MSG(W.rowwise().sum().minCoeff(), 0.0, "every node must have positive degree");
 }
 
 // ---------------------------------------------------------------------------
 // Solver, sparse input (learning restricted to the non-zero pattern of Z)
 // ---------------------------------------------------------------------------
 
-TEST(LearningLogDegreesSparse, Case5_MaskedKnnPattern) {
+UTEST(LearningLogDegreesSparse, Case5_MaskedKnnPattern) {
     const Dense Zm   = readCsv("Zs_case5.csv");
     const Dense mask = readCsv("mask_case5.csv");
     const Dense ref  = readCsv("W_case5.csv");
@@ -207,13 +207,13 @@ TEST(LearningLogDegreesSparse, Case5_MaskedKnnPattern) {
     for (Eigen::Index i = 0; i < Wd.rows(); ++i) {
         for (Eigen::Index j = 0; j < Wd.cols(); ++j) {
             if (mask(i, j) == 0.0) {
-                EXPECT_EQ(Wd(i, j), 0.0) << "weight outside the mask at " << i << "," << j;
+                EXPECT_EQ_MSG(Wd(i, j), 0.0, message("weight outside the mask at ", i, ",", j).c_str());
             }
         }
     }
 }
 
-TEST(LearningLogDegreesSparse, ExplicitZeroDiagonalInThePatternIsIgnored) {
+UTEST(LearningLogDegreesSparse, ExplicitZeroDiagonalInThePatternIsIgnored) {
     // kNN output with exclude_self = false carries the diagonal as explicit zeros (sample08 feeds it
     // straight to the learner). They must not turn into self-loops.
     const Dense Zm   = readCsv("Zs_case5.csv");
@@ -241,7 +241,7 @@ TEST(LearningLogDegreesSparse, ExplicitZeroDiagonalInThePatternIsIgnored) {
 // autoCompute
 // ---------------------------------------------------------------------------
 
-TEST(LearningLogDegreesAuto, AutoComputeMatchesReference) {
+UTEST(LearningLogDegreesAuto, AutoComputeMatchesReference) {
     const Dense Z   = readCsv("Z.csv");
     const Dense ref = readCsv("W_case1.csv");   // theta(k=3) * Z, alpha = beta = 1
 
@@ -251,7 +251,7 @@ TEST(LearningLogDegreesAuto, AutoComputeMatchesReference) {
     EXPECT_LT(maxAbsDiff(learner.autoCompute(Z, 3), ref), kWeightTol);
 }
 
-TEST(LearningLogDegreesAuto, AutoComputeUsesUnitAlphaBeta) {
+UTEST(LearningLogDegreesAuto, AutoComputeUsesUnitAlphaBeta) {
     // theta is derived for alpha = beta = 1, so autoCompute must solve with 1/1 whatever was set.
     const Dense Z   = readCsv("Z.csv");
     const Dense ref = readCsv("W_case1.csv");
@@ -263,7 +263,7 @@ TEST(LearningLogDegreesAuto, AutoComputeUsesUnitAlphaBeta) {
     EXPECT_LT(maxAbsDiff(learner.autoCompute(Z, 3), ref), kWeightTol);
 }
 
-TEST(LearningLogDegreesAuto, AutoComputeRestoresConfiguredAlphaBeta) {
+UTEST(LearningLogDegreesAuto, AutoComputeRestoresConfiguredAlphaBeta) {
     const Dense Z    = readCsv("Z.csv");
     const Dense Zs   = readCsv("Zs_case1.csv");    // theta(k=3) * Z
     const Dense ref6 = readCsv("W_case6.csv");     // compute(Zs) with alpha = 3, beta = 1
@@ -273,10 +273,10 @@ TEST(LearningLogDegreesAuto, AutoComputeRestoresConfiguredAlphaBeta) {
     learner.setAlpha(3.0).setBeta(1.0);
     (void)learner.autoCompute(Z, 3);
 
-    EXPECT_LT(maxAbsDiff(learner.compute(Zs), ref6), kWeightTol) << "alpha/beta were changed by autoCompute";
+    EXPECT_LT_MSG(maxAbsDiff(learner.compute(Zs), ref6), kWeightTol, "alpha/beta were changed by autoCompute");
 }
 
-TEST(LearningLogDegreesScaling, ThetaOverSqrtAlphaBetaInvariance) {
+UTEST(LearningLogDegreesScaling, ThetaOverSqrtAlphaBetaInvariance) {
     // (theta, alpha, beta) is equivalent to (theta/sqrt(alpha*beta), 1, 1) with weights scaled
     // by sqrt(alpha/beta). This is why theta is only meaningful for alpha = beta = 1.
     const Dense Zs  = readCsv("Zs_case1.csv");
@@ -298,7 +298,7 @@ TEST(LearningLogDegreesScaling, ThetaOverSqrtAlphaBetaInvariance) {
 // Stats
 // ---------------------------------------------------------------------------
 
-TEST(LearningLogDegreesStats, OffByDefault) {
+UTEST(LearningLogDegreesStats, OffByDefault) {
     const Dense Zs = readCsv("Zs_case1.csv");
 
     gsp::GraphLearningLogDegrees<Dense> learner;
@@ -311,7 +311,7 @@ TEST(LearningLogDegreesStats, OffByDefault) {
     EXPECT_TRUE(s.total_eval.empty());
 }
 
-TEST(LearningLogDegreesStats, RecordedPerIterationAndMatchGspboxAtConvergence) {
+UTEST(LearningLogDegreesStats, RecordedPerIterationAndMatchGspboxAtConvergence) {
     const Dense Zs  = readCsv("Zs_case1.csv");
     const Dense obj = readCsv("obj_case1.csv");   // f, g, h, f+g+h, pos_violation at the last iteration
 
@@ -335,18 +335,18 @@ TEST(LearningLogDegreesStats, RecordedPerIterationAndMatchGspboxAtConvergence) {
     EXPECT_TRUE(std::isinf(s.g_eval.front()) && s.g_eval.front() > 0);
 
     for (size_t i = 1; i < n; ++i) {
-        EXPECT_DOUBLE_EQ(s.total_eval[i], s.f_eval[i] + s.g_eval[i] + s.h_eval[i]) << "iteration " << i;
+        EXPECT_NEAR_MSG(s.total_eval[i], s.f_eval[i] + s.g_eval[i] + s.h_eval[i], ulps(s.f_eval[i] + s.g_eval[i] + s.h_eval[i]), message("iteration ", i).c_str());
     }
 
     // Both implementations converge to the same optimum, so the final objective terms agree.
-    expectClose(s.f_eval.back(),     obj(0, 0), 1e-7, "f");
-    expectClose(s.g_eval.back(),     obj(0, 1), 1e-7, "g");
-    expectClose(s.h_eval.back(),     obj(0, 2), 1e-7, "h");
-    expectClose(s.total_eval.back(), obj(0, 3), 1e-7, "f+g+h");
+    expectClose(utest_result, s.f_eval.back(),     obj(0, 0), 1e-7, "f");
+    expectClose(utest_result, s.g_eval.back(),     obj(0, 1), 1e-7, "g");
+    expectClose(utest_result, s.h_eval.back(),     obj(0, 2), 1e-7, "h");
+    expectClose(utest_result, s.total_eval.back(), obj(0, 3), 1e-7, "f+g+h");
     EXPECT_NEAR(s.pos_violation.back(), obj(0, 4), 1e-9);
 }
 
-TEST(LearningLogDegreesStats, RecordedForSparseInputWithPrior) {
+UTEST(LearningLogDegreesStats, RecordedForSparseInputWithPrior) {
     // Exercises the sparse code path of the statistics and the prior term of h.
     const Dense Zm   = readCsv("Zs_case5.csv");
     const Dense mask = readCsv("mask_case5.csv");
@@ -373,7 +373,7 @@ TEST(LearningLogDegreesStats, RecordedForSparseInputWithPrior) {
 
     const auto s = sparse.getStats();
     ASSERT_FALSE(s.total_eval.empty());
-    expectClose(s.f_eval.back(), f, 1e-7, "f");
-    expectClose(s.g_eval.back(), g, 1e-7, "g");
-    expectClose(s.h_eval.back(), h, 1e-7, "h");
+    expectClose(utest_result, s.f_eval.back(), f, 1e-7, "f");
+    expectClose(utest_result, s.g_eval.back(), g, 1e-7, "g");
+    expectClose(utest_result, s.h_eval.back(), h, 1e-7, "h");
 }

@@ -881,7 +881,9 @@ static UTEST_INLINE void utest_type_printer_pointer(const void *value) {
 #endif
 
 #if defined(__cplusplus) && (__cplusplus >= 201103L)
-#define UTEST_AUTO(x) const auto &
+/* libgsp: by value. With `const auto &` an operand like `*f().get()` or `Matrix(..)(0, 0)` dangles: the reference */
+/* points into a temporary that dies before the comparison. */
+#define UTEST_AUTO(x) const auto
 #elif !defined(__cplusplus)
 
 #if defined(__clang__)

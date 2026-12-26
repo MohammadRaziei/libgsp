@@ -11,8 +11,7 @@
 
 #include "libgsp/spectral/detail/BisectionPartitioner.h"
 
-class GraphPartitionerTest : public ::testing::Test {
-protected:
+struct GraphPartitionerTest_State {
     using Sp = gsp::sparsematrix;
     using Edges = std::vector<std::pair<int, int>>;
     using Partition = gsp::detail::GraphPartitioner::Partition;
@@ -55,7 +54,7 @@ protected:
         return A;
     }
 
-    static void expectValid(const Sp& A, const Partition& p, int maxSize) {
+    static void expectValid(int* utest_result, const Sp& A, const Partition& p, int maxSize) {
         ASSERT_EQ(p.label.size(), static_cast<size_t>(A.rows()));
         std::vector<int> size(static_cast<size_t>(p.parts), 0);
         for (int l : p.label) {
@@ -71,32 +70,39 @@ protected:
     }
 };
 
-TEST_F(GraphPartitionerTest, EveryVertexIsCoveredAndTheSizeBoundHolds) {
-    const Sp grid = adjacency(576, gridEdges(24, 24));
-    expectValid(grid, Splitter().partition(grid, 64), 64);
-    Edges pathEdges;
+struct GraphPartitionerTest {
+    GraphPartitionerTest_State* state;
+};
+
+UTEST_F_SETUP(GraphPartitionerTest) { utest_fixture->state = new GraphPartitionerTest_State(); }
+UTEST_F_TEARDOWN(GraphPartitionerTest) { delete utest_fixture->state; }
+
+UTEST_F(GraphPartitionerTest, EveryVertexIsCoveredAndTheSizeBoundHolds) {
+    const GraphPartitionerTest_State::Sp grid = GraphPartitionerTest_State::adjacency(576, GraphPartitionerTest_State::gridEdges(24, 24));
+    GraphPartitionerTest_State::expectValid(utest_result, grid, GraphPartitionerTest_State::Splitter().partition(grid, 64), 64);
+    GraphPartitionerTest_State::Edges pathEdges;
     for (int i = 0; i + 1 < 1000; ++i) pathEdges.emplace_back(i, i + 1);
-    const Sp path = adjacency(1000, pathEdges);
-    expectValid(path, Splitter().partition(path, 50), 50);
-    const Sp rr = randomRegular(700, 6, 3);
-    expectValid(rr, Splitter().partition(rr, 40), 40);
-    expectValid(rr, Splitter().partition(rr, 1), 1);
-    expectValid(rr, Splitter().partition(rr, 5000), 5000);  // one cluster
-    EXPECT_EQ(Splitter().partition(rr, 5000).parts, 1);
+    const GraphPartitionerTest_State::Sp path = GraphPartitionerTest_State::adjacency(1000, pathEdges);
+    GraphPartitionerTest_State::expectValid(utest_result, path, GraphPartitionerTest_State::Splitter().partition(path, 50), 50);
+    const GraphPartitionerTest_State::Sp rr = GraphPartitionerTest_State::randomRegular(700, 6, 3);
+    GraphPartitionerTest_State::expectValid(utest_result, rr, GraphPartitionerTest_State::Splitter().partition(rr, 40), 40);
+    GraphPartitionerTest_State::expectValid(utest_result, rr, GraphPartitionerTest_State::Splitter().partition(rr, 1), 1);
+    GraphPartitionerTest_State::expectValid(utest_result, rr, GraphPartitionerTest_State::Splitter().partition(rr, 5000), 5000);  // one cluster
+    EXPECT_EQ(GraphPartitionerTest_State::Splitter().partition(rr, 5000).parts, 1);
 }
 
-TEST_F(GraphPartitionerTest, TheResultDependsOnlyOnTheInputAndTheSeed) {
-    const Sp A = randomRegular(500, 6, 11);
-    const Partition a = Splitter(5).partition(A, 32), b = Splitter(5).partition(A, 32);
+UTEST_F(GraphPartitionerTest, TheResultDependsOnlyOnTheInputAndTheSeed) {
+    const GraphPartitionerTest_State::Sp A = GraphPartitionerTest_State::randomRegular(500, 6, 11);
+    const GraphPartitionerTest_State::Partition a = GraphPartitionerTest_State::Splitter(5).partition(A, 32), b = GraphPartitionerTest_State::Splitter(5).partition(A, 32);
     EXPECT_EQ(a.label, b.label);
-    expectValid(A, Splitter(6).partition(A, 32), 32);
+    GraphPartitionerTest_State::expectValid(utest_result, A, GraphPartitionerTest_State::Splitter(6).partition(A, 32), 32);
 }
 
-TEST_F(GraphPartitionerTest, PlantedClustersAreRecovered) {
+UTEST_F(GraphPartitionerTest, PlantedClustersAreRecovered) {
     // 8 blocks of 32 vertices (each vertex joined to the 3 nearest on both sides of its block ring), consecutive blocks
     // joined by 2 edges: the best cut into clusters of at most 32 vertices cuts exactly those 16 edges
     const int blocks = 8, size = 32;
-    Edges E;
+    GraphPartitionerTest_State::Edges E;
     for (int b = 0; b < blocks; ++b)
         for (int i = 0; i < size; ++i)
             for (int d = 1; d <= 3; ++d) E.emplace_back(b * size + i, b * size + (i + d) % size);
@@ -105,49 +111,49 @@ TEST_F(GraphPartitionerTest, PlantedClustersAreRecovered) {
         E.emplace_back(b * size + 0, next * size + 5);
         E.emplace_back(b * size + 9, next * size + 20);
     }
-    const Sp A = adjacency(blocks * size, E);
-    const Partition p = Splitter().partition(A, size);
-    expectValid(A, p, size);
+    const GraphPartitionerTest_State::Sp A = GraphPartitionerTest_State::adjacency(blocks * size, E);
+    const GraphPartitionerTest_State::Partition p = GraphPartitionerTest_State::Splitter().partition(A, size);
+    GraphPartitionerTest_State::expectValid(utest_result, A, p, size);
     const double planted = 16.0 / static_cast<double>(E.size());
     EXPECT_LE(gsp::detail::GraphPartitioner::cutFraction(A, p), 1.5 * planted);
 }
 
-TEST_F(GraphPartitionerTest, AGridIsCutAlongStraightLines) {
+UTEST_F(GraphPartitionerTest, AGridIsCutAlongStraightLines) {
     // 16 squares of 8 x 8 would cut 192 of 1984 edges (9.7%)
-    const Sp A = adjacency(1024, gridEdges(32, 32));
-    const Partition p = Splitter().partition(A, 64);
-    expectValid(A, p, 64);
+    const GraphPartitionerTest_State::Sp A = GraphPartitionerTest_State::adjacency(1024, GraphPartitionerTest_State::gridEdges(32, 32));
+    const GraphPartitionerTest_State::Partition p = GraphPartitionerTest_State::Splitter().partition(A, 64);
+    GraphPartitionerTest_State::expectValid(utest_result, A, p, 64);
     EXPECT_LE(gsp::detail::GraphPartitioner::cutFraction(A, p), 0.14);
 }
 
-TEST_F(GraphPartitionerTest, APathIsCutAtFewPlaces) {
-    Edges E;
+UTEST_F(GraphPartitionerTest, APathIsCutAtFewPlaces) {
+    GraphPartitionerTest_State::Edges E;
     for (int i = 0; i + 1 < 1024; ++i) E.emplace_back(i, i + 1);
-    const Sp A = adjacency(1024, E);
-    const Partition p = Splitter().partition(A, 64);
-    expectValid(A, p, 64);
+    const GraphPartitionerTest_State::Sp A = GraphPartitionerTest_State::adjacency(1024, E);
+    const GraphPartitionerTest_State::Partition p = GraphPartitionerTest_State::Splitter().partition(A, 64);
+    GraphPartitionerTest_State::expectValid(utest_result, A, p, 64);
     EXPECT_LE(gsp::detail::GraphPartitioner::cutFraction(A, p) * 1023.0, 2.0 * p.parts);  // at most 2 cut edges per cluster
 }
 
-TEST_F(GraphPartitionerTest, SeparateComponentsAreNotCut) {
-    Edges E = gridEdges(10, 10, 0);
-    const Edges second = gridEdges(10, 10, 100);
+UTEST_F(GraphPartitionerTest, SeparateComponentsAreNotCut) {
+    GraphPartitionerTest_State::Edges E = GraphPartitionerTest_State::gridEdges(10, 10, 0);
+    const GraphPartitionerTest_State::Edges second = GraphPartitionerTest_State::gridEdges(10, 10, 100);
     E.insert(E.end(), second.begin(), second.end());
-    const Sp A = adjacency(200, E);
-    const Partition p = Splitter().partition(A, 100);
-    expectValid(A, p, 100);
+    const GraphPartitionerTest_State::Sp A = GraphPartitionerTest_State::adjacency(200, E);
+    const GraphPartitionerTest_State::Partition p = GraphPartitionerTest_State::Splitter().partition(A, 100);
+    GraphPartitionerTest_State::expectValid(utest_result, A, p, 100);
     EXPECT_EQ(gsp::detail::GraphPartitioner::cutFraction(A, p), 0.0);
 }
 
-TEST_F(GraphPartitionerTest, RejectsBadInput) {
-    const Sp A = adjacency(10, {{0, 1}});
-    EXPECT_THROW(Splitter().partition(A, 0), std::invalid_argument);
-    Sp wide(3, 4);
-    EXPECT_THROW(Splitter().partition(wide, 2), std::invalid_argument);
-    EXPECT_EQ(Splitter().partition(Sp(0, 0), 4).parts, 0);
+UTEST_F(GraphPartitionerTest, RejectsBadInput) {
+    const GraphPartitionerTest_State::Sp A = GraphPartitionerTest_State::adjacency(10, {{0, 1}});
+    EXPECT_EXCEPTION(GraphPartitionerTest_State::Splitter().partition(A, 0), std::invalid_argument);
+    GraphPartitionerTest_State::Sp wide(3, 4);
+    EXPECT_EXCEPTION(GraphPartitionerTest_State::Splitter().partition(wide, 2), std::invalid_argument);
+    EXPECT_EQ(GraphPartitionerTest_State::Splitter().partition(GraphPartitionerTest_State::Sp(0, 0), 4).parts, 0);
 }
 
-TEST_F(GraphPartitionerTest, ALargeGraphKeepsTheSizeBound) {
-    const Sp A = randomRegular(20000, 6, 2);
-    expectValid(A, Splitter().partition(A, 64), 64);
+UTEST_F(GraphPartitionerTest, ALargeGraphKeepsTheSizeBound) {
+    const GraphPartitionerTest_State::Sp A = GraphPartitionerTest_State::randomRegular(20000, 6, 2);
+    GraphPartitionerTest_State::expectValid(utest_result, A, GraphPartitionerTest_State::Splitter().partition(A, 64), 64);
 }

@@ -13,7 +13,7 @@
 #include "libgsp/utils/Parallel.h"
 #include "libgsp/utils/Threads.h"
 
-TEST(GspParallel, SmallWorkStaysOnOneThreadAndBigWorkMay) {
+UTEST(GspParallel, SmallWorkStaysOnOneThreadAndBigWorkMay) {
     gsp::thread_scope scope(8);
     ASSERT_EQ(gsp::utils::threads_for(0.0), std::size_t(1));
     ASSERT_EQ(gsp::utils::threads_for(-5.0), std::size_t(1));
@@ -24,7 +24,7 @@ TEST(GspParallel, SmallWorkStaysOnOneThreadAndBigWorkMay) {
     ASSERT_EQ(gsp::utils::threads_for(1e9), std::size_t(1));
 }
 
-TEST(GspParallel, ParallelForVisitsEveryIndexOnceInContiguousPieces) {
+UTEST(GspParallel, ParallelForVisitsEveryIndexOnceInContiguousPieces) {
     for (int threads : {1, 3, 8}) {
         gsp::thread_scope scope(threads);
         const std::size_t n = 1000;
@@ -46,7 +46,7 @@ TEST(GspParallel, ParallelForVisitsEveryIndexOnceInContiguousPieces) {
     ASSERT_EQ(calls, 0);  // nothing to do: the function is not called
 }
 
-TEST(GspParallel, SumDoesNotDependOnTheNumberOfThreads) {
+UTEST(GspParallel, SumDoesNotDependOnTheNumberOfThreads) {
     std::vector<long> v(100000);
     std::iota(v.begin(), v.end(), 1L);
     long expected = 0;
@@ -66,7 +66,7 @@ TEST(GspParallel, SumDoesNotDependOnTheNumberOfThreads) {
     }
 }
 
-TEST(GspParallel, RunParallelRunsEachPieceOnceAndTheFirstExceptionWins) {
+UTEST(GspParallel, RunParallelRunsEachPieceOnceAndTheFirstExceptionWins) {
     gsp::thread_scope scope(4);
     std::vector<std::atomic<int>> runs(6);
     for (auto& r : runs) r = 0;
@@ -95,7 +95,7 @@ TEST(GspParallel, RunParallelRunsEachPieceOnceAndTheFirstExceptionWins) {
     ASSERT_EQ(finished.load(), 2);
 }
 
-TEST(GspParallel, GrainCanBeLoweredForTestsAndRunsAreCounted) {
+UTEST(GspParallel, GrainCanBeLoweredForTestsAndRunsAreCounted) {
     gsp::thread_scope scope(4);
     const auto before = gsp::detail::parallel_runs();
     gsp::detail::set_parallel_grain_ns(10.0);  // now 1 microsecond of work is worth a thread

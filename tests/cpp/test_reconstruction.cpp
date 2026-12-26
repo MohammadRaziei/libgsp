@@ -14,7 +14,7 @@ namespace gf = gsp::filters;
 
 }  // namespace
 
-TEST(Reconstruction, CompactAndExpand) {
+UTEST(Reconstruction, CompactAndExpand) {
     const auto s = gsp::Signal<double>::expand(Eigen::Vector2d(3.0, 4.0), {1, 3}, 5);
     ASSERT_EQ(s.compact().size(), 2);
     EXPECT_NEAR((s.compact() - Eigen::Vector2d(3.0, 4.0)).norm(), 0.0, 1e-12);
@@ -22,7 +22,7 @@ TEST(Reconstruction, CompactAndExpand) {
     ASSERT_TRUE(s.mask(3));
 }
 
-TEST(Reconstruction, InterpolationKeepsTheSamples) {
+UTEST(Reconstruction, InterpolationKeepsTheSamples) {
     const auto graph = gg::Grid2d(6, 7).build();
     const std::vector<Eigen::Index> nodes{0, 6, 20, 35, 41};
     const Eigen::VectorXd values = Eigen::VectorXd::Random(5);
@@ -37,7 +37,7 @@ TEST(Reconstruction, InterpolationKeepsTheSamples) {
     }
 }
 
-TEST(Reconstruction, RegularizedMatchesTheDenseSolve) {
+UTEST(Reconstruction, RegularizedMatchesTheDenseSolve) {
     const auto graph = gg::Grid2d(5, 5).build();
     const std::vector<Eigen::Index> nodes{0, 7, 12, 24};
     const auto s = gsp::Signal<double>::expand(Eigen::Vector4d(1, -2, 3, 0.5), nodes, 25);
@@ -48,7 +48,7 @@ TEST(Reconstruction, RegularizedMatchesTheDenseSolve) {
     EXPECT_NEAR((Eigen::VectorXd(full.signal()) - expected).norm(), 0.0, 1e-5);
 }
 
-TEST(Reconstruction, ComponentWithoutSampleThrows) {
+UTEST(Reconstruction, ComponentWithoutSampleThrows) {
     Eigen::MatrixXd l = Eigen::MatrixXd::Zero(4, 4);
     l.block(0, 0, 2, 2) << 1, -1, -1, 1;
     l.block(2, 2, 2, 2) << 1, -1, -1, 1;
@@ -56,7 +56,7 @@ TEST(Reconstruction, ComponentWithoutSampleThrows) {
     ASSERT_EXCEPTION(gsp::Reconstructor(l).apply(s), std::invalid_argument);
 }
 
-TEST(Reconstruction, FilterBankInverse) {
+UTEST(Reconstruction, FilterBankInverse) {
     const auto graph = gg::Sensor(50).build();
     const gf::FilterBank bank{[](double l, double, double) { return std::exp(-l); },
                               [](double l, double lmax, double) { return l / lmax; }};
@@ -66,7 +66,7 @@ TEST(Reconstruction, FilterBankInverse) {
     EXPECT_NEAR((op.inverse(op.analysis(x)) - x).norm(), 0.0, 1e-5);
 }
 
-TEST(TotalVariation, DenoisingOneEdge) {
+UTEST(TotalVariation, DenoisingOneEdge) {
     // min 1/2 (a^2 + (b - 2)^2) + 0.5 |a - b|  ->  (0.5, 1.5)
     gsp::sparsematrix b(2, 1);
     b.insert(0, 0) = -1.0;
@@ -77,7 +77,7 @@ TEST(TotalVariation, DenoisingOneEdge) {
     EXPECT_NEAR(x.signal()(1), 1.5, 1e-4);
 }
 
-TEST(TotalVariation, InpaintingTakesTheMedian) {
+UTEST(TotalVariation, InpaintingTakesTheMedian) {
     // a star whose center is missing: sum |c - leaf| is minimal at the median of the leaves
     gsp::sparsematrix b(4, 3);
     for (int e = 0; e < 3; ++e) {

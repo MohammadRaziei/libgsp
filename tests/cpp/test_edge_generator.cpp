@@ -9,14 +9,7 @@
 #include "libgsp/Graph.h"
 #include "libgsp/iterators/EdgeGenerator.h"
 
-class EdgeGeneratorTest : public ::testing::Test {
-protected:
-    void SetUp() override {
-        // Set up common test data
-    }
-};
-
-TEST_F(EdgeGeneratorTest, EmptyGraph) {
+UTEST(EdgeGeneratorTest, EmptyGraph) {
     gsp::DenseGraph graph(0u);
     
     auto generator = graph.iterEdges();
@@ -25,7 +18,7 @@ TEST_F(EdgeGeneratorTest, EmptyGraph) {
     EXPECT_FALSE(edge.has_value());
 }
 
-TEST_F(EdgeGeneratorTest, DenseGraphUndirectedNoEdges) {
+UTEST(EdgeGeneratorTest, DenseGraphUndirectedNoEdges) {
     gsp::DenseGraph graph(3);
     
     auto generator = graph.iterEdges();
@@ -34,7 +27,7 @@ TEST_F(EdgeGeneratorTest, DenseGraphUndirectedNoEdges) {
     EXPECT_FALSE(edge.has_value());
 }
 
-TEST_F(EdgeGeneratorTest, DenseGraphUndirectedWithEdges) {
+UTEST(EdgeGeneratorTest, DenseGraphUndirectedWithEdges) {
     gsp::DenseGraph graph(3);
     
     // Set up a simple adjacency matrix
@@ -52,25 +45,25 @@ TEST_F(EdgeGeneratorTest, DenseGraphUndirectedWithEdges) {
     ASSERT_TRUE(edge1.has_value());
     EXPECT_EQ(edge1->source(), 0);
     EXPECT_EQ(edge1->target(), 1);
-    EXPECT_DOUBLE_EQ(edge1->weight(), 1.0);
+    EXPECT_NEAR(edge1->weight(), 1.0, ulps(1.0));
     
     auto edge2 = generator.next();
     ASSERT_TRUE(edge2.has_value());
     EXPECT_EQ(edge2->source(), 0);
     EXPECT_EQ(edge2->target(), 2);
-    EXPECT_DOUBLE_EQ(edge2->weight(), 2.0);
+    EXPECT_NEAR(edge2->weight(), 2.0, ulps(2.0));
     
     auto edge3 = generator.next();
     ASSERT_TRUE(edge3.has_value());
     EXPECT_EQ(edge3->source(), 1);
     EXPECT_EQ(edge3->target(), 2);
-    EXPECT_DOUBLE_EQ(edge3->weight(), 3.0);
+    EXPECT_NEAR(edge3->weight(), 3.0, ulps(3.0));
     
     auto edge4 = generator.next();
     EXPECT_FALSE(edge4.has_value()); // No more edges
 }
 
-TEST_F(EdgeGeneratorTest, DenseGraphDirectedWithEdges) {
+UTEST(EdgeGeneratorTest, DenseGraphDirectedWithEdges) {
     gsp::DenseGraph graph(3);
     
     // Set up a simple adjacency matrix
@@ -88,43 +81,43 @@ TEST_F(EdgeGeneratorTest, DenseGraphDirectedWithEdges) {
     ASSERT_TRUE(edge1.has_value());
     EXPECT_EQ(edge1->source(), 0);
     EXPECT_EQ(edge1->target(), 1);
-    EXPECT_DOUBLE_EQ(edge1->weight(), 1.0);
+    EXPECT_NEAR(edge1->weight(), 1.0, ulps(1.0));
     
     auto edge2 = generator.next();
     ASSERT_TRUE(edge2.has_value());
     EXPECT_EQ(edge2->source(), 0);
     EXPECT_EQ(edge2->target(), 2);
-    EXPECT_DOUBLE_EQ(edge2->weight(), 2.0);
+    EXPECT_NEAR(edge2->weight(), 2.0, ulps(2.0));
     
     auto edge3 = generator.next();
     ASSERT_TRUE(edge3.has_value());
     EXPECT_EQ(edge3->source(), 1);
     EXPECT_EQ(edge3->target(), 0);
-    EXPECT_DOUBLE_EQ(edge3->weight(), 4.0);
+    EXPECT_NEAR(edge3->weight(), 4.0, ulps(4.0));
     
     auto edge4 = generator.next();
     ASSERT_TRUE(edge4.has_value());
     EXPECT_EQ(edge4->source(), 1);
     EXPECT_EQ(edge4->target(), 2);
-    EXPECT_DOUBLE_EQ(edge4->weight(), 3.0);
+    EXPECT_NEAR(edge4->weight(), 3.0, ulps(3.0));
     
     auto edge5 = generator.next();
     ASSERT_TRUE(edge5.has_value());
     EXPECT_EQ(edge5->source(), 2);
     EXPECT_EQ(edge5->target(), 0);
-    EXPECT_DOUBLE_EQ(edge5->weight(), 5.0);
+    EXPECT_NEAR(edge5->weight(), 5.0, ulps(5.0));
     
     auto edge6 = generator.next();
     ASSERT_TRUE(edge6.has_value());
     EXPECT_EQ(edge6->source(), 2);
     EXPECT_EQ(edge6->target(), 1);
-    EXPECT_DOUBLE_EQ(edge6->weight(), 6.0);
+    EXPECT_NEAR(edge6->weight(), 6.0, ulps(6.0));
     
     auto edge7 = generator.next();
     EXPECT_FALSE(edge7.has_value()); // No more edges
 }
 
-TEST_F(EdgeGeneratorTest, SparseGraphUndirectedWithEdges) {
+UTEST(EdgeGeneratorTest, SparseGraphUndirectedWithEdges) {
     gsp::SparseGraph graph(3);
     
     // Create a sparse matrix with some edges
@@ -145,25 +138,25 @@ TEST_F(EdgeGeneratorTest, SparseGraphUndirectedWithEdges) {
     ASSERT_TRUE(edge1.has_value());
     EXPECT_EQ(edge1->source(), 0);
     EXPECT_EQ(edge1->target(), 1);
-    EXPECT_DOUBLE_EQ(edge1->weight(), 1.0);
+    EXPECT_NEAR(edge1->weight(), 1.0, ulps(1.0));
     
     auto edge2 = generator.next();
     ASSERT_TRUE(edge2.has_value());
     EXPECT_EQ(edge2->source(), 0);
     EXPECT_EQ(edge2->target(), 2);
-    EXPECT_DOUBLE_EQ(edge2->weight(), 2.0);
+    EXPECT_NEAR(edge2->weight(), 2.0, ulps(2.0));
     
     auto edge3 = generator.next();
     ASSERT_TRUE(edge3.has_value());
     EXPECT_EQ(edge3->source(), 1);
     EXPECT_EQ(edge3->target(), 2);
-    EXPECT_DOUBLE_EQ(edge3->weight(), 3.0);
+    EXPECT_NEAR(edge3->weight(), 3.0, ulps(3.0));
     
     auto edge4 = generator.next();
     EXPECT_FALSE(edge4.has_value()); // No more edges
 }
 
-TEST_F(EdgeGeneratorTest, ThresholdFiltering) {
+UTEST(EdgeGeneratorTest, ThresholdFiltering) {
     gsp::DenseGraph graph(3);
     
     // Set up a matrix with different weights
@@ -181,19 +174,19 @@ TEST_F(EdgeGeneratorTest, ThresholdFiltering) {
     ASSERT_TRUE(edge1.has_value());
     EXPECT_EQ(edge1->source(), 0);
     EXPECT_EQ(edge1->target(), 2);
-    EXPECT_DOUBLE_EQ(edge1->weight(), 2.0);
+    EXPECT_NEAR(edge1->weight(), 2.0, ulps(2.0));
     
     auto edge2 = generator.next();
     ASSERT_TRUE(edge2.has_value());
     EXPECT_EQ(edge2->source(), 1);
     EXPECT_EQ(edge2->target(), 2);
-    EXPECT_DOUBLE_EQ(edge2->weight(), 3.0);
+    EXPECT_NEAR(edge2->weight(), 3.0, ulps(3.0));
     
     auto edge3 = generator.next();
     EXPECT_FALSE(edge3.has_value()); // No more edges above threshold
 }
 
-TEST_F(EdgeGeneratorTest, ResetFunctionality) {
+UTEST(EdgeGeneratorTest, ResetFunctionality) {
     gsp::DenseGraph graph(3);
     
     // Set up a simple adjacency matrix
@@ -220,10 +213,10 @@ TEST_F(EdgeGeneratorTest, ResetFunctionality) {
     ASSERT_TRUE(edge1_after_reset.has_value());
     EXPECT_EQ(edge1_after_reset->source(), 0);
     EXPECT_EQ(edge1_after_reset->target(), 1);
-    EXPECT_DOUBLE_EQ(edge1_after_reset->weight(), 1.0);
+    EXPECT_NEAR(edge1_after_reset->weight(), 1.0, ulps(1.0));
 }
 
-TEST_F(EdgeGeneratorTest, SparseGraphDirectedWithEdges) {
+UTEST(EdgeGeneratorTest, SparseGraphDirectedWithEdges) {
     gsp::SparseGraph graph(3);
     
     // Create a sparse matrix with directed edges
@@ -241,25 +234,25 @@ TEST_F(EdgeGeneratorTest, SparseGraphDirectedWithEdges) {
     ASSERT_TRUE(edge1.has_value());
     EXPECT_EQ(edge1->source(), 0);
     EXPECT_EQ(edge1->target(), 1);
-    EXPECT_DOUBLE_EQ(edge1->weight(), 1.0);
+    EXPECT_NEAR(edge1->weight(), 1.0, ulps(1.0));
     
     auto edge2 = generator.next();
     ASSERT_TRUE(edge2.has_value());
     EXPECT_EQ(edge2->source(), 0);
     EXPECT_EQ(edge2->target(), 2);
-    EXPECT_DOUBLE_EQ(edge2->weight(), 2.0);
+    EXPECT_NEAR(edge2->weight(), 2.0, ulps(2.0));
     
     auto edge3 = generator.next();
     ASSERT_TRUE(edge3.has_value());
     EXPECT_EQ(edge3->source(), 1);
     EXPECT_EQ(edge3->target(), 2);
-    EXPECT_DOUBLE_EQ(edge3->weight(), 3.0);
+    EXPECT_NEAR(edge3->weight(), 3.0, ulps(3.0));
     
     auto edge4 = generator.next();
     EXPECT_FALSE(edge4.has_value()); // No more edges
 }
 
-TEST_F(EdgeGeneratorTest, ResetWithThreshold) {
+UTEST(EdgeGeneratorTest, ResetWithThreshold) {
     gsp::DenseGraph graph(3);
 
     // Set up a matrix with different weights
@@ -277,7 +270,7 @@ TEST_F(EdgeGeneratorTest, ResetWithThreshold) {
     ASSERT_TRUE(edge_after_reset.has_value());
     EXPECT_EQ(edge_after_reset->source(), 1);
     EXPECT_EQ(edge_after_reset->target(), 2);
-    EXPECT_DOUBLE_EQ(edge_after_reset->weight(), 3.0);
+    EXPECT_NEAR(edge_after_reset->weight(), 3.0, ulps(3.0));
 
     auto edge2 = generator.next();
     EXPECT_FALSE(edge2.has_value()); // No more edges above threshold 2.5

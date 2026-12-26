@@ -12,14 +12,14 @@ struct RestoreAuto {  // leave the process setting as found (automatic) whatever
 };
 }  // namespace
 
-TEST(GspThreads, CountIsAtLeastOneAndAutoUsesTheAvailableCpus) {
+UTEST(GspThreads, CountIsAtLeastOneAndAutoUsesTheAvailableCpus) {
     RestoreAuto restore;
     ASSERT_GE(gsp::detail::available_cpus(), 1);
     ASSERT_TRUE(gsp::set_threads(0));
     ASSERT_EQ(gsp::thread_count(), gsp::detail::available_cpus());
 }
 
-TEST(GspThreads, SetThreadsIsAHardCeilingAndRejectsNegatives) {
+UTEST(GspThreads, SetThreadsIsAHardCeilingAndRejectsNegatives) {
     RestoreAuto restore;
     ASSERT_TRUE(gsp::set_threads(3));
     ASSERT_EQ(gsp::thread_count(), 3);
@@ -29,7 +29,7 @@ TEST(GspThreads, SetThreadsIsAHardCeilingAndRejectsNegatives) {
     ASSERT_EQ(gsp::thread_count(), 1);  // unchanged
 }
 
-TEST(GspThreads, ScopesNestAndOnlyAffectTheCallingThread) {
+UTEST(GspThreads, ScopesNestAndOnlyAffectTheCallingThread) {
     RestoreAuto restore;
     gsp::set_threads(5);
     {
@@ -45,11 +45,11 @@ TEST(GspThreads, ScopesNestAndOnlyAffectTheCallingThread) {
         ASSERT_EQ(other, 5);  // another thread follows the process setting
     }
     ASSERT_EQ(gsp::thread_count(), 5);
-    ASSERT_THROW(gsp::thread_scope bad(-1), std::invalid_argument);
+    ASSERT_EXCEPTION(gsp::thread_scope bad(-1), std::invalid_argument);
     ASSERT_EQ(gsp::thread_count(), 5);  // a failed scope changed nothing
 }
 
-TEST(GspThreads, EnvironmentSettingParser) {
+UTEST(GspThreads, EnvironmentSettingParser) {
     int n = -1;
     ASSERT_TRUE(gsp::detail::parse_threads_setting("auto", n));
     ASSERT_EQ(n, 0);
@@ -57,5 +57,5 @@ TEST(GspThreads, EnvironmentSettingParser) {
     ASSERT_EQ(n, 1);
     ASSERT_TRUE(gsp::detail::parse_threads_setting("12", n));
     ASSERT_EQ(n, 12);
-    for (const char* bad : {"", "-1", "4x", "many", "1234567"}) ASSERT_FALSE(gsp::detail::parse_threads_setting(bad, n)) << bad;
+    for (const char* bad : {"", "-1", "4x", "many", "1234567"}) ASSERT_FALSE_MSG(gsp::detail::parse_threads_setting(bad, n), message(bad).c_str());
 }

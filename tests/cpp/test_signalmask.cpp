@@ -2,7 +2,6 @@
 // Created by Mohammad on 9/22/2025.
 //
 
-
 // tests/test_signalmask.cpp
 #include "conftest.hpp"
 #include <Eigen/Dense>
@@ -13,7 +12,7 @@
 using gsp::SignalMask;
 
 // ---------- Basic (non-parameterized) tests ----------
-TEST(SignalMaskBasic, ConstructFromSize_DefaultAllTrue) {
+UTEST(SignalMaskBasic, ConstructFromSize_DefaultAllTrue) {
     SignalMask m(5);
     EXPECT_EQ(m.size(), 5u);
     EXPECT_EQ(m.nnz(), m.size());                 // nnz == number of FALSE (stored in complement)
@@ -22,7 +21,7 @@ TEST(SignalMaskBasic, ConstructFromSize_DefaultAllTrue) {
     }
 }
 
-TEST(SignalMaskBasic, SetAndGet_Toggle) {
+UTEST(SignalMaskBasic, SetAndGet_Toggle) {
     SignalMask m(4);
     m.set(2, false);
     EXPECT_FALSE(m.at(2));
@@ -33,7 +32,7 @@ TEST(SignalMaskBasic, SetAndGet_Toggle) {
     EXPECT_EQ(m.nnz(), m.size());
 }
 
-TEST(SignalMaskBasic, SetMask_DenseVector) {
+UTEST(SignalMaskBasic, SetMask_DenseVector) {
     SignalMask::DenseMask dense(5);
     dense << 1, 0, 1, 0, 1;  // 1=true, 0=false
     SignalMask m(5);
@@ -46,7 +45,7 @@ TEST(SignalMaskBasic, SetMask_DenseVector) {
     EXPECT_EQ(m.nnz(), 5u - 2u);  // two falses (1 and 3)
 }
 
-TEST(SignalMaskBasic, UnionOperator) {
+UTEST(SignalMaskBasic, UnionOperator) {
     SignalMask a(6), b(6);
     a.set(1, false);
     a.set(4, false);
@@ -86,13 +85,10 @@ static Eigen::SparseMatrix<Scalar> MakeRectSparse() {
 }
 
 // Typed fixture for floating-point dense tests (to validate epsilon threshold)
-template <typename Scalar>
-class SignalMaskDenseFloatTest : public ::testing::Test {};
-using FloatTypes = ::testing::Types<float, double>;
-TYPED_TEST_SUITE(SignalMaskDenseFloatTest, FloatTypes);
 
 // Dense propagation: cols->rows, no transpose, with epsilon threshold (1e-12)
-TYPED_TEST(SignalMaskDenseFloatTest, DenseImul_ColsToRows_WithThreshold) {
+template <class TypeParam>
+static void SignalMaskDenseFloatTest_DenseImul_ColsToRows_WithThreshold(int* utest_result) {
     using Scalar = TypeParam;
     // A (3x4) with one tiny connection and one meaningful connection to the false column
     Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> A(2,3);
@@ -115,14 +111,13 @@ TYPED_TEST(SignalMaskDenseFloatTest, DenseImul_ColsToRows_WithThreshold) {
     EXPECT_FALSE(m.at(1));       // becomes false (significant weight)
     EXPECT_EQ(m.nnz(), 0u); // TODO
 }
+UTEST(SignalMaskDenseFloatTest, DenseImul_ColsToRows_WithThreshold_float) { SignalMaskDenseFloatTest_DenseImul_ColsToRows_WithThreshold<float>(utest_result); }
+UTEST(SignalMaskDenseFloatTest, DenseImul_ColsToRows_WithThreshold_double) { SignalMaskDenseFloatTest_DenseImul_ColsToRows_WithThreshold<double>(utest_result); }
 
 // Sparse propagation: use the 3x4 structure; col 2 false should only mark row 2 false.
-template <typename Scalar>
-class SignalMaskSparseTest : public ::testing::Test {};
-using SparseScalarTypes = ::testing::Types<int, float, double>;
-TYPED_TEST_SUITE(SignalMaskSparseTest, SparseScalarTypes);
 
-TYPED_TEST(SignalMaskSparseTest, SparseImul_ColsToRows_NoTranspose) {
+template <class TypeParam>
+static void SignalMaskSparseTest_SparseImul_ColsToRows_NoTranspose(int* utest_result) {
     using Scalar = TypeParam;
     auto A = MakeRectSparse<Scalar>(); // 3x4
 
@@ -139,9 +134,13 @@ TYPED_TEST(SignalMaskSparseTest, SparseImul_ColsToRows_NoTranspose) {
     EXPECT_FALSE(m.at(2));
     EXPECT_EQ(m.nnz(), 2u); // TODO
 }
+UTEST(SignalMaskSparseTest, SparseImul_ColsToRows_NoTranspose_int) { SignalMaskSparseTest_SparseImul_ColsToRows_NoTranspose<int>(utest_result); }
+UTEST(SignalMaskSparseTest, SparseImul_ColsToRows_NoTranspose_float) { SignalMaskSparseTest_SparseImul_ColsToRows_NoTranspose<float>(utest_result); }
+UTEST(SignalMaskSparseTest, SparseImul_ColsToRows_NoTranspose_double) { SignalMaskSparseTest_SparseImul_ColsToRows_NoTranspose<double>(utest_result); }
 
 // Dense propagation on the same rectangular pattern (without tiny eps cases)
-TYPED_TEST(SignalMaskDenseFloatTest, DenseMul_ColsToRows_Rectangular) {
+template <class TypeParam>
+static void SignalMaskDenseFloatTest_DenseMul_ColsToRows_Rectangular(int* utest_result) {
     using Scalar = TypeParam;
     auto A = MakeRectDense<Scalar>(); // 3x4
 
@@ -156,9 +155,11 @@ TYPED_TEST(SignalMaskDenseFloatTest, DenseMul_ColsToRows_Rectangular) {
     EXPECT_FALSE(out.at(2));
     EXPECT_EQ(out.nnz(), 2u); // TODO
 }
+UTEST(SignalMaskDenseFloatTest, DenseMul_ColsToRows_Rectangular_float) { SignalMaskDenseFloatTest_DenseMul_ColsToRows_Rectangular<float>(utest_result); }
+UTEST(SignalMaskDenseFloatTest, DenseMul_ColsToRows_Rectangular_double) { SignalMaskDenseFloatTest_DenseMul_ColsToRows_Rectangular<double>(utest_result); }
 
 // Sanity: setComplementMask builds expected state directly
-TEST(SignalMaskBasic, SetComplementMask_Direct) {
+UTEST(SignalMaskBasic, SetComplementMask_Direct) {
     SignalMask m(5);
     SignalMask::SparseComplementMask comp(5);
     comp.insert(1) = 1; // false at 1
@@ -176,7 +177,7 @@ TEST(SignalMaskBasic, SetComplementMask_Direct) {
 }
 
 // Optional: one quick string check (kept minimal)
-TEST(SignalMaskBasic, StrPrettyPrint) {
+UTEST(SignalMaskBasic, StrPrettyPrint) {
     SignalMask m(4);
     m.set(2, false);
     auto s = m.str();   // expects "[1, 1, n, 1]" or similar format

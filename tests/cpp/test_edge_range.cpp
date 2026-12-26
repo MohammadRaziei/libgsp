@@ -82,30 +82,30 @@ bool forEachMatchesIterEdges() {
 
 }  // namespace
 
-TEST(EdgeRange, AllGraphTypes) {
+UTEST(EdgeRange, AllGraphTypes) {
     EXPECT_TRUE(generatorIsARange<gsp::SparseGraph>());
     EXPECT_TRUE(generatorIsARange<gsp::DenseGraph>());
     EXPECT_TRUE(generatorIsARange<gsp::EdgeGraph>());
 }
 
-TEST(EdgeRange, CopiesAreIndependent) {
+UTEST(EdgeRange, CopiesAreIndependent) {
     EXPECT_TRUE(copiesAreIndependent<gsp::SparseGraph>());
     EXPECT_TRUE(copiesAreIndependent<gsp::DenseGraph>());
     EXPECT_TRUE(copiesAreIndependent<gsp::EdgeGraph>());
 }
 
-TEST(GraphPaths, StorageTypesAgree) {
+UTEST(GraphPaths, StorageTypesAgree) {
     EXPECT_TRUE(searchesAgree(false));
     EXPECT_TRUE(searchesAgree(true));
 }
 
-TEST(EdgeRange, ForEachEdge) {
+UTEST(EdgeRange, ForEachEdge) {
     EXPECT_TRUE(forEachMatchesIterEdges<gsp::SparseGraph>());
     EXPECT_TRUE(forEachMatchesIterEdges<gsp::DenseGraph>());
     EXPECT_TRUE(forEachMatchesIterEdges<gsp::EdgeGraph>());
 }
 
-TEST(Edge, VectorOfEdgesCanBeSorted) {
+UTEST(Edge, VectorOfEdgesCanBeSorted) {
     gsp::SparseGraph g(4);
     g.setEdges({{0, 1, 3.0}, {1, 2, 1.0}, {2, 3, 2.0}}, false);
     auto edges = g.edges();
@@ -114,7 +114,7 @@ TEST(Edge, VectorOfEdgesCanBeSorted) {
     EXPECT_EQ(edges[2].weight(), 3.0);
 }
 
-TEST(Edge, AssignedHandleIsDetached) {
+UTEST(Edge, AssignedHandleIsDetached) {
     gsp::SparseGraph g(4);
     g.setEdges({{0, 1, 3.0}}, false);
     auto it = g.iterEdges();

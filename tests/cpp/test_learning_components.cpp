@@ -61,7 +61,7 @@ Dense squaredDistances(const Dense& X) {
 // EdgeSet and the cost-matrix adapters
 // ---------------------------------------------------------------------------
 
-TEST(EdgeSet, IncidenceOperatorsAreAdjoint) {
+UTEST(EdgeSet, IncidenceOperatorsAreAdjoint) {
     const Sparse Z = randomSymmetric(40, 0.2, 1);
     Vec<double> cost;
     const EdgeSet edges = edgesFromCost(Z, cost);
@@ -79,7 +79,7 @@ TEST(EdgeSet, IncidenceOperatorsAreAdjoint) {
     EXPECT_NEAR(Sw.dot(v), w.dot(Stv), 1e-10);   // <S w, v> = <w, S' v>
 }
 
-TEST(EdgeSet, OperatorNormBoundIsExactForRegularGraphsAndAnUpperBoundOtherwise) {
+UTEST(EdgeSet, OperatorNormBoundIsExactForRegularGraphsAndAnUpperBoundOtherwise) {
     auto trueNorm = [](const EdgeSet& e) {
         Dense S = Dense::Zero(e.nodes(), e.size());
         for (Eigen::Index k = 0; k < e.size(); ++k) { S(e.row(k), k) = 1; S(e.col(k), k) = 1; }
@@ -104,11 +104,11 @@ TEST(EdgeSet, OperatorNormBoundIsExactForRegularGraphsAndAnUpperBoundOtherwise) 
     // irregular random graphs: a guaranteed upper bound
     for (unsigned seed = 1; seed <= 5; ++seed) {
         const EdgeSet e = edgesFromCost(randomSymmetric(30, 0.15, seed), cost);
-        EXPECT_GE(e.operatorNormBound(), trueNorm(e) - 1e-9) << "seed " << seed;
+        EXPECT_GE_MSG(e.operatorNormBound(), trueNorm(e) - 1e-9, message("seed ", seed).c_str());
     }
 }
 
-TEST(CostEdges, FromCostGivesTheSameEdgesWhicheverTriangleIsStored) {
+UTEST(CostEdges, FromCostGivesTheSameEdgesWhicheverTriangleIsStored) {
     Vec<double> c_full, c_up, c_low;
     const EdgeSet full = edgesFromCost(randomSymmetric(30, 0.2, 3), c_full);
     const EdgeSet up   = edgesFromCost(randomSymmetric(30, 0.2, 3, /*upper_only=*/true), c_up);
@@ -124,26 +124,26 @@ TEST(CostEdges, FromCostGivesTheSameEdgesWhicheverTriangleIsStored) {
     EXPECT_EQ(c_full, c_low);
 }
 
-TEST(CostEdges, FromCostIgnoresTheDiagonalAndRejectsAsymmetricOrNaNInput) {
+UTEST(CostEdges, FromCostIgnoresTheDiagonalAndRejectsAsymmetricOrNaNInput) {
     Vec<double> cost;
     Dense Z = squaredDistances(readCsv("demo_X.csv").topRows(10));
     Z.diagonal().setConstant(123.0);   // the diagonal must be ignored
     EXPECT_EQ(edgesFromCost(Z, cost).size(), 45);
 
     Dense asym = Z;  asym(2, 5) += 1.0;
-    EXPECT_THROW(edgesFromCost(asym, cost), std::invalid_argument);
+    EXPECT_EXCEPTION(edgesFromCost(asym, cost), std::invalid_argument);
 
     Dense nan = Z;  nan(1, 3) = nan(3, 1) = std::nan("");
-    EXPECT_THROW(edgesFromCost(nan, cost), std::invalid_argument);
+    EXPECT_EXCEPTION(edgesFromCost(nan, cost), std::invalid_argument);
 
     Sparse S = randomSymmetric(10, 0.5, 4);
     S.coeffRef(0, 1) = 1.0;  S.coeffRef(1, 0) = 5.0;   // same pair, different values
-    EXPECT_THROW(edgesFromCost(S, cost), std::invalid_argument);
+    EXPECT_EXCEPTION(edgesFromCost(S, cost), std::invalid_argument);
 
-    EXPECT_THROW(edgesFromCost(Dense(Dense::Ones(3, 4)), cost), std::invalid_argument);
+    EXPECT_EXCEPTION(edgesFromCost(Dense(Dense::Ones(3, 4)), cost), std::invalid_argument);
 }
 
-TEST(CostEdges, GatherAndToMatrixRoundTrip) {
+UTEST(CostEdges, GatherAndToMatrixRoundTrip) {
     Vec<double> cost;
     const Sparse Z = randomSymmetric(25, 0.25, 5);
     const EdgeSet edges = edgesFromCost(Z, cost);
@@ -158,28 +158,28 @@ TEST(CostEdges, GatherAndToMatrixRoundTrip) {
     const Dense Wd = matrixFromEdges<Dense>(edges, cost);
     EXPECT_EQ(Wd, Dense(Z));
     EXPECT_EQ(gatherOnEdges<double>(edges, Wd), cost);
-    EXPECT_EQ(gatherOnEdges<double>(edges, Sparse(W.triangularView<Eigen::StrictlyLower>())), cost) << "lower triangle only";
+    EXPECT_EQ_MSG(gatherOnEdges<double>(edges, Sparse(W.triangularView<Eigen::StrictlyLower>())), cost, "lower triangle only");
 }
 
 // ---------------------------------------------------------------------------
 // Theta selection as free functions
 // ---------------------------------------------------------------------------
 
-TEST(ThetaSelection, DenseAndSparseInputGiveTheSameBounds) {
+UTEST(ThetaSelection, DenseAndSparseInputGiveTheSameBounds) {
     const Dense Z = readCsv("Z.csv");
     const Sparse Zs = Z.sparseView();   // off-diagonal entries are all positive, the diagonal is dropped
     for (int k : {1, 2, 3, 5}) {
         for (bool geom : {false, true}) {
             const auto a = gsp::learning::thetaBounds(Z, k, geom);
             const auto b = gsp::learning::thetaBounds(Zs, k, geom);
-            EXPECT_EQ(a.theta, b.theta) << "k=" << k;
+            EXPECT_EQ_MSG(a.theta, b.theta, message("k=", k).c_str());
             EXPECT_EQ(a.theta_min, b.theta_min);
             EXPECT_EQ(a.theta_max, b.theta_max);
         }
     }
 }
 
-TEST(ThetaSelection, DirectedSparseMatrixIsReadRowByRow) {
+UTEST(ThetaSelection, DirectedSparseMatrixIsReadRowByRow) {
     // A directed kNN matrix (row i = neighbours of i) is not symmetric: theta must use the rows,
     // i.e. agree with the sorted-neighbour formulation.
     const Dense X = readCsv("demo_X.csv");
@@ -205,7 +205,7 @@ Dense demoScaledCost() {
 }
 } // namespace
 
-TEST(LearningSolver, AnyStepSizeUpToOneConvergesToTheSameGraph) {
+UTEST(LearningSolver, AnyStepSizeUpToOneConvergesToTheSameGraph) {
     // The step is bounded by 1 / (2 (beta + c) + ||K||). With ||K|| underestimated the iteration
     // fails to converge for step sizes near 1; with the true bound every step in (0, 1] is safe.
     const Dense Zs = demoScaledCost();
@@ -218,12 +218,12 @@ TEST(LearningSolver, AnyStepSizeUpToOneConvergesToTheSameGraph) {
         gsp::GraphLearningLogDegrees<Dense> learner;
         learner.setVerbosity(0).setMaxIterations(20000).setTolerance(1e-10).setStepSize(step);
         const Dense W = learner.compute(Zs);
-        EXPECT_LT(learner.getStats().iterations, 20000) << "step " << step << " did not converge";
-        EXPECT_LT((W - W_ref).cwiseAbs().maxCoeff(), 1e-5) << "step " << step;
+        EXPECT_LT_MSG(learner.getStats().iterations, 20000, message("step ", step, " did not converge").c_str());
+        EXPECT_LT_MSG((W - W_ref).cwiseAbs().maxCoeff(), 1e-5, message("step ", step).c_str());
     }
 }
 
-TEST(LearningSolver, SparseCostStoredInOneTriangleGivesTheSameGraphAsTheFullMatrix) {
+UTEST(LearningSolver, SparseCostStoredInOneTriangleGivesTheSameGraphAsTheFullMatrix) {
     const Sparse Zfull = randomSymmetric(60, 0.15, 6);
     const Sparse Zup   = randomSymmetric(60, 0.15, 6, /*upper_only=*/true);
 
@@ -232,7 +232,7 @@ TEST(LearningSolver, SparseCostStoredInOneTriangleGivesTheSameGraphAsTheFullMatr
     EXPECT_EQ(Dense(a.compute(Zfull)), Dense(b.compute(Zup)));
 }
 
-TEST(LearningSolver, ResultKeepsTheEdgePatternOfSparseInput) {
+UTEST(LearningSolver, ResultKeepsTheEdgePatternOfSparseInput) {
     const Sparse Z = randomSymmetric(50, 0.15, 7);
     gsp::GraphLearningLogDegrees<Sparse> learner;
     learner.setVerbosity(0).setMaxIterations(500);
@@ -243,7 +243,7 @@ TEST(LearningSolver, ResultKeepsTheEdgePatternOfSparseInput) {
         for (Sparse::InnerIterator it(W, c); it; ++it) EXPECT_NE(it.row(), it.col());
 }
 
-TEST(LearningSolver, NothingToLearnReturnsAnEmptyGraph) {
+UTEST(LearningSolver, NothingToLearnReturnsAnEmptyGraph) {
     const Sparse Z(5, 5);   // no possible edge
     gsp::GraphLearningLogDegrees<Sparse> learner;
     learner.setVerbosity(0);
@@ -253,24 +253,24 @@ TEST(LearningSolver, NothingToLearnReturnsAnEmptyGraph) {
     EXPECT_EQ(learner.getStats().iterations, 0);
 }
 
-TEST(LearningSolver, ComputeRejectsInvalidCostMatrices) {
+UTEST(LearningSolver, ComputeRejectsInvalidCostMatrices) {
     gsp::GraphLearningLogDegrees<Dense> learner;
     learner.setVerbosity(0);
     Dense asym = demoScaledCost();  asym(0, 1) *= 2;
-    EXPECT_THROW(learner.compute(asym), std::invalid_argument);
-    EXPECT_THROW(learner.compute(Dense(Dense::Ones(3, 4))), std::invalid_argument);
+    EXPECT_EXCEPTION(learner.compute(asym), std::invalid_argument);
+    EXPECT_EXCEPTION(learner.compute(Dense(Dense::Ones(3, 4))), std::invalid_argument);
 }
 
-TEST(LearningSolver, SettersRejectValuesTheModelCannotUse) {
+UTEST(LearningSolver, SettersRejectValuesTheModelCannotUse) {
     gsp::GraphLearningLogDegrees<Dense> l;
-    EXPECT_THROW(l.setAlpha(0.0), std::invalid_argument);
-    EXPECT_THROW(l.setAlpha(-1.0), std::invalid_argument);
-    EXPECT_THROW(l.setBeta(-0.1), std::invalid_argument);
-    EXPECT_THROW(l.setMaxIterations(0), std::invalid_argument);
-    EXPECT_THROW(l.setTolerance(0.0), std::invalid_argument);
-    EXPECT_THROW(l.setStepSize(0.0), std::invalid_argument);
-    EXPECT_THROW(l.setStepSize(1.5), std::invalid_argument);
-    EXPECT_THROW(l.setMaxWeight(0.0), std::invalid_argument);
-    EXPECT_THROW(l.setPrior(Dense::Zero(3, 3), -1.0), std::invalid_argument);
-    EXPECT_NO_THROW(l.setBeta(0.0).setStepSize(1.0));
+    EXPECT_EXCEPTION(l.setAlpha(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setAlpha(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setBeta(-0.1), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setMaxIterations(0), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setTolerance(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setStepSize(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setStepSize(1.5), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setMaxWeight(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(l.setPrior(Dense::Zero(3, 3), -1.0), std::invalid_argument);
+    l.setBeta(0.0).setStepSize(1.0);
 }

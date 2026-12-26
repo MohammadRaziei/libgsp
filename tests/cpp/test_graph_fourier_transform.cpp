@@ -37,7 +37,7 @@ Vec sampleSignal(Eigen::Index n) {
 
 }  // namespace
 
-TEST(DenseGraphFourier, TheBasisIsOrthonormalAndDiagonalizesTheMatrix) {
+UTEST(DenseGraphFourier, TheBasisIsOrthonormalAndDiagonalizesTheMatrix) {
     const auto g = makeRing<gsp::DenseGraph>(12);
     DenseGraphFourier f = DenseGraphFourier::fromGraph(g);
     f.init();
@@ -52,7 +52,7 @@ TEST(DenseGraphFourier, TheBasisIsOrthonormalAndDiagonalizesTheMatrix) {
     EXPECT_GE(f.theta()[0], -1e-12);        // a Laplacian is positive semidefinite
 }
 
-TEST(DenseGraphFourier, RoundTripParsevalAndFiltering) {
+UTEST(DenseGraphFourier, RoundTripParsevalAndFiltering) {
     const auto g = makeRing<gsp::DenseGraph>(15);
     DenseGraphFourier f = DenseGraphFourier::fromGraph(g);
     f.init();
@@ -70,7 +70,7 @@ TEST(DenseGraphFourier, RoundTripParsevalAndFiltering) {
     EXPECT_LT((f.backward(Xh) - X).norm(), 1e-12);
 }
 
-TEST(DenseGraphFourier, InitComputesTheBasisOnceAndForwardCallsItWhenYouDidNot) {
+UTEST(DenseGraphFourier, InitComputesTheBasisOnceAndForwardCallsItWhenYouDidNot) {
     const auto g = makeRing<gsp::DenseGraph>(9);
     DenseGraphFourier f = DenseGraphFourier::fromGraph(g);
     EXPECT_EQ(f.size(), 9);
@@ -89,30 +89,30 @@ TEST(DenseGraphFourier, InitComputesTheBasisOnceAndForwardCallsItWhenYouDidNot) 
     EXPECT_EQ(&viaInterface.init(), &viaInterface);
 }
 
-TEST(DenseGraphFourier, WrongMatricesAndSizesAreErrors) {
-    EXPECT_THROW(DenseGraphFourier(Mat::Zero(3, 4)), std::invalid_argument);  // checked when it is made, not at init()
+UTEST(DenseGraphFourier, WrongMatricesAndSizesAreErrors) {
+    EXPECT_EXCEPTION(DenseGraphFourier(Mat::Zero(3, 4)), std::invalid_argument);  // checked when it is made, not at init()
     Mat directed = Mat::Zero(3, 3);
     directed(0, 1) = 1.0;  // not symmetric
-    EXPECT_THROW(DenseGraphFourier{directed}, std::invalid_argument);
+    EXPECT_EXCEPTION(DenseGraphFourier{directed}, std::invalid_argument);
     DenseGraphFourier f(Mat::Identity(3, 3));
-    EXPECT_THROW(f.forward(Vec::Ones(4)), std::invalid_argument);
-    EXPECT_THROW(f.backward(Vec::Ones(2)), std::invalid_argument);
-    EXPECT_THROW(f.forward(Mat::Ones(2, 2)), std::invalid_argument);
+    EXPECT_EXCEPTION(f.forward(Vec::Ones(4)), std::invalid_argument);
+    EXPECT_EXCEPTION(f.backward(Vec::Ones(2)), std::invalid_argument);
+    EXPECT_EXCEPTION(f.forward(Mat::Ones(2, 2)), std::invalid_argument);
     EXPECT_EQ(DenseGraphFourier(Mat(0, 0)).init().size(), 0);  // an empty graph is a graph
 }
 
-TEST(DenseGraphFourier, EveryShiftOfEitherKindOfGraphIsTheSameTransform) {
+UTEST(DenseGraphFourier, EveryShiftOfEitherKindOfGraphIsTheSameTransform) {
     const auto dense = makeRing<gsp::DenseGraph>(20);
     const auto sparse = makeRing<gsp::SparseGraph>(20);
     for (ShiftType shift : {ShiftType::Weights, ShiftType::Laplacian, ShiftType::NormalizedWeights, ShiftType::NormalizedLaplacian}) {
         const Vec a = DenseGraphFourier::fromGraph(dense, shift).theta();
         const Vec b = DenseGraphFourier::fromGraph(sparse, shift).theta();
         ASSERT_EQ(a.size(), b.size());
-        EXPECT_LT((a - b).norm(), 1e-10) << "shift " << static_cast<int>(shift);
+        EXPECT_LT_MSG((a - b).norm(), 1e-10, message("shift ", static_cast<int>(shift)).c_str());
     }
 }
 
-TEST(GraphFourierTransform, SignalsGoThroughTheVersionsOfTheVectors) {
+UTEST(GraphFourierTransform, SignalsGoThroughTheVersionsOfTheVectors) {
     const auto g = makeRing<gsp::DenseGraph>(10);
     DenseGraphFourier algorithm = DenseGraphFourier::fromGraph(g);
     GraphFourierTransform& f = algorithm;
@@ -124,33 +124,33 @@ TEST(GraphFourierTransform, SignalsGoThroughTheVersionsOfTheVectors) {
     EXPECT_EQ(spectrum.size(), 10u);
     EXPECT_LT((spectrum.signal() - f.forward(x)).norm(), 1e-12);
     EXPECT_LT((f.backward(spectrum).signal() - x).norm(), 1e-12);
-    EXPECT_THROW(f.forward(gsp::Signal<double>(Vec::Ones(9))), std::invalid_argument);
-    EXPECT_THROW(f.backward(gsp::Signal<double>(Vec::Ones(9))), std::invalid_argument);
+    EXPECT_EXCEPTION(f.forward(gsp::Signal<double>(Vec::Ones(9))), std::invalid_argument);
+    EXPECT_EXCEPTION(f.backward(gsp::Signal<double>(Vec::Ones(9))), std::invalid_argument);
 }
 
-TEST(SparseGraphFourier, TheBuilderTunesItAndInitRunsIt) {
+UTEST(SparseGraphFourier, TheBuilderTunesItAndInitRunsIt) {
     const auto g = makeRing<gsp::SparseGraph>(60);
     SparseGraphFourier f = SparseGraphFourier::fromGraph(g);
     SparseGraphFourier& chained = f.setMethod(FourierMethod::Band).setBandCount(8).setTolerance(1e-2).setSeed(5);
     EXPECT_EQ(&chained, &f);                 // every set...() returns the transform
     EXPECT_EQ(&f.init(), &f);                // and so does init()
     EXPECT_EQ(f.method(), FourierMethod::Band);
-    EXPECT_THROW(f.setTolerance(1e-3), std::logic_error);  // not after init()
+    EXPECT_EXCEPTION(f.setTolerance(1e-3), std::logic_error);  // not after init()
     SparseGraphFourier bad = SparseGraphFourier::fromGraph(g);
-    EXPECT_THROW(bad.setTolerance(2.0), std::invalid_argument);
-    EXPECT_THROW(bad.setBandCount(1), std::invalid_argument);
+    EXPECT_EXCEPTION(bad.setTolerance(2.0), std::invalid_argument);
+    EXPECT_EXCEPTION(bad.setBandCount(1), std::invalid_argument);
     GraphFourierTransform& viaInterface = bad;
     EXPECT_EQ(&viaInterface.init(), &viaInterface);  // init() is part of what a transform is
 }
 
-TEST(SparseGraphFourier, AGraphOfEitherKindGoesIn) {
+UTEST(SparseGraphFourier, AGraphOfEitherKindGoesIn) {
     const auto dense = makeRing<gsp::DenseGraph>(30);
     SparseGraphFourier s = SparseGraphFourier::fromGraph(dense.toSparse());
     EXPECT_EQ(s.init().size(), 30);
     EXPECT_FALSE(s.reason().empty());
 }
 
-TEST(GraphFourierTransform, TheSparseAndTheDenseEngineAgreeOnASpectralFilter) {
+UTEST(GraphFourierTransform, TheSparseAndTheDenseEngineAgreeOnASpectralFilter) {
     // f(L) x does not depend on the basis: the same result from two algorithms that share nothing
     const auto sparse = makeRing<gsp::SparseGraph>(90);
     SparseGraphFourier sp = SparseGraphFourier::fromGraph(sparse);
@@ -166,7 +166,7 @@ TEST(GraphFourierTransform, TheSparseAndTheDenseEngineAgreeOnASpectralFilter) {
     EXPECT_LT((sp.backward(sp.forward(x)) - x).norm(), 1e-8 * x.norm());
 }
 
-TEST(GraphFourierTransform, ItsPropertiesAreReadFromTheTransformItself) {
+UTEST(GraphFourierTransform, ItsPropertiesAreReadFromTheTransformItself) {
     const auto dense = makeRing<gsp::DenseGraph>(40);
     const auto sparse = makeRing<gsp::SparseGraph>(60);
     DenseGraphFourier d = DenseGraphFourier::fromGraph(dense);

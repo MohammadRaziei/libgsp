@@ -12,7 +12,7 @@ namespace gf = gsp::filters;
 
 }  // namespace
 
-TEST(Filters, LmaxBoundsTheLargestEigenvalue) {
+UTEST(Filters, LmaxBoundsTheLargestEigenvalue) {
     const auto graph = gg::Grid2d(8, 9).build();
     const Eigen::MatrixXd l(graph.laplacian());
     const double exact = Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>(l).eigenvalues().maxCoeff();
@@ -23,14 +23,14 @@ TEST(Filters, LmaxBoundsTheLargestEigenvalue) {
     ASSERT_LE(lmax, 1.05 * exact);
 }
 
-TEST(Filters, DivOfGradIsTheLaplacian) {
+UTEST(Filters, DivOfGradIsTheLaplacian) {
     const auto graph = gg::Sensor(40).build<gsp::DenseGraph>();
     const Eigen::MatrixXd x = Eigen::MatrixXd::Random(40, 3);
     const Eigen::MatrixXd residual = graph.div(graph.grad(x)) - graph.laplacian() * x;
     EXPECT_NEAR(residual.norm(), 0.0, 1e-9);
 }
 
-TEST(Filters, ChebyshevMatchesTheEigendecomposition) {
+UTEST(Filters, ChebyshevMatchesTheEigendecomposition) {
     const auto graph = gg::Sensor(60).build();
     const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es{Eigen::MatrixXd(graph.laplacian())};
     const Eigen::MatrixXd x = Eigen::MatrixXd::Random(60, 2);
@@ -45,7 +45,7 @@ TEST(Filters, ChebyshevMatchesTheEigendecomposition) {
     EXPECT_NEAR((given.analysis(x)[0] - expected).norm(), 0.0, 1e-6);
 }
 
-TEST(Filters, ChebyshevOnTheWeightMatrix) {
+UTEST(Filters, ChebyshevOnTheWeightMatrix) {
     const auto graph = gg::Sensor(60).build<gsp::DenseGraph>();
     const Eigen::MatrixXd w = graph.weights();
     const Eigen::MatrixXd x = Eigen::MatrixXd::Random(60, 2);
@@ -54,7 +54,7 @@ TEST(Filters, ChebyshevOnTheWeightMatrix) {
     EXPECT_NEAR((op.analysis(x)[0] - w * (w * x)).norm(), 0.0, 1e-6);
 }
 
-TEST(Filters, TightFramesSumToOne) {
+UTEST(Filters, TightFramesSumToOne) {
     for (const auto& filter : {gf::Itersine(5).build(), gf::Meyer(5).build()}) {
         for (int s = 0; s <= 400; ++s) {
             const double lambda = 8.0 * s / 400;
@@ -65,7 +65,7 @@ TEST(Filters, TightFramesSumToOne) {
     }
 }
 
-TEST(Filters, TightFramesStayNearlyTightWithChebyshev) {
+UTEST(Filters, TightFramesStayNearlyTightWithChebyshev) {
     const auto graph = gg::Sensor(60).build();
     for (const auto& filter : {gf::Itersine(4).build(), gf::Meyer(4).build()}) {
         const gf::GraphFilter op(graph.laplacian(), filter, 80);
@@ -75,7 +75,7 @@ TEST(Filters, TightFramesStayNearlyTightWithChebyshev) {
     }
 }
 
-TEST(Filters, GeneratorConvertsToABankAndSettersRecompute) {
+UTEST(Filters, GeneratorConvertsToABankAndSettersRecompute) {
     const auto graph = gg::Sensor(30).build();
     const Eigen::MatrixXd x = Eigen::MatrixXd::Random(30, 1);
     gf::GraphFilter filter(graph.laplacian(), gf::Meyer(3));

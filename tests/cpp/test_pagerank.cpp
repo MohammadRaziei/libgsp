@@ -23,27 +23,27 @@ Eigen::VectorXd reference(const Eigen::MatrixXd& w, double p) {
 }
 
 template <class Matrix>
-void checkAllMethods(gsp::Graph<Matrix>& graph) {
+void checkAllMethods(int* utest_result, gsp::Graph<Matrix>& graph) {
     const Eigen::VectorXd expected = reference(Eigen::MatrixXd(graph.weights()), 0.85);
     for (const auto method : {gsp::PageRankMethod::Base, gsp::PageRankMethod::PowerMethod, gsp::PageRankMethod::Spectra}) {
         const Eigen::VectorXd rank = gsp::PageRank<Matrix>(graph, 0.85, method).run();
-        ASSERT_EQ(rank.size(), expected.size()) << static_cast<int>(method);
-        EXPECT_LT((rank - expected).cwiseAbs().maxCoeff(), 1e-6) << static_cast<int>(method);
+        ASSERT_EQ_MSG(rank.size(), expected.size(), message(static_cast<int>(method)).c_str());
+        EXPECT_LT_MSG((rank - expected).cwiseAbs().maxCoeff(), 1e-6, message(static_cast<int>(method)).c_str());
     }
 }
 
 }  // namespace
 
-TEST(PageRank, MatchesTheReferenceOnSparseAndDenseGraphs) {
+UTEST(PageRank, MatchesTheReferenceOnSparseAndDenseGraphs) {
     auto sparse = gg::BarabasiAlbert(60, 2).setSeed(1).build();
-    checkAllMethods(sparse);
+    checkAllMethods(utest_result, sparse);
     auto dense = gg::BarabasiAlbert(60, 2).setSeed(1).build<gsp::DenseGraph>();
-    checkAllMethods(dense);
+    checkAllMethods(utest_result, dense);
 }
 
-TEST(PageRank, HandlesNodesWithoutEdgesAndTinyGraphs) {
+UTEST(PageRank, HandlesNodesWithoutEdgesAndTinyGraphs) {
     auto isolated = gg::ErdosRenyi(40, 0.03).setSeed(3).build();
-    checkAllMethods(isolated);
+    checkAllMethods(utest_result, isolated);
     auto pair = gg::Path(2).build();
-    checkAllMethods(pair);
+    checkAllMethods(utest_result, pair);
 }

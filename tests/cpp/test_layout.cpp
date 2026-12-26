@@ -42,7 +42,7 @@ std::pair<double, double> pathStatistics(const Eigen::MatrixXd& p) {
 
 }  // namespace
 
-TEST(Layout, CircularPlacesNodesOnTheCircle) {
+UTEST(Layout, CircularPlacesNodesOnTheCircle) {
     const Eigen::MatrixXd p = gl::Circular().setDim(2).setRadius(2.0).compute(8, {});
     ASSERT_EQ(p.rows(), 8);
     ASSERT_EQ(p.cols(), 3);
@@ -54,7 +54,7 @@ TEST(Layout, CircularPlacesNodesOnTheCircle) {
     EXPECT_NEAR(p(2, 1), 2.0, 1e-12);  // a quarter of the way round
 }
 
-TEST(Layout, EmptyGraphGivesNoRows) {
+UTEST(Layout, EmptyGraphGivesNoRows) {
     EXPECT_EQ(gl::Spring().setDim(2).compute(0, {}).rows(), 0);
     EXPECT_EQ(gl::Circular().setDim(2).compute(0, {}).rows(), 0);
     EXPECT_EQ(gl::Random().setDim(2).compute(0, {}).rows(), 0);
@@ -63,7 +63,7 @@ TEST(Layout, EmptyGraphGivesNoRows) {
     EXPECT_TRUE(one.allFinite());
 }
 
-TEST(Layout, RandomIsUniformDeterministicAndSeeded) {
+UTEST(Layout, RandomIsUniformDeterministicAndSeeded) {
     const Eigen::MatrixXd a = gl::Random().setDim(2).setSeed(3).compute(200, {});
     const Eigen::MatrixXd b = gl::Random().setDim(2).setSeed(3).compute(200, {});
     const Eigen::MatrixXd c = gl::Random().setDim(2).setSeed(4).compute(200, {});
@@ -75,7 +75,7 @@ TEST(Layout, RandomIsUniformDeterministicAndSeeded) {
     EXPECT_GT(gl::Random().setDim(3).compute(200, {}).col(2).norm(), 0.0);
 }
 
-TEST(Layout, SpringHasTheRightShapeAndIsCenteredAndScaled) {
+UTEST(Layout, SpringHasTheRightShapeAndIsCenteredAndScaled) {
     const Eigen::MatrixXd p = gl::Spring().setDim(2).setScale(2.5).compute(30, pathEdges(30));
     ASSERT_EQ(p.rows(), 30);
     ASSERT_EQ(p.cols(), 3);
@@ -86,7 +86,7 @@ TEST(Layout, SpringHasTheRightShapeAndIsCenteredAndScaled) {
     EXPECT_NEAR(p.cwiseAbs().maxCoeff(), 2.5, 1e-12);
 }
 
-TEST(Layout, SpringIsDeterministicAndDependsOnTheSeed) {
+UTEST(Layout, SpringIsDeterministicAndDependsOnTheSeed) {
     const auto edges = pathEdges(40);
     const Eigen::MatrixXd a = gl::Spring().setDim(2).setSeed(1).compute(40, edges);
     const Eigen::MatrixXd b = gl::Spring().setDim(2).setSeed(1).compute(40, edges);
@@ -95,20 +95,20 @@ TEST(Layout, SpringIsDeterministicAndDependsOnTheSeed) {
     EXPECT_GT((a - c).norm(), 1e-6);
 }
 
-TEST(Layout, SpringKeepsNeighboursCloserThanStrangers) {
+UTEST(Layout, SpringKeepsNeighboursCloserThanStrangers) {
     for (std::uint64_t seed : {0u, 1u, 2u}) {
         const auto [edge, all] = pathStatistics(gl::Spring().setDim(2).setSeed(seed).setIterations(200).compute(25, pathEdges(25)));
-        EXPECT_LT(edge, 0.5 * all) << "seed " << seed;
+        EXPECT_LT_MSG(edge, 0.5 * all, message("seed ", seed).c_str());
     }
 }
 
-TEST(Layout, SpringInThreeDimensionsUsesTheZColumn) {
+UTEST(Layout, SpringInThreeDimensionsUsesTheZColumn) {
     const Eigen::MatrixXd p = gl::Spring().setDim(3).compute(30, pathEdges(30));
     EXPECT_GT(p.col(2).norm(), 1e-3);
     EXPECT_TRUE(p.allFinite());
 }
 
-TEST(Layout, SpringWithZeroIterationsReturnsTheScaledStart) {
+UTEST(Layout, SpringWithZeroIterationsReturnsTheScaledStart) {
     Eigen::MatrixXd start(4, 2);
     start << 0, 0, 2, 0, 2, 2, 0, 2;
     const Eigen::MatrixXd p = gl::Spring().setDim(2).setInitial(start).setIterations(0).compute(4, pathEdges(4));
@@ -117,7 +117,7 @@ TEST(Layout, SpringWithZeroIterationsReturnsTheScaledStart) {
     EXPECT_NEAR(p(2, 1), 1.0, 1e-12);
 }
 
-TEST(Layout, SpringFixedNodesDoNotMove) {
+UTEST(Layout, SpringFixedNodesDoNotMove) {
     Eigen::MatrixXd start = Eigen::MatrixXd::Random(20, 2);
     const Eigen::MatrixXd p = gl::Spring().setDim(2).setInitial(start).setFixed({0, 7}).compute(20, pathEdges(20));
     EXPECT_EQ(p.row(0).head(2), start.row(0));
@@ -125,26 +125,26 @@ TEST(Layout, SpringFixedNodesDoNotMove) {
     EXPECT_GT((p.row(5).head(2) - start.row(5)).norm(), 0.0);
 }
 
-TEST(Layout, EdgeListIsTreatedAsUndirectedAndTolerant) {
+UTEST(Layout, EdgeListIsTreatedAsUndirectedAndTolerant) {
     const gl::EdgeList once = {{0, 1, 1.0}, {1, 2, 1.0}};
     const gl::EdgeList messy = {{1, 0, 1.0}, {0, 1, 1.0}, {2, 1, 1.0}, {1, 1, 5.0}};  // mirrored, repeated, a loop
     EXPECT_EQ(gl::Spring().setDim(2).compute(3, once), gl::Spring().setDim(2).compute(3, messy));
 }
 
-TEST(Layout, InvalidArgumentsThrow) {
-    EXPECT_THROW(gl::Spring().setDim(2).setIterations(-1), std::invalid_argument);
-    EXPECT_THROW(gl::Spring().setDim(2).setK(-1.0), std::invalid_argument);
-    EXPECT_THROW(gl::Spring().setDim(2).setScale(0.0), std::invalid_argument);
-    EXPECT_THROW(gl::Spring().setDim(2).setThreshold(-1.0), std::invalid_argument);
-    EXPECT_THROW(gl::Circular().setDim(2).setRadius(-1.0), std::invalid_argument);
-    EXPECT_THROW(gl::Spring().setDim(2).compute(3, {{0, 5, 1.0}}), std::invalid_argument);
-    EXPECT_THROW(gl::Spring().setDim(2).setFixed({0}).compute(3, {}), std::invalid_argument);            // no start positions
-    EXPECT_THROW(gl::Spring().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
+UTEST(Layout, InvalidArgumentsThrow) {
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).setIterations(-1), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).setK(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).setScale(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).setThreshold(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Circular().setDim(2).setRadius(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).compute(3, {{0, 5, 1.0}}), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).setFixed({0}).compute(3, {}), std::invalid_argument);            // no start positions
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
     Eigen::MatrixXd start = Eigen::MatrixXd::Zero(3, 2);
-    EXPECT_THROW(gl::Spring().setDim(2).setInitial(start).setFixed({3}).compute(3, {}), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Spring().setDim(2).setInitial(start).setFixed({3}).compute(3, {}), std::invalid_argument);
 }
 
-TEST(Layout, ComputeOnAGraphMatchesComputeOnItsEdges) {
+UTEST(Layout, ComputeOnAGraphMatchesComputeOnItsEdges) {
     const auto g = gg::ErdosRenyi(60, 0.1).setSeed(5).build();
     const gl::Spring spring = gl::Spring().setDim(2).setSeed(9);
     gl::EdgeList edges;
@@ -171,7 +171,7 @@ void forEachLayout(F&& check) {
 
 }  // namespace
 
-TEST(LayoutDimensions, TheDefaultIsAutomaticWhichMeansThreeDimensions) {
+UTEST(LayoutDimensions, TheDefaultIsAutomaticWhichMeansThreeDimensions) {
     const auto edges = pathEdges(40);
     forEachLayout([&](auto layout) {
         EXPECT_EQ(layout.dim(), 0);
@@ -195,15 +195,15 @@ TEST(LayoutDimensions, TheDefaultIsAutomaticWhichMeansThreeDimensions) {
     });
 }
 
-TEST(LayoutDimensions, OnlyZeroTwoAndThreeAreDimensions) {
-    forEachLayout([](auto layout) {
-        EXPECT_THROW(layout.setDim(1), std::invalid_argument);
-        EXPECT_THROW(layout.setDim(4), std::invalid_argument);
-        EXPECT_THROW(layout.setDim(-3), std::invalid_argument);
+UTEST(LayoutDimensions, OnlyZeroTwoAndThreeAreDimensions) {
+    forEachLayout([&](auto layout) {
+        EXPECT_EXCEPTION(layout.setDim(1), std::invalid_argument);
+        EXPECT_EXCEPTION(layout.setDim(4), std::invalid_argument);
+        EXPECT_EXCEPTION(layout.setDim(-3), std::invalid_argument);
     });
 }
 
-TEST(LayoutDimensions, ThreeDimensionalLayoutsAreDeterministic) {
+UTEST(LayoutDimensions, ThreeDimensionalLayoutsAreDeterministic) {
     const auto edges = pathEdges(40);
     forEachLayout([&](auto layout) {
         layout.setDim(3);
@@ -211,7 +211,7 @@ TEST(LayoutDimensions, ThreeDimensionalLayoutsAreDeterministic) {
     });
 }
 
-TEST(LayoutDimensions, CircularAndShellUseSpheresInThreeDimensions) {
+UTEST(LayoutDimensions, CircularAndShellUseSpheresInThreeDimensions) {
     const Eigen::MatrixXd c = gl::Circular().setDim(3).setRadius(3.0).compute(50, {});
     for (int i = 0; i < 50; ++i) EXPECT_NEAR(c.row(i).norm(), 3.0, 1e-12);
     EXPECT_GT(c(0, 2), 2.9);   // from the north pole ...
@@ -241,7 +241,7 @@ std::vector<int> degreesOf(const gsp::BaseGraph& g) {
 
 }  // namespace
 
-TEST(LayoutShell, HubsLieInsideAndTheOutermostRingHasTheRadius) {
+UTEST(LayoutShell, HubsLieInsideAndTheOutermostRingHasTheRadius) {
     const auto g = gg::BarabasiAlbert(300, 2).setSeed(1).build();
     const std::vector<int> degree = degreesOf(g);
     const Eigen::MatrixXd p = gl::Shell().setDim(2).setRadius(2.0).compute(g);
@@ -255,7 +255,7 @@ TEST(LayoutShell, HubsLieInsideAndTheOutermostRingHasTheRadius) {
     EXPECT_NEAR(widest, 2.0, 1e-12);
 }
 
-TEST(LayoutShell, ARegularGraphIsOneRingAndSetShellsCutsInRings) {
+UTEST(LayoutShell, ARegularGraphIsOneRingAndSetShellsCutsInRings) {
     gl::EdgeList cycle = pathEdges(12);
     cycle.emplace_back(11, 0, 1.0);
     const Eigen::MatrixXd one = gl::Shell().setDim(2).compute(12, cycle);
@@ -269,13 +269,13 @@ TEST(LayoutShell, ARegularGraphIsOneRingAndSetShellsCutsInRings) {
 
 // --- Radial ----------------------------------------------------------------------------------------------------
 
-TEST(LayoutRadial, ThePathFromTheRootLiesOnRingsOfEqualSpacing) {
+UTEST(LayoutRadial, ThePathFromTheRootLiesOnRingsOfEqualSpacing) {
     const Eigen::MatrixXd p = gl::Radial().setDim(2).setRoot(0).setRadius(5.0).compute(6, pathEdges(6));
     EXPECT_NEAR(p.row(0).norm(), 0.0, 1e-12);
     for (int i = 0; i < 6; ++i) EXPECT_NEAR(p.row(i).norm(), i, 1e-12);  // 5.0 / 5 rings = 1 per ring
 }
 
-TEST(LayoutRadial, TheDefaultRootIsTheBiggestHubAndSiblingsGetDistinctAngles) {
+UTEST(LayoutRadial, TheDefaultRootIsTheBiggestHubAndSiblingsGetDistinctAngles) {
     gl::EdgeList star;
     for (int leaf = 1; leaf <= 8; ++leaf) star.emplace_back(0, leaf, 1.0);
     const Eigen::MatrixXd p = gl::Radial().setDim(2).compute(9, star);
@@ -291,7 +291,7 @@ TEST(LayoutRadial, TheDefaultRootIsTheBiggestHubAndSiblingsGetDistinctAngles) {
     EXPECT_NEAR(q.row(5).norm(), 1.0, 1e-12);
 }
 
-TEST(LayoutRadial, NodesTheRootCannotReachLieOnTheOutermostRing) {
+UTEST(LayoutRadial, NodesTheRootCannotReachLieOnTheOutermostRing) {
     const gl::EdgeList path = {{0, 1, 1.0}, {1, 2, 1.0}};
     const Eigen::MatrixXd p = gl::Radial().setDim(2).compute(5, path);  // 3 and 4 are isolated; the root is node 1
     EXPECT_NEAR(p.row(1).norm(), 0.0, 1e-12);
@@ -301,26 +301,26 @@ TEST(LayoutRadial, NodesTheRootCannotReachLieOnTheOutermostRing) {
     EXPECT_GT(distance(p, 3, 4), 0.1);
 }
 
-TEST(LayoutRadial, ThreeDimensionalRingsAreSpheres) {
+UTEST(LayoutRadial, ThreeDimensionalRingsAreSpheres) {
     const Eigen::MatrixXd p = gl::Radial().setRoot(0).setDim(3).setRadius(5.0).compute(6, pathEdges(6));
     for (int i = 0; i < 6; ++i) EXPECT_NEAR(p.row(i).norm(), i, 1e-12);
     const auto g = gg::BarabasiAlbert(200, 2).setSeed(3).build();
     const Eigen::MatrixXd q = gl::Radial().setDim(3).compute(g);
     ASSERT_TRUE(q.allFinite());
     for (int u = 0; u < 200; ++u)
-        for (int v = u + 1; v < 200; ++v) ASSERT_GT(distance(q, u, v), 1e-9) << u << " " << v;  // no two nodes coincide
+        for (int v = u + 1; v < 200; ++v) ASSERT_GT_MSG(distance(q, u, v), 1e-9, message(u, " ", v).c_str());  // no two nodes coincide
 }
 
-TEST(LayoutRadial, ARootOutsideTheGraphThrows) {
-    EXPECT_THROW(gl::Radial().setDim(2).setRoot(9).compute(5, pathEdges(5)), std::invalid_argument);
-    EXPECT_THROW(gl::Radial().setDim(2).setRadius(0.0), std::invalid_argument);
-    EXPECT_THROW(gl::Shell().setDim(2).setShells(-1), std::invalid_argument);
-    EXPECT_THROW(gl::Shell().setDim(2).setRadius(-1.0), std::invalid_argument);
+UTEST(LayoutRadial, ARootOutsideTheGraphThrows) {
+    EXPECT_EXCEPTION(gl::Radial().setDim(2).setRoot(9).compute(5, pathEdges(5)), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Radial().setDim(2).setRadius(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Shell().setDim(2).setShells(-1), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Shell().setDim(2).setRadius(-1.0), std::invalid_argument);
 }
 
 // --- Stress ----------------------------------------------------------------------------------------------------
 
-TEST(LayoutStress, APathBecomesAStraightLineWithEvenSteps) {
+UTEST(LayoutStress, APathBecomesAStraightLineWithEvenSteps) {
     const Eigen::MatrixXd p = gl::Stress().setDim(2).compute(20, pathEdges(20));
     double lo = 1e9, hi = 0.0, mean = 0.0;
     for (int i = 0; i + 1 < 20; ++i) {
@@ -333,7 +333,7 @@ TEST(LayoutStress, APathBecomesAStraightLineWithEvenSteps) {
     EXPECT_NEAR(distance(p, 0, 19), 19.0 * mean, 0.1 * 19.0 * mean);
 }
 
-TEST(LayoutStress, ADisconnectedGraphStaysFiniteAndTheComponentsApart) {
+UTEST(LayoutStress, ADisconnectedGraphStaysFiniteAndTheComponentsApart) {
     gl::EdgeList two = pathEdges(5);
     for (int i = 5; i + 1 < 10; ++i) two.emplace_back(i, i + 1, 1.0);
     const Eigen::MatrixXd p = gl::Stress().setDim(2).compute(10, two);
@@ -341,7 +341,7 @@ TEST(LayoutStress, ADisconnectedGraphStaysFiniteAndTheComponentsApart) {
     EXPECT_GT(distance(p, 0, 9), distance(p, 0, 4));
 }
 
-TEST(LayoutStress, IsDeterministicAndHonoursItsOptions) {
+UTEST(LayoutStress, IsDeterministicAndHonoursItsOptions) {
     const auto edges = pathEdges(15);
     EXPECT_EQ(gl::Stress().setDim(2).setSeed(1).compute(15, edges), gl::Stress().setDim(2).setSeed(1).compute(15, edges));
     EXPECT_GT((gl::Stress().setDim(2).setSeed(1).compute(15, edges) - gl::Stress().setDim(2).setSeed(2).compute(15, edges)).norm(), 0.0);
@@ -354,15 +354,15 @@ TEST(LayoutStress, IsDeterministicAndHonoursItsOptions) {
     const Eigen::MatrixXd p = gl::Stress().setDim(2).setInitial(start).setIterations(0).compute(3, pathEdges(3));
     EXPECT_NEAR(p(0, 0), -1.0, 1e-12);
     EXPECT_NEAR(p(2, 0), 1.0, 1e-12);
-    EXPECT_THROW(gl::Stress().setDim(2).setIterations(-1), std::invalid_argument);
-    EXPECT_THROW(gl::Stress().setDim(2).setTolerance(-1.0), std::invalid_argument);
-    EXPECT_THROW(gl::Stress().setDim(2).setScale(0.0), std::invalid_argument);
-    EXPECT_THROW(gl::Stress().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Stress().setDim(2).setIterations(-1), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Stress().setDim(2).setTolerance(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Stress().setDim(2).setScale(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Stress().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
 }
 
 // --- ForceAtlas2 -----------------------------------------------------------------------------------------------
 
-TEST(LayoutForceAtlas2, HasTheRightShapeIsDeterministicAndDependsOnTheSeed) {
+UTEST(LayoutForceAtlas2, HasTheRightShapeIsDeterministicAndDependsOnTheSeed) {
     const auto edges = pathEdges(40);
     const Eigen::MatrixXd a = gl::ForceAtlas2().setDim(2).setSeed(1).compute(40, edges);
     ASSERT_EQ(a.rows(), 40);
@@ -375,24 +375,24 @@ TEST(LayoutForceAtlas2, HasTheRightShapeIsDeterministicAndDependsOnTheSeed) {
     EXPECT_EQ(gl::ForceAtlas2().setDim(2).compute(0, {}).rows(), 0);
 }
 
-TEST(LayoutForceAtlas2, KeepsNeighboursCloserThanStrangers) {
+UTEST(LayoutForceAtlas2, KeepsNeighboursCloserThanStrangers) {
     for (std::uint64_t seed : {0u, 1u, 2u}) {
         const auto [edge, all] = pathStatistics(gl::ForceAtlas2().setDim(2).setSeed(seed).compute(25, pathEdges(25)));
-        EXPECT_LT(edge, 0.5 * all) << "seed " << seed;
+        EXPECT_LT_MSG(edge, 0.5 * all, message("seed ", seed).c_str());
     }
 }
 
-TEST(LayoutForceAtlas2, BarnesHutAgreesWithTheExactRepulsion) {
+UTEST(LayoutForceAtlas2, BarnesHutAgreesWithTheExactRepulsion) {
     const auto g = gg::BarabasiAlbert(300, 2).setSeed(1).build();
     for (int dims = 2; dims <= 3; ++dims) {
         const bool flat = dims == 2;
         const Eigen::MatrixXd exact = gl::ForceAtlas2().setDim(flat ? 2 : 3).setTheta(0.0).setIterations(1).compute(g);
         const Eigen::MatrixXd tree = gl::ForceAtlas2().setDim(flat ? 2 : 3).setTheta(0.3).setIterations(1).compute(g);
-        EXPECT_LT((exact - tree).cwiseAbs().maxCoeff(), 0.02) << dims << "D";
+        EXPECT_LT_MSG((exact - tree).cwiseAbs().maxCoeff(), 0.02, message(dims, "D").c_str());
     }
 }
 
-TEST(LayoutForceAtlas2, HubsEndUpNearTheCentreOfAScaleFreeGraph) {
+UTEST(LayoutForceAtlas2, HubsEndUpNearTheCentreOfAScaleFreeGraph) {
     const auto g = gg::BarabasiAlbert(200, 2).setSeed(1).build();
     const std::vector<int> degree = degreesOf(g);
     const Eigen::MatrixXd p = gl::ForceAtlas2().setDim(2).compute(g);
@@ -403,24 +403,24 @@ TEST(LayoutForceAtlas2, HubsEndUpNearTheCentreOfAScaleFreeGraph) {
     EXPECT_LT(p.row(hub).norm(), radius[100]);
 }
 
-TEST(LayoutForceAtlas2, OptionsChangeTheResultAndBadOnesThrow) {
+UTEST(LayoutForceAtlas2, OptionsChangeTheResultAndBadOnesThrow) {
     const auto edges = pathEdges(30);
     const Eigen::MatrixXd base = gl::ForceAtlas2().setDim(2).compute(30, edges);
     EXPECT_GT((base - gl::ForceAtlas2().setDim(2).setLinLog(true).compute(30, edges)).norm(), 1e-6);
     EXPECT_GT((base - gl::ForceAtlas2().setDim(2).setStrongGravity(true).compute(30, edges)).norm(), 1e-6);
     EXPECT_GT((base - gl::ForceAtlas2().setDim(2).setScalingRatio(10.0).compute(30, edges)).norm(), 1e-6);
     EXPECT_TRUE(gl::ForceAtlas2().setDim(2).setGravity(0.0).compute(30, edges).allFinite());
-    EXPECT_THROW(gl::ForceAtlas2().setDim(2).setIterations(-1), std::invalid_argument);
-    EXPECT_THROW(gl::ForceAtlas2().setDim(2).setScalingRatio(0.0), std::invalid_argument);
-    EXPECT_THROW(gl::ForceAtlas2().setDim(2).setGravity(-1.0), std::invalid_argument);
-    EXPECT_THROW(gl::ForceAtlas2().setDim(2).setEdgeWeightInfluence(-1.0), std::invalid_argument);
-    EXPECT_THROW(gl::ForceAtlas2().setDim(2).setTheta(-1.0), std::invalid_argument);
-    EXPECT_THROW(gl::ForceAtlas2().setDim(2).setScale(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::ForceAtlas2().setDim(2).setIterations(-1), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::ForceAtlas2().setDim(2).setScalingRatio(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::ForceAtlas2().setDim(2).setGravity(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::ForceAtlas2().setDim(2).setEdgeWeightInfluence(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::ForceAtlas2().setDim(2).setTheta(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::ForceAtlas2().setDim(2).setScale(0.0), std::invalid_argument);
 }
 
 // --- generators ------------------------------------------------------------------------------------------------
 
-TEST(LayoutGenerators, SetLayoutGivesAGeneratorWithoutCoordinatesTheLayout) {
+UTEST(LayoutGenerators, SetLayoutGivesAGeneratorWithoutCoordinatesTheLayout) {
     const auto plain = gg::ErdosRenyi(80, 0.05).setSeed(2).clearLayout().build();
     EXPECT_NE(plain.coords().rows(), 80);  // no natural layout
 
@@ -430,7 +430,7 @@ TEST(LayoutGenerators, SetLayoutGivesAGeneratorWithoutCoordinatesTheLayout) {
     EXPECT_EQ(Eigen::MatrixXd(g.coords()), gl::Spring().setDim(2).setSeed(4).compute(g));
 }
 
-TEST(LayoutGenerators, SetLayoutReplacesTheNaturalLayoutAndClearLayoutDropsIt) {
+UTEST(LayoutGenerators, SetLayoutReplacesTheNaturalLayoutAndClearLayoutDropsIt) {
     const auto natural = gg::Complete(6).build();
     ASSERT_EQ(natural.coords().rows(), 6);
 
@@ -445,8 +445,8 @@ TEST(LayoutGenerators, SetLayoutReplacesTheNaturalLayoutAndClearLayoutDropsIt) {
     EXPECT_NE(gg::Complete(6).setLayout(gl::Circular().setDim(2)).clearLayout().build().coords().rows(), 6);
 }
 
-TEST(LayoutGenerators, EveryLayoutWorksAsAGeneratorOption) {
-    forEachLayout([](auto layout) {
+UTEST(LayoutGenerators, EveryLayoutWorksAsAGeneratorOption) {
+    forEachLayout([&](auto layout) {
         layout.setDim(3);
         const auto g = gg::BarabasiAlbert(60, 2).setSeed(1).setLayout(layout).build();
         ASSERT_EQ(g.coords().rows(), 60);
@@ -454,7 +454,7 @@ TEST(LayoutGenerators, EveryLayoutWorksAsAGeneratorOption) {
     });
 }
 
-TEST(LayoutGenerators, ALayoutSurvivesCopyingTheGeneratorAndDenseBuilds) {
+UTEST(LayoutGenerators, ALayoutSurvivesCopyingTheGeneratorAndDenseBuilds) {
     gg::ErdosRenyi a(50, 0.1);
     a.setSeed(1);
     a.setLayout(gl::Spring().setDim(2));
@@ -465,7 +465,7 @@ TEST(LayoutGenerators, ALayoutSurvivesCopyingTheGeneratorAndDenseBuilds) {
 
 // --- Auto ------------------------------------------------------------------------------------------------------
 
-TEST(LayoutAuto, GeneratorsWithoutANaturalLayoutChooseOneByDefault) {
+UTEST(LayoutAuto, GeneratorsWithoutANaturalLayoutChooseOneByDefault) {
     // the layout is computed with the seed of the generator, in 3D (automatic dimension)
     const auto er = gg::ErdosRenyi(80, 0.05).setSeed(2).build();
     ASSERT_EQ(er.coords().rows(), 80);
@@ -485,7 +485,7 @@ TEST(LayoutAuto, GeneratorsWithoutANaturalLayoutChooseOneByDefault) {
     EXPECT_EQ(Eigen::MatrixXd(tree.coords()), gl::Radial().compute(tree));
 }
 
-TEST(LayoutAuto, SetLayoutAutoSetsTheDimensionAndTheSeed) {
+UTEST(LayoutAuto, SetLayoutAutoSetsTheDimensionAndTheSeed) {
     const auto flat = gg::ErdosRenyi(80, 0.05).setSeed(2).setLayout(gl::Auto().setDim(2)).build();
     ASSERT_EQ(flat.coords().rows(), 80);
     EXPECT_EQ(flat.coords().col(2).norm(), 0.0);
@@ -499,15 +499,14 @@ TEST(LayoutAuto, SetLayoutAutoSetsTheDimensionAndTheSeed) {
     EXPECT_EQ(Eigen::MatrixXd(seeded.weights()), Eigen::MatrixXd(flat.weights()));
 }
 
-TEST(LayoutAuto, FamiliesWithANaturalLayoutKeepIt) {
+UTEST(LayoutAuto, FamiliesWithANaturalLayoutKeepIt) {
     const Eigen::MatrixXd natural = gg::Grid2d(4, 5).build().coords();
     ASSERT_EQ(natural.rows(), 20);
     EXPECT_EQ(Eigen::MatrixXd(gg::Grid2d(4, 5).setLayout(gl::Auto().setDim(3)).build().coords()), natural);
-    EXPECT_EQ(Eigen::MatrixXd(gg::WattsStrogatz(30, 4, 0.1).setSeed(1).build().coords()),
-              Eigen::MatrixXd(gg::WattsStrogatz(30, 4, 0.1).setSeed(1).setLayout(gl::Auto()).build().coords()));
+    EXPECT_EQ(Eigen::MatrixXd(gg::WattsStrogatz(30, 4, 0.1).setSeed(1).build().coords()), Eigen::MatrixXd(gg::WattsStrogatz(30, 4, 0.1).setSeed(1).setLayout(gl::Auto()).build().coords()));
 }
 
-TEST(LayoutAuto, ClearLayoutDropsItAndSetLayoutAutoBringsItBack) {
+UTEST(LayoutAuto, ClearLayoutDropsItAndSetLayoutAutoBringsItBack) {
     EXPECT_NE(gg::ErdosRenyi(40, 0.1).clearLayout().build().coords().rows(), 40);
     EXPECT_EQ(gg::ErdosRenyi(40, 0.1).clearLayout().setLayout(gl::Auto()).build().coords().rows(), 40);
     EXPECT_NE(gg::ErdosRenyi(40, 0.1).setLayout(gl::Auto()).clearLayout().build().coords().rows(), 40);
@@ -516,7 +515,7 @@ TEST(LayoutAuto, ClearLayoutDropsItAndSetLayoutAutoBringsItBack) {
     EXPECT_EQ(Eigen::MatrixXd(g.coords()), gl::Spring().setDim(2).compute(g));
 }
 
-TEST(LayoutAuto, ABigGraphHasNoDefaultLayoutButAnExplicitAutoStillLaysItOut) {
+UTEST(LayoutAuto, ABigGraphHasNoDefaultLayoutButAnExplicitAutoStillLaysItOut) {
     constexpr std::uint32_t limit = gl::Auto::maxSpringNodes();
     const auto big = static_cast<Eigen::Index>(limit + 1);
     EXPECT_NE(gg::RandomTree(limit + 1).setSeed(1).build().coords().rows(), big);
@@ -524,7 +523,7 @@ TEST(LayoutAuto, ABigGraphHasNoDefaultLayoutButAnExplicitAutoStillLaysItOut) {
     EXPECT_EQ(gg::RandomTree(limit).setSeed(1).build().coords().rows(), static_cast<Eigen::Index>(limit));
 }
 
-TEST(LayoutAuto, StandaloneItGuessesFromTheShapeOfTheGraph) {
+UTEST(LayoutAuto, StandaloneItGuessesFromTheShapeOfTheGraph) {
     const auto tree = gg::RandomTree(60).setSeed(2).clearLayout().build();
     EXPECT_EQ(gl::Auto().compute(tree), gl::Radial().compute(tree));
 
@@ -544,10 +543,10 @@ TEST(LayoutAuto, StandaloneItGuessesFromTheShapeOfTheGraph) {
     EXPECT_TRUE(one.allFinite());
 }
 
-TEST(LayoutAuto, DimensionsAndSettersFollowTheOtherLayouts) {
+UTEST(LayoutAuto, DimensionsAndSettersFollowTheOtherLayouts) {
     EXPECT_EQ(gl::Auto().dim(), 0);
     EXPECT_EQ(gl::Auto().effectiveDim(), 3);
-    EXPECT_THROW(gl::Auto().setDim(1), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Auto().setDim(1), std::invalid_argument);
     EXPECT_FALSE(gl::Auto().hasSeed());
     EXPECT_EQ(gl::Auto().seedOr(5), 5u);
     EXPECT_EQ(gl::Auto().setSeed(0).seedOr(5), 0u);
@@ -582,7 +581,7 @@ double fullStress(const gsp::BaseGraph& graph, const Eigen::MatrixXd& x) {
 
 }  // namespace
 
-TEST(LayoutSparseStress, IsCloseToTheFullStressLayout) {
+UTEST(LayoutSparseStress, IsCloseToTheFullStressLayout) {
     const auto grid = gg::Grid2d(20, 20).build();
     const auto tree = gg::RandomTree(400).setSeed(1).clearLayout().build();
     const auto ba = gg::BarabasiAlbert(400, 2).setSeed(1).clearLayout().build();
@@ -596,21 +595,21 @@ TEST(LayoutSparseStress, IsCloseToTheFullStressLayout) {
     }
 }
 
-TEST(LayoutSparseStress, HandlesSmallDisconnectedAndBigGraphs) {
+UTEST(LayoutSparseStress, HandlesSmallDisconnectedAndBigGraphs) {
     EXPECT_EQ(gl::SparseStress().compute(0, {}).rows(), 0);
     EXPECT_EQ(gl::SparseStress().compute(1, {}).rows(), 1);
     EXPECT_TRUE(gl::SparseStress().compute(5, {}).allFinite());
     EXPECT_TRUE(gl::SparseStress().setPivots(2).compute(300, {}).allFinite());
     const auto ring = gg::Ring(20000).clearLayout().build();
     EXPECT_TRUE(gl::SparseStress().setIterations(5).compute(ring).allFinite());
-    EXPECT_THROW(gl::SparseStress().setPivots(-1), std::invalid_argument);
-    EXPECT_THROW(gl::SparseStress().setIterations(-1), std::invalid_argument);
-    EXPECT_THROW(gl::SparseStress().setScale(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::SparseStress().setPivots(-1), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::SparseStress().setIterations(-1), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::SparseStress().setScale(0.0), std::invalid_argument);
 }
 
 // --- Spring with Barnes-Hut ------------------------------------------------------------------------------------
 
-TEST(LayoutSpringTheta, TheDefaultApproximationIsAsGoodAsTheExactRepulsion) {
+UTEST(LayoutSpringTheta, TheDefaultApproximationIsAsGoodAsTheExactRepulsion) {
     EXPECT_EQ(gl::Spring().theta(), 1.2);
     const auto grid = gg::Grid2d(20, 20).build();
     const double exact = fullStress(grid, gl::Spring().setDim(2).setTheta(0).compute(grid));
@@ -618,14 +617,14 @@ TEST(LayoutSpringTheta, TheDefaultApproximationIsAsGoodAsTheExactRepulsion) {
     EXPECT_LT(fast, 1.2 * exact + 0.01);
 }
 
-TEST(LayoutSpringTheta, IsDeterministicAndValidated) {
+UTEST(LayoutSpringTheta, IsDeterministicAndValidated) {
     const auto edges = pathEdges(300);
     for (int dim : {2, 3}) EXPECT_EQ(gl::Spring().setDim(dim).compute(300, edges), gl::Spring().setDim(dim).compute(300, edges));
     EXPECT_TRUE(gl::Spring().setTheta(0.5).compute(300, {}).allFinite());
-    EXPECT_THROW(gl::Spring().setTheta(-1.0), std::invalid_argument);
+    EXPECT_EXCEPTION(gl::Spring().setTheta(-1.0), std::invalid_argument);
 }
 
-TEST(LayoutThreads, TheCoordinatesDoNotDependOnTheNumberOfThreads) {
+UTEST(LayoutThreads, TheCoordinatesDoNotDependOnTheNumberOfThreads) {
     const auto g = gg::BarabasiAlbert(1500, 2).setSeed(1).clearLayout().build();
     const auto check = [&](const gl::Layout& layout) {
         Eigen::MatrixXd one, four;
@@ -646,14 +645,14 @@ TEST(LayoutThreads, TheCoordinatesDoNotDependOnTheNumberOfThreads) {
     check(gl::ForceAtlas2().setDim(2).setIterations(10));
 }
 
-TEST(LayoutAuto, BigGraphsGetSparseStressFromGeneratorsAndStandalone) {
+UTEST(LayoutAuto, BigGraphsGetSparseStressFromGeneratorsAndStandalone) {
     const std::uint32_t n = gl::Auto::maxForceAtlasNodes() + 1;
     const auto ba = gg::BarabasiAlbert(n, 2).setSeed(4).setLayout(gl::Auto().setDim(2)).build();
     EXPECT_EQ(Eigen::MatrixXd(ba.coords()), gl::SparseStress().setDim(2).setSeed(4).compute(ba));
     EXPECT_EQ(gl::Auto().setDim(2).setSeed(4).compute(ba), Eigen::MatrixXd(ba.coords()));
 }
 
-TEST(GeneratorsEdgeGraph, BuildsTheSameGraphWithoutAMatrix) {
+UTEST(GeneratorsEdgeGraph, BuildsTheSameGraphWithoutAMatrix) {
     auto generator = gg::BarabasiAlbert(80, 2);
     generator.setSeed(3);
     const auto sparse = generator.build();
@@ -665,7 +664,7 @@ TEST(GeneratorsEdgeGraph, BuildsTheSameGraphWithoutAMatrix) {
     EXPECT_EQ(gg::Ring(0).build<gsp::EdgeGraph>().numNodes(), 0u);
 }
 
-TEST(LayoutComponents, AnIsolatedNodeStaysCloseToTheRest) {
+UTEST(LayoutComponents, AnIsolatedNodeStaysCloseToTheRest) {
     // a ring of 30 nodes and one node without edges
     gl::EdgeList edges;
     for (int i = 0; i < 30; ++i) edges.emplace_back(i, (i + 1) % 30, 1.0);
@@ -686,7 +685,7 @@ TEST(LayoutComponents, AnIsolatedNodeStaysCloseToTheRest) {
     check(gl::SparseStress().setDim(2));
 }
 
-TEST(LayoutComponents, NodesWithoutEdgesDoNotOverlap) {
+UTEST(LayoutComponents, NodesWithoutEdgesDoNotOverlap) {
     const Eigen::MatrixXd x = gl::Spring().setDim(2).compute(9, gl::EdgeList{});
     for (int i = 0; i < 9; ++i)
         for (int j = i + 1; j < 9; ++j) EXPECT_GT((x.row(i) - x.row(j)).norm(), 0.1);

@@ -35,25 +35,20 @@ G makeGraph() {
 template <class G>
 double weightAt(const G& g, uint32_t i, uint32_t j) { return Eigen::MatrixXd(g.weights())(i, j); }
 
-template <class G>
-class EdgeRefTest : public ::testing::Test {};
-using GraphTypes = ::testing::Types<gsp::SparseGraph, gsp::DenseGraph>;
-TYPED_TEST_SUITE(EdgeRefTest, GraphTypes);
-
 } // namespace
 
-TEST(EdgeValue, IsAPlainValueUnrelatedToAnyGraph) {
+UTEST(EdgeValue, IsAPlainValueUnrelatedToAnyGraph) {
     gsp::Edge e(1, 2, 3.0);
     EXPECT_TRUE(e.isDetached());
     e = 4.0;
     e += 1.0;
     e *= 2.0;
-    EXPECT_DOUBLE_EQ(e.weight(), 10.0);
+    EXPECT_NEAR(e.weight(), 10.0, ulps(10.0));
     EXPECT_EQ(e.source(), 1u);
     EXPECT_EQ(e.target(), 2u);
 
     const gsp::Edge copy = e;   // copyable
-    EXPECT_DOUBLE_EQ(copy.weight(), 10.0);
+    EXPECT_NEAR(copy.weight(), 10.0, ulps(10.0));
 
     std::vector<gsp::Edge> v;
     v.emplace_back(0, 1, 1.0);
@@ -61,7 +56,8 @@ TEST(EdgeValue, IsAPlainValueUnrelatedToAnyGraph) {
     EXPECT_EQ(v.size(), 2u);
 }
 
-TYPED_TEST(EdgeRefTest, NonConstGeneratorHandsOutWriteThroughHandles) {
+template <class TypeParam>
+static void EdgeRefTest_NonConstGeneratorHandsOutWriteThroughHandles(int* utest_result) {
     auto g = makeGraph<TypeParam>();
     auto gen = g.iterEdges();
     auto e = gen.next();
@@ -70,10 +66,13 @@ TYPED_TEST(EdgeRefTest, NonConstGeneratorHandsOutWriteThroughHandles) {
 
     const double before = e->weight();
     *e = before + 10.0;
-    EXPECT_DOUBLE_EQ(weightAt(g, e->source(), e->target()), before + 10.0);
+    EXPECT_NEAR(weightAt(g, e->source(), e->target()), before + 10.0, ulps(before + 10.0));
 }
+UTEST(EdgeRefTest, NonConstGeneratorHandsOutWriteThroughHandles_SparseGraph) { EdgeRefTest_NonConstGeneratorHandsOutWriteThroughHandles<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeRefTest, NonConstGeneratorHandsOutWriteThroughHandles_DenseGraph) { EdgeRefTest_NonConstGeneratorHandsOutWriteThroughHandles<gsp::DenseGraph>(utest_result); }
 
-TYPED_TEST(EdgeRefTest, WritingThroughABaseReferenceReachesTheGraph) {
+template <class TypeParam>
+static void EdgeRefTest_WritingThroughABaseReferenceReachesTheGraph(int* utest_result) {
     auto g = makeGraph<TypeParam>();
     auto gen = g.iterEdges();
     auto e = gen.next();
@@ -82,11 +81,14 @@ TYPED_TEST(EdgeRefTest, WritingThroughABaseReferenceReachesTheGraph) {
 
     bump(*e);   // an Edge& that really is an EdgeRef: setWeight is virtual
 
-    EXPECT_DOUBLE_EQ(weightAt(g, e->source(), e->target()), before + 1.0);
-    EXPECT_DOUBLE_EQ(e->weight(), before + 1.0);
+    EXPECT_NEAR(weightAt(g, e->source(), e->target()), before + 1.0, ulps(before + 1.0));
+    EXPECT_NEAR(e->weight(), before + 1.0, ulps(before + 1.0));
 }
+UTEST(EdgeRefTest, WritingThroughABaseReferenceReachesTheGraph_SparseGraph) { EdgeRefTest_WritingThroughABaseReferenceReachesTheGraph<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeRefTest, WritingThroughABaseReferenceReachesTheGraph_DenseGraph) { EdgeRefTest_WritingThroughABaseReferenceReachesTheGraph<gsp::DenseGraph>(utest_result); }
 
-TYPED_TEST(EdgeRefTest, ConstGeneratorHandsOutDetachedValues) {
+template <class TypeParam>
+static void EdgeRefTest_ConstGeneratorHandsOutDetachedValues(int* utest_result) {
     auto g = makeGraph<TypeParam>();
     auto gen = static_cast<const TypeParam&>(g).iterEdges();
     auto e = gen.next();
@@ -95,10 +97,13 @@ TYPED_TEST(EdgeRefTest, ConstGeneratorHandsOutDetachedValues) {
 
     const double before = weightAt(g, e->source(), e->target());
     *e = before + 10.0;   // changes only the local value
-    EXPECT_DOUBLE_EQ(weightAt(g, e->source(), e->target()), before);
+    EXPECT_NEAR(weightAt(g, e->source(), e->target()), before, ulps(before));
 }
+UTEST(EdgeRefTest, ConstGeneratorHandsOutDetachedValues_SparseGraph) { EdgeRefTest_ConstGeneratorHandsOutDetachedValues<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeRefTest, ConstGeneratorHandsOutDetachedValues_DenseGraph) { EdgeRefTest_ConstGeneratorHandsOutDetachedValues<gsp::DenseGraph>(utest_result); }
 
-TYPED_TEST(EdgeRefTest, CopyingAnEdgeRefGivesADetachedSnapshot) {
+template <class TypeParam>
+static void EdgeRefTest_CopyingAnEdgeRefGivesADetachedSnapshot(int* utest_result) {
     auto g = makeGraph<TypeParam>();
     auto gen = g.iterEdges();
     auto e = gen.next();
@@ -112,11 +117,14 @@ TYPED_TEST(EdgeRefTest, CopyingAnEdgeRefGivesADetachedSnapshot) {
 
     EXPECT_TRUE(snapshot.isDetached());
     EXPECT_TRUE(detached.isDetached());
-    EXPECT_DOUBLE_EQ(weightAt(g, e->source(), e->target()), before);
-    EXPECT_DOUBLE_EQ(e->weight(), before);
+    EXPECT_NEAR(weightAt(g, e->source(), e->target()), before, ulps(before));
+    EXPECT_NEAR(e->weight(), before, ulps(before));
 }
+UTEST(EdgeRefTest, CopyingAnEdgeRefGivesADetachedSnapshot_SparseGraph) { EdgeRefTest_CopyingAnEdgeRefGivesADetachedSnapshot<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeRefTest, CopyingAnEdgeRefGivesADetachedSnapshot_DenseGraph) { EdgeRefTest_CopyingAnEdgeRefGivesADetachedSnapshot<gsp::DenseGraph>(utest_result); }
 
-TYPED_TEST(EdgeRefTest, EachHandleKeepsItsOwnEdgeWhenTheGeneratorMovesOn) {
+template <class TypeParam>
+static void EdgeRefTest_EachHandleKeepsItsOwnEdgeWhenTheGeneratorMovesOn(int* utest_result) {
     auto g = makeGraph<TypeParam>();
     auto gen = g.iterEdges();
     auto first = gen.next();
@@ -126,11 +134,14 @@ TYPED_TEST(EdgeRefTest, EachHandleKeepsItsOwnEdgeWhenTheGeneratorMovesOn) {
 
     *first = 42.0;   // written after the generator already moved on
 
-    EXPECT_DOUBLE_EQ(weightAt(g, first->source(), first->target()), 42.0);
-    EXPECT_DOUBLE_EQ(weightAt(g, second->source(), second->target()), w_second);
+    EXPECT_NEAR(weightAt(g, first->source(), first->target()), 42.0, ulps(42.0));
+    EXPECT_NEAR(weightAt(g, second->source(), second->target()), w_second, ulps(w_second));
 }
+UTEST(EdgeRefTest, EachHandleKeepsItsOwnEdgeWhenTheGeneratorMovesOn_SparseGraph) { EdgeRefTest_EachHandleKeepsItsOwnEdgeWhenTheGeneratorMovesOn<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeRefTest, EachHandleKeepsItsOwnEdgeWhenTheGeneratorMovesOn_DenseGraph) { EdgeRefTest_EachHandleKeepsItsOwnEdgeWhenTheGeneratorMovesOn<gsp::DenseGraph>(utest_result); }
 
-TYPED_TEST(EdgeRefTest, EdgesOfAGraphArePlainValues) {
+template <class TypeParam>
+static void EdgeRefTest_EdgesOfAGraphArePlainValues(int* utest_result) {
     auto g = makeGraph<TypeParam>();
     auto edges = g.edges();
     ASSERT_EQ(edges.size(), 3u);
@@ -138,10 +149,13 @@ TYPED_TEST(EdgeRefTest, EdgesOfAGraphArePlainValues) {
         EXPECT_TRUE(e.isDetached());
         e = 99.0;
     }
-    EXPECT_DOUBLE_EQ(weightAt(g, 0, 1), 2.0);   // the graph did not change
+    EXPECT_NEAR(weightAt(g, 0, 1), 2.0, ulps(2.0));   // the graph did not change
 }
+UTEST(EdgeRefTest, EdgesOfAGraphArePlainValues_SparseGraph) { EdgeRefTest_EdgesOfAGraphArePlainValues<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeRefTest, EdgesOfAGraphArePlainValues_DenseGraph) { EdgeRefTest_EdgesOfAGraphArePlainValues<gsp::DenseGraph>(utest_result); }
 
-TYPED_TEST(EdgeRefTest, EdgesCanBeIteratedByThresholdAndStillWriteThrough) {
+template <class TypeParam>
+static void EdgeRefTest_EdgesCanBeIteratedByThresholdAndStillWriteThrough(int* utest_result) {
     auto g = makeGraph<TypeParam>();
     auto gen = g.iterEdges(2.5);   // skips the edge of weight 2
     int seen = 0;
@@ -151,7 +165,9 @@ TYPED_TEST(EdgeRefTest, EdgesCanBeIteratedByThresholdAndStillWriteThrough) {
         ++seen;
     }
     EXPECT_EQ(seen, 2);
-    EXPECT_DOUBLE_EQ(weightAt(g, 0, 1), 2.0);
-    EXPECT_DOUBLE_EQ(weightAt(g, 1, 2), 1.0);
-    EXPECT_DOUBLE_EQ(weightAt(g, 2, 3), 1.0);
+    EXPECT_NEAR(weightAt(g, 0, 1), 2.0, ulps(2.0));
+    EXPECT_NEAR(weightAt(g, 1, 2), 1.0, ulps(1.0));
+    EXPECT_NEAR(weightAt(g, 2, 3), 1.0, ulps(1.0));
 }
+UTEST(EdgeRefTest, EdgesCanBeIteratedByThresholdAndStillWriteThrough_SparseGraph) { EdgeRefTest_EdgesCanBeIteratedByThresholdAndStillWriteThrough<gsp::SparseGraph>(utest_result); }
+UTEST(EdgeRefTest, EdgesCanBeIteratedByThresholdAndStillWriteThrough_DenseGraph) { EdgeRefTest_EdgesCanBeIteratedByThresholdAndStillWriteThrough<gsp::DenseGraph>(utest_result); }

@@ -14,7 +14,7 @@ G pathGraph() {
 }
 
 template <class G>
-void checkOperations() {
+void checkOperations(int* utest_result) {
     const G graph = pathGraph<G>();
     gsp::Signal<double> x({1, 2, 4, 7});
 
@@ -34,26 +34,26 @@ void checkOperations() {
 
 }  // namespace
 
-TEST(SignalOps, SparseGraph) { checkOperations<gsp::SparseGraph>(); }
-TEST(SignalOps, DenseGraph) { checkOperations<gsp::DenseGraph>(); }
-TEST(SignalOps, EdgeGraphUsesTheGenericShift) { checkOperations<gsp::EdgeGraph>(); }
+UTEST(SignalOps, SparseGraph) { checkOperations<gsp::SparseGraph>(utest_result); }
+UTEST(SignalOps, DenseGraph) { checkOperations<gsp::DenseGraph>(utest_result); }
+UTEST(SignalOps, EdgeGraphUsesTheGenericShift) { checkOperations<gsp::EdgeGraph>(utest_result); }
 
-TEST(SignalOps, RejectsDirectedGraphsAndWrongSizes) {
+UTEST(SignalOps, RejectsDirectedGraphsAndWrongSizes) {
     gsp::SparseGraph graph(2);
     graph.setEdges({{0, 1, 1.0}}, true);
     const gsp::Signal<double> x({1, 2});
-    EXPECT_THROW(gsp::dirichletEnergy(graph, x), std::invalid_argument);
-    EXPECT_THROW(gsp::interpolate(graph, x), std::invalid_argument);
-    EXPECT_THROW(gsp::shift(graph, gsp::Signal<double>({1})), std::invalid_argument);
+    EXPECT_EXCEPTION(gsp::dirichletEnergy(graph, x), std::invalid_argument);
+    EXPECT_EXCEPTION(gsp::interpolate(graph, x), std::invalid_argument);
+    EXPECT_EXCEPTION(gsp::shift(graph, gsp::Signal<double>({1})), std::invalid_argument);
 }
 
-TEST(SignalOps, SparseGraphLendsItsWeightMatrix) {
+UTEST(SignalOps, SparseGraphLendsItsWeightMatrix) {
     const auto graph = pathGraph<gsp::SparseGraph>();
     gsp::sparsematrix storage;
     EXPECT_EQ(&graph.sparseWeights(storage), &graph.weights());
 }
 
-TEST(SignalOps, InterpolationConvergesOnALongChain) {
+UTEST(SignalOps, InterpolationConvergesOnALongChain) {
     const uint32_t n = 2000;
     gsp::SparseGraph graph(n);
     std::vector<gsp::Edge> edges;

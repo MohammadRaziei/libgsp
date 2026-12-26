@@ -39,7 +39,7 @@ bool isHullOf(const gsp::geometry::ConvexHull& h, const Eigen::MatrixXd& xyz) {
 
 }  // namespace
 
-TEST(ConvexHull, SquareIsCounterClockwiseWithoutInnerPoints) {
+UTEST(ConvexHull, SquareIsCounterClockwiseWithoutInnerPoints) {
     Eigen::MatrixXd p(7, 3);
     p << 0, 0, 0, 2, 2, 0, 2, 0, 0, 0, 2, 0, 1, 1, 0, 1, 0, 0, 2, 2, 0;
     const auto h = convexHull(p);
@@ -47,7 +47,7 @@ TEST(ConvexHull, SquareIsCounterClockwiseWithoutInnerPoints) {
     EXPECT_TRUE(h.vertices == (Vertices{0, 2, 1, 3}) || h.vertices == (Vertices{0, 2, 6, 3}));
 }
 
-TEST(ConvexHull, Degenerate) {
+UTEST(ConvexHull, Degenerate) {
     Eigen::MatrixXd line(4, 3);
     line << 1, 1, 1, 3, 3, 3, 0, 0, 0, 2, 2, 2;
     const auto h = convexHull(line);
@@ -57,7 +57,7 @@ TEST(ConvexHull, Degenerate) {
     EXPECT_EQ(convexHull(PointMat(0, 3)).dimension, -1);
 }
 
-TEST(ConvexHull, CubeGridKeepsOnlyCorners) {
+UTEST(ConvexHull, CubeGridKeepsOnlyCorners) {
     Eigen::MatrixXd p(125, 3);
     for (int i = 0; i < 125; ++i) p.row(i) << i % 5, (i / 5) % 5, i / 25;
     const auto h = convexHull(p);
@@ -69,7 +69,7 @@ TEST(ConvexHull, CubeGridKeepsOnlyCorners) {
     EXPECT_NEAR(h.area, 96.0, 1e-9);
 }
 
-TEST(ConvexHull, RandomPointsInBallSphereAndLattice) {
+UTEST(ConvexHull, RandomPointsInBallSphereAndLattice) {
     std::mt19937 rng(7);
     std::uniform_real_distribution<double> real(-1.0, 1.0);
     std::uniform_int_distribution<int> lattice(0, 3);
@@ -87,7 +87,7 @@ TEST(ConvexHull, RandomPointsInBallSphereAndLattice) {
     EXPECT_TRUE(ok);
 }
 
-TEST(ConvexHull, SquareMeasuresAndBoundingBox) {
+UTEST(ConvexHull, SquareMeasuresAndBoundingBox) {
     Eigen::MatrixXd p(4, 3);
     p << 1, 1, 0, 3, 1, 0, 3, 4, 0, 1, 4, 0;
     const auto h = convexHull(p);
@@ -95,10 +95,10 @@ TEST(ConvexHull, SquareMeasuresAndBoundingBox) {
     EXPECT_NEAR(h.length, 10.0, 1e-12);
     const auto box = boundingBox(p);
     EXPECT_TRUE(box.size().isApprox(Eigen::Vector3d(2, 3, 0)));
-    EXPECT_THROW(boundingBox(PointMat(0, 3)), std::invalid_argument);
+    EXPECT_EXCEPTION(boundingBox(PointMat(0, 3)), std::invalid_argument);
 }
 
-TEST(Delaunay, EmptyCirclesAndFullCover) {
+UTEST(Delaunay, EmptyCirclesAndFullCover) {
     std::mt19937 rng(11);
     std::uniform_real_distribution<double> real(-1.0, 1.0);
     std::uniform_int_distribution<int> lattice(0, 5);
@@ -127,7 +127,7 @@ TEST(Delaunay, EmptyCirclesAndFullCover) {
     EXPECT_TRUE(ok);
 }
 
-TEST(Delaunay, LineAndNonPlanar) {
+UTEST(Delaunay, LineAndNonPlanar) {
     Eigen::MatrixXd line(3, 3);
     line << 2, 2, 0, 0, 0, 0, 1, 1, 0;
     const auto d = delaunay(line);
@@ -135,5 +135,5 @@ TEST(Delaunay, LineAndNonPlanar) {
     EXPECT_EQ(d.edges.size(), 2u);
     Eigen::MatrixXd solid(4, 3);
     solid << 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1;
-    EXPECT_THROW(delaunay(solid), std::invalid_argument);
+    EXPECT_EXCEPTION(delaunay(solid), std::invalid_argument);
 }

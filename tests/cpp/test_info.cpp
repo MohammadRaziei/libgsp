@@ -2,7 +2,6 @@
 // Created by Mohammad on 9/26/2025.
 //
 
-
 #include <string>
 #include "conftest.hpp"
 
@@ -27,9 +26,10 @@ struct InfoSnapshot {
 } // namespace
 
 // Test fixture to isolate tests by saving/restoring Info singleton state.
-class InfoTest : public ::testing::Test {
-protected:
-    void SetUp() override {
+struct InfoTest_State {
+    InfoSnapshot snap;
+
+    InfoTest_State() {
         auto& info = GspInfo::instance();
         snap.name = info.name();
         snap.author_name = info.authorName();
@@ -40,7 +40,7 @@ protected:
         snap.os           = info.os();
     }
 
-    void TearDown() override {
+    ~InfoTest_State() {
         auto& info = GspInfo::instance();
         info.setName(snap.name)
             .setAuthorName(snap.author_name)
@@ -49,36 +49,41 @@ protected:
             .setVersion(snap.version)
             .setOs(snap.os);
     }
-
-    InfoSnapshot snap;
 };
 
-TEST_F(InfoTest, SingletonIdentity) {
+struct InfoTest {
+    InfoTest_State* state;
+};
+
+UTEST_F_SETUP(InfoTest) { utest_fixture->state = new InfoTest_State(); }
+UTEST_F_TEARDOWN(InfoTest) { delete utest_fixture->state; }
+
+UTEST_F(InfoTest, SingletonIdentity) {
     auto& a = GspInfo::instance();
     auto& b = GspInfo::instance();
-    EXPECT_EQ(&a, &b) << "Info::instance() must return the same object (singleton).";
+    EXPECT_EQ_MSG(&a, &b, "Info::instance() must return the same object (singleton).");
 }
 
-TEST_F(InfoTest, DefaultsArePopulatedAndSane) {
+UTEST_F(InfoTest, DefaultsArePopulatedAndSane) {
     auto& info = GspInfo::instance();
 
     // Version must be provided by build macro and not fall back.
-    EXPECT_FALSE(info.version().empty()) << "Version must not be empty.";
-    EXPECT_NE(info.version(), "__dev__") << "Version fallback '__dev__' must not be used in tests.";
+    EXPECT_FALSE_MSG(info.version().empty(), "Version must not be empty.");
+    EXPECT_NE_MSG(info.version(), "__dev__", "Version fallback '__dev__' must not be used in tests.");
 
     // Site/author/email must be provided (from CMake/pyproject injection).
-    EXPECT_FALSE(info.siteUrl().empty())     << "Site URL must not be empty.";
-    EXPECT_FALSE(info.authorName().empty())  << "Author name must not be empty.";
-    EXPECT_FALSE(info.authorEmail().empty()) << "Author email must not be empty.";
+    EXPECT_FALSE_MSG(info.siteUrl().empty(), "Site URL must not be empty.");
+    EXPECT_FALSE_MSG(info.authorName().empty(), "Author name must not be empty.");
+    EXPECT_FALSE_MSG(info.authorEmail().empty(), "Author email must not be empty.");
 
     // Language default is hard-coded to cpp.
-    EXPECT_EQ(info.language(), "cpp") << "Default language must be 'cpp'.";
+    EXPECT_EQ_MSG(info.language(), "cpp", "Default language must be 'cpp'.");
 
     // OS should be detected; unknown means detection failed.
-    EXPECT_NE(info.os(), "unknown") << "OS detection returned 'unknown'. Check toolchain macros.";
+    EXPECT_NE_MSG(info.os(), "unknown", "OS detection returned 'unknown'. Check toolchain macros.");
 }
 
-TEST_F(InfoTest, SettersRoundTrip) {
+UTEST_F(InfoTest, SettersRoundTrip) {
     auto& info = GspInfo::instance();
     const std::string new_author   = "Unit Test Author";
     const std::string new_email    = "unit@test.example";
@@ -91,13 +96,13 @@ TEST_F(InfoTest, SettersRoundTrip) {
         .setOs(new_os);
     // .setName("UnitTestLib");  // No getter available in current header to verify.
 
-    EXPECT_EQ(info.authorName(),  new_author);
+    EXPECT_EQ(info.authorName(), new_author);
     EXPECT_EQ(info.authorEmail(), new_email);
-    EXPECT_EQ(info.language(),    new_language);
-    EXPECT_EQ(info.os(),          new_os);
+    EXPECT_EQ(info.language(), new_language);
+    EXPECT_EQ(info.os(), new_os);
 }
 
-TEST_F(InfoTest, Chainability) {
+UTEST_F(InfoTest, Chainability) {
     auto& info = GspInfo::instance();
 
     // Chain a different set of values to ensure fluent API is preserved.
@@ -106,22 +111,22 @@ TEST_F(InfoTest, Chainability) {
         .setLanguage("zig")
         .setOs("amiga");
 
-    EXPECT_EQ(info.authorName(),  "A");
+    EXPECT_EQ(info.authorName(), "A");
     EXPECT_EQ(info.authorEmail(), "a@example.com");
-    EXPECT_EQ(info.language(),    "zig");
-    EXPECT_EQ(info.os(),          "amiga");
+    EXPECT_EQ(info.language(), "zig");
+    EXPECT_EQ(info.os(), "amiga");
 }
 
-TEST_F(InfoTest, NameSetterWhenGetterIsAvailable) {
+UTEST_F(InfoTest, NameSetterWhenGetterIsAvailable) {
     auto& info = GspInfo::instance();
     EXPECT_EQ(info.name(), "libgsp");
 }
 
-TEST_F(InfoTest, TestStrVerbose) {
+UTEST_F(InfoTest, TestStrVerbose) {
     auto& info = GspInfo::instance();
     auto st = info.str(true);
     auto sf = info.str(false);
     EXPECT_FALSE(st.empty());
     EXPECT_FALSE(sf.empty());
-    EXPECT_TRUE(st.size() > sf.size()) << "Verbose output must be larger than non-verbose.";
+    EXPECT_TRUE_MSG(st.size() > sf.size(), "Verbose output must be larger than non-verbose.");
 }

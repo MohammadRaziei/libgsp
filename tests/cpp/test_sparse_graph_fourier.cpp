@@ -71,7 +71,7 @@ Vec signalOf(int n, unsigned seed) {
 // Everything an exact (non-band) transform promises, compared with the dense eigendecomposition of L.
 // The default tolerance is 1e-3; on these graphs the exact algorithm is far better (round trip 1e-7 .. 1e-12), so
 // the checks use 1e-5: 100 times stricter than the promise, 10+ times looser than what is observed.
-void expectMatchesDense(const Sp& L, SGF& f, double tol = 1e-5) {
+void expectMatchesDense(int* utest_result, const Sp& L, SGF& f, double tol = 1e-5) {
     const int n = static_cast<int>(L.rows());
     const Vec x = signalOf(n, 7);
     const Vec xh = f.forward(x);
@@ -111,17 +111,17 @@ void expectMatchesDense(const Sp& L, SGF& f, double tol = 1e-5) {
 
 }  // namespace
 
-TEST(SparseGraphFourier, GridLaplacianShiftInvert) {
+UTEST(SparseGraphFourier, GridLaplacianShiftInvert) {
     const Sp L = laplacianOf(30 * 30, gridEdges(30, 30));  // eigenvalues come in repeated pairs
     SGF f(L);
     f.init();
     EXPECT_EQ(f.method(), SGF::Method::ShiftInvert);
-    expectMatchesDense(L, f);
+    expectMatchesDense(utest_result, L, f);
     EXPECT_TRUE(f.complete());
     EXPECT_EQ(f.kept(), 900);
 }
 
-TEST(SparseGraphFourier, IndefiniteMatrix) {
+UTEST(SparseGraphFourier, IndefiniteMatrix) {
     Sp A(24 * 24, 24 * 24);
     {
         std::vector<Eigen::Triplet<double>> t;
@@ -134,10 +134,10 @@ TEST(SparseGraphFourier, IndefiniteMatrix) {
     SGF f(A);
     f.init();
     EXPECT_FALSE(f.psd());
-    expectMatchesDense(A, f);
+    expectMatchesDense(utest_result, A, f);
 }
 
-TEST(SparseGraphFourier, TwinReductionHandlesLeavesAndCliques) {
+UTEST(SparseGraphFourier, TwinReductionHandlesLeavesAndCliques) {
     // a random sparse graph, then 6 leaves on every one of 8 hubs, and a 10-clique attached to vertex 0
     const int base = 120;
     Edges E = randomEdges(base, 3, 11);
@@ -157,15 +157,15 @@ TEST(SparseGraphFourier, TwinReductionHandlesLeavesAndCliques) {
     EXPECT_GE(info.twinClasses(), 9);
     EXPECT_GE(info.twinVectors(), 8 * 5 + 9);
     EXPECT_LT(info.reducedSize(), n);
-    expectMatchesDense(L, f);
+    expectMatchesDense(utest_result, L, f);
 
     SGF g(L);
     g.setTwinReduction(false).setExactPieceSize(0);
-    expectMatchesDense(L, g);  // the same answer without any reduction (block fallback does the multiplicities)
+    expectMatchesDense(utest_result, L, g);  // the same answer without any reduction (block fallback does the multiplicities)
     EXPECT_EQ(g.twinVectors(), 0);
 }
 
-TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
+UTEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
     {
         Edges E;
         const int n = 500;
@@ -174,7 +174,7 @@ TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
         SGF f(L);
         f.init();
         EXPECT_EQ(f.solvedSize(), 0);
-        expectMatchesDense(L, f);
+        expectMatchesDense(utest_result, L, f);
     }
     {
         Edges E;
@@ -185,11 +185,11 @@ TEST(SparseGraphFourier, StarsAndCompleteGraphsAreFullyAnalytic) {
         SGF f(L);
         f.init();
         EXPECT_EQ(f.solvedSize(), 0);
-        expectMatchesDense(L, f);
+        expectMatchesDense(utest_result, L, f);
     }
 }
 
-TEST(SparseGraphFourier, DisconnectedPiecesAndIsolatedVertices) {
+UTEST(SparseGraphFourier, DisconnectedPiecesAndIsolatedVertices) {
     Edges E;
     int n = 0;
     for (int c = 0; c < 12; ++c) {  // twelve paths of 30 vertices: eigenvalue 0 with multiplicity 12
@@ -202,21 +202,21 @@ TEST(SparseGraphFourier, DisconnectedPiecesAndIsolatedVertices) {
     const Sp L = laplacianOf(n, E);
     SGF f(L);
     f.init();
-    expectMatchesDense(L, f);
+    expectMatchesDense(utest_result, L, f);
 }
 
-TEST(SparseGraphFourier, TinyMatricesUseTheExactSmallSolver) {
+UTEST(SparseGraphFourier, TinyMatricesUseTheExactSmallSolver) {
     const Sp L = laplacianOf(5, {{0, 1}, {1, 2}, {2, 3}, {3, 4}});
     SGF f(L);
     f.init();
     EXPECT_EQ(f.solvedSize(), 0);
-    expectMatchesDense(L, f);
+    expectMatchesDense(utest_result, L, f);
     SGF strict(L);
     strict.setExactPieceSize(0);  // no tiny solver: the algorithm needs 24 vertices
-    EXPECT_THROW(strict.init(), std::invalid_argument);
+    EXPECT_EXCEPTION(strict.init(), std::invalid_argument);
 }
 
-TEST(SparseGraphFourier, ResultsDoNotDependOnTheNumberOfThreads) {
+UTEST(SparseGraphFourier, ResultsDoNotDependOnTheNumberOfThreads) {
     const Sp L = laplacianOf(40 * 40, gridEdges(40, 40));
     const Vec x = signalOf(1600, 3);
     Vec one, many;
@@ -234,7 +234,7 @@ TEST(SparseGraphFourier, ResultsDoNotDependOnTheNumberOfThreads) {
     EXPECT_EQ((one - many).cwiseAbs().maxCoeff(), 0.0);  // identical, not just close
 }
 
-TEST(SparseGraphFourier, SeveralSignalsAtOnceEqualOneAtATime) {
+UTEST(SparseGraphFourier, SeveralSignalsAtOnceEqualOneAtATime) {
     const Sp L = laplacianOf(25 * 25, gridEdges(25, 25));
     SGF f(L);
     Mat X(625, 3);
@@ -245,7 +245,7 @@ TEST(SparseGraphFourier, SeveralSignalsAtOnceEqualOneAtATime) {
     EXPECT_LT((f.backward(Xh) - X).norm(), 1e-5 * X.norm());
 }
 
-TEST(SparseGraphFourier, BandFrameIsApproximateButInvertible) {
+UTEST(SparseGraphFourier, BandFrameIsApproximateButInvertible) {
     const Sp L = laplacianOf(30 * 30, gridEdges(30, 30));
     SGF f(L);
     f.setMethod(SGF::Method::Band).init();
@@ -259,7 +259,7 @@ TEST(SparseGraphFourier, BandFrameIsApproximateButInvertible) {
     EXPECT_EQ(f.theta().size(), 0);                          // a frame has no eigenvalues
 }
 
-TEST(SparseGraphFourier, AutoPicksBandWhenTheFactorWouldNotFit) {
+UTEST(SparseGraphFourier, AutoPicksBandWhenTheFactorWouldNotFit) {
     const Sp L = laplacianOf(2000, randomEdges(2000, 6, 5));  // expander-like: the LDL^T fill is huge
     SGF f(L);
     f.init();
@@ -268,7 +268,7 @@ TEST(SparseGraphFourier, AutoPicksBandWhenTheFactorWouldNotFit) {
     EXPECT_FALSE(f.reason().empty());
 }
 
-TEST(SparseGraphFourier, SignalOverloads) {
+UTEST(SparseGraphFourier, SignalOverloads) {
     const int a = 12, n = a * a;
     gsp::SparseGraph graph(n);
     std::vector<gsp::Edge> edges;
@@ -285,25 +285,25 @@ TEST(SparseGraphFourier, SignalOverloads) {
     EXPECT_LT((Vec(f.backward(sh).signal()) - x).norm(), 1e-5 * x.norm());
 
     gsp::Signal<double> wrong(Vec::Zero(n + 1));
-    EXPECT_THROW(f.forward(wrong), std::invalid_argument);
+    EXPECT_EXCEPTION(f.forward(wrong), std::invalid_argument);
 }
 
-TEST(SparseGraphFourier, RejectsBadInput) {
+UTEST(SparseGraphFourier, RejectsBadInput) {
     Sp rect(4, 5);
-    EXPECT_THROW(SGF{rect}, std::invalid_argument);
+    EXPECT_EXCEPTION(SGF{rect}, std::invalid_argument);
     Sp asym(30, 30);
     asym.insert(0, 1) = 1.0;
     asym.makeCompressed();
-    EXPECT_THROW(SGF{asym}, std::invalid_argument);
+    EXPECT_EXCEPTION(SGF{asym}, std::invalid_argument);
     const Sp L = laplacianOf(30, gridEdges(5, 6));
     SGF f(L);
-    EXPECT_THROW(f.forward(Vec::Zero(29)), std::invalid_argument);
-    EXPECT_THROW(f.backward(Vec::Zero(7)), std::invalid_argument);
+    EXPECT_EXCEPTION(f.forward(Vec::Zero(29)), std::invalid_argument);
+    EXPECT_EXCEPTION(f.backward(Vec::Zero(7)), std::invalid_argument);
 }
 
 // Found by a sweep over structured graphs (exact and highly repeated eigenvalues): each of these used to lose
 // eigenvectors or throw, because a window's shift landed on an eigenvalue or a window had zero width.
-TEST(SparseGraphFourier, RegressionStructuredGraphsAreComplete) {
+UTEST(SparseGraphFourier, RegressionStructuredGraphsAreComplete) {
     struct Case {
         const char* name;
         int n;
@@ -336,12 +336,12 @@ TEST(SparseGraphFourier, RegressionStructuredGraphsAreComplete) {
         f.init();
         const Vec x = signalOf(c.n, 5);
         const Vec xh = f.forward(x);
-        EXPECT_TRUE(f.complete()) << c.name << " n=" << c.n << " kept=" << f.kept();
-        EXPECT_LT((f.backward(xh) - x).norm(), 1e-5 * x.norm()) << c.name << " n=" << c.n;
+        EXPECT_TRUE_MSG(f.complete(), message(c.name, " n=", c.n, " kept=", f.kept()).c_str());
+        EXPECT_LT_MSG((f.backward(xh) - x).norm(), 1e-5 * x.norm(), message(c.name, " n=", c.n).c_str());
     }
 }
 
-TEST(SparseGraphFourier, HeavilyRepeatedEigenvalueGoesToBandInsteadOfBreakingTheMemoryBudget) {
+UTEST(SparseGraphFourier, HeavilyRepeatedEigenvalueGoesToBandInsteadOfBreakingTheMemoryBudget) {
     // a star has one eigenvalue of multiplicity n-2: without the twin reduction a single window would have to hold n-2
     // vectors of length n (n^2 doubles), although the factor of a star is tiny.  The exact per-window count sees it.
     Edges E;
@@ -351,29 +351,29 @@ TEST(SparseGraphFourier, HeavilyRepeatedEigenvalueGoesToBandInsteadOfBreakingThe
     SGF f(L);
     f.setTwinReduction(false).setExactPieceSize(0).init();
     EXPECT_EQ(f.method(), SGF::Method::Band);
-    EXPECT_NE(f.reason().find("repeated eigenvalue"), std::string::npos) << f.reason();
+    EXPECT_NE_MSG(f.reason().find("repeated eigenvalue"), std::string::npos, message(f.reason()).c_str());
     SGF g(L);  // with the reductions it is solved exactly and needs no algorithm at all
     g.init();
     EXPECT_EQ(g.solvedSize(), 0);
 }
 
-TEST(SparseGraphFourier, BandDegreeFollowsTheTolerance) {
+UTEST(SparseGraphFourier, BandDegreeFollowsTheTolerance) {
     const Sp L = laplacianOf(30 * 30, gridEdges(30, 30));
     int lastDegree = 0;
     for (double tol : {1e-1, 1e-2, 1e-3, 1e-4}) {
         SGF f(L);
         f.setMethod(SGF::Method::Band).setTolerance(tol).init();
         const SGF& info = f;
-        EXPECT_LE(info.bandDefect(), 0.7 * tol) << "tolerance " << tol;  // the guaranteed defect, independent of the graph
+        EXPECT_LE_MSG(info.bandDefect(), 0.7 * tol, message("tolerance ", tol).c_str());  // the guaranteed defect, independent of the graph
         EXPECT_GT(info.bandDegree(), lastDegree);                       // a tighter tolerance costs a higher degree
         lastDegree = info.bandDegree();
         const Vec x = signalOf(900, 2);
         const Vec r = f.backward(f.forward(x));
-        EXPECT_LT((r - x).norm(), tol * x.norm()) << "tolerance " << tol;
+        EXPECT_LT_MSG((r - x).norm(), tol * x.norm(), message("tolerance ", tol).c_str());
     }
 }
 
-TEST(SparseGraphFourier, StructuredOperatorMatchesTheExplicitMatrix) {
+UTEST(SparseGraphFourier, StructuredOperatorMatchesTheExplicitMatrix) {
     // complete 3-partite graph (parts 100, 120, 80) with 400 edges removed and 150 edges added inside the parts:
     // L = diag(n - n_p) - U (J - I) U^T + L_added - L_removed, written as S + U B U^T
     const std::vector<int> sizes = {100, 120, 80};
@@ -426,15 +426,15 @@ TEST(SparseGraphFourier, StructuredOperatorMatchesTheExplicitMatrix) {
     EXPECT_LT((fe.forward(x) - xh).cwiseAbs().maxCoeff(), 1e-9);
 
     // input checks
-    EXPECT_THROW(SGF::fromStructured(S, std::vector<int>(n - 1, 0), B), std::invalid_argument);
+    EXPECT_EXCEPTION(SGF::fromStructured(S, std::vector<int>(n - 1, 0), B), std::invalid_argument);
     std::vector<int> bad = part;
     bad[0] = 7;
-    EXPECT_THROW(SGF::fromStructured(S, bad, B), std::invalid_argument);
+    EXPECT_EXCEPTION(SGF::fromStructured(S, bad, B), std::invalid_argument);
     SGF exact = SGF::fromStructured(S, part, B);
-    EXPECT_THROW(exact.setMethod(SGF::Method::ShiftInvert), std::invalid_argument);
-    EXPECT_NO_THROW(exact.init());
-    EXPECT_THROW(exact.setTolerance(1e-2), std::logic_error);  // the settings end with init()
+    EXPECT_EXCEPTION(exact.setMethod(SGF::Method::ShiftInvert), std::invalid_argument);
+    exact.init();
+    EXPECT_EXCEPTION(exact.setTolerance(1e-2), std::logic_error);  // the settings end with init()
     SGF late(Me);
-    EXPECT_THROW(late.setTolerance(0.0), std::invalid_argument);
-    EXPECT_THROW(late.setBandCount(1), std::invalid_argument);
+    EXPECT_EXCEPTION(late.setTolerance(0.0), std::invalid_argument);
+    EXPECT_EXCEPTION(late.setBandCount(1), std::invalid_argument);
 }
