@@ -14,6 +14,7 @@
 
 #include "libgsp/BaseGraph.h"
 #include "libgsp/Signal.h"
+#include "libgsp/utils/Logging.h"
 
 namespace gsp {
 
@@ -57,6 +58,17 @@ Color coolwarm(double t) {
 }
 
 namespace {
+
+namespace {
+// non-finite values have no stem and no colour; say so instead of dropping them silently
+void warnNonFinite(const std::vector<double>& values) {
+    const auto bad = std::count_if(values.begin(), values.end(), [](double v) { return !std::isfinite(v); });
+    if (bad > 0) {
+        GSP_LOG(gsp::logging::getLogger("GraphPlot"), warning)
+            << bad << " of " << values.size() << " signal values are NaN or infinite; they are not drawn";
+    }
+}
+}  // namespace
 
 struct GraphModel : PlotModel {
     explicit GraphModel(const BaseGraph& graph);
@@ -130,6 +142,7 @@ GraphPlot::GraphPlot(const BaseGraph& graph, const Signal<double>& signal) : Gra
     m._signal.resize(signal.size());
     const auto values = signal.masked();
     for (uint32_t i = 0; i < signal.size(); ++i) m._signal[i] = values.signal()(i);
+    warnNonFinite(m._signal);
 }
 
 GraphPlot& GraphPlot::setSignal(const std::vector<double>& values) {
@@ -137,6 +150,7 @@ GraphPlot& GraphPlot::setSignal(const std::vector<double>& values) {
     if (values.size() != m._coords.size()) {
         throw std::invalid_argument("GraphPlot::setSignal: size does not match the number of nodes");
     }
+    warnNonFinite(values);
     m.mutate([&] { m._signal = values; });
     return *this;
 }
@@ -348,6 +362,8 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
 
     // large graphs get no text
     const bool labelled = n <= 50;
+    GSP_LOG(gsp::logging::getLogger("GraphPlot"), debug)
+        << "drawing " << n << " nodes and " << _edges.size() << " edges, node radius " << (_node_px > 0 ? _node_px : radius * _node_scale);
 
     for (uint32_t i = 0; i < _coords.size(); ++i) {
         const double v = has_signal ? _signal[i] : 0.0;

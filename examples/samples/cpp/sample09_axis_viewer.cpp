@@ -4,6 +4,7 @@
 //   1. a graph with a signal: 3D scene (drag = rotate, wheel = zoom), legend entries "graph" and "signal"
 //   2. a 2D line + scatter plot: wheel = zoom, drag = pan, double click = reset, legend with two entries
 //   3. the same 2D plot with the toolbar and the legend switched off
+#include "libgsp/utils/Logging.h"
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -20,7 +21,8 @@
 
 namespace fs = std::filesystem;
 
-int main() {
+int main(int argc, char** argv) {
+    gsp::logging::basicConfig(argc, argv);  // --log-level debug shows what the library does
     // --- 1. graph with a signal (3D viewer) ---
 
     // a random graph has no natural layout: the generator places the nodes with a spring layout (as networkx.draw)
@@ -83,10 +85,8 @@ int main() {
     for (gsp::Figure* fig : {&graph_fig, &line_fig, &plain_fig}) {
         const fs::path out = fs::temp_directory_path() / ("gsp-sample09-" + std::string(fig == &graph_fig ? "graph" : fig == &line_fig ? "line" : "plain") + ".html");
         fig->saveHtml(out.string());
-        std::cout << "wrote " << out << "\n";
     }
 
-    std::cout << "serving on http://localhost:8085\n";
     gsp::serve({graph_fig, line_fig, plain_fig}, 8085);
     return 0;
 }

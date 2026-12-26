@@ -12,6 +12,7 @@
 #include "LayoutDetail.h"
 #include "libgsp/BaseGraph.h"
 #include "libgsp/utils/Constants.h"
+#include "libgsp/utils/Logging.h"
 #include "libgsp/utils/Parallel.h"
 #include "libgsp/utils/Random.h"
 
@@ -92,6 +93,7 @@ std::vector<std::uint32_t> componentLabels(std::uint32_t n, const std::vector<Ed
 Eigen::MatrixXd packBoxes(const std::vector<std::uint32_t>& label, std::vector<Eigen::MatrixXd> parts, int dim,
                           double scale) {
     const std::size_t count = parts.size();
+    GSP_LOG(gsp::logging::getLogger("layout"), debug) << "disconnected graph: " << count << " components laid out apart and packed";
     constexpr double kGap = 1.0;
     std::vector<double> width(count), height(count);
     double area = 0.0, widest = 0.0;

@@ -45,11 +45,15 @@ namespace gsp::logging {
 using level = httpp::logging::level;
 using Logger = httpp::logging::logger&;
 
-// Console (stderr) + file handler on the "gsp" logger; pass an empty `logfile` for console only.
+// Like any library, libgsp configures nothing by itself: warnings and worse reach stderr, the rest is silent. Two ways to see more:
+//   - without touching code, set GSP_LOG_LEVEL=info (or debug, trace, warning, error, off) in the environment;
+//   - in code, call basicConfig(level), which wins over the environment; with basicConfig(argc, argv, level) the order is
+//     --log-level, then GSP_LOG_LEVEL, then `level`.
+// basicConfig() puts a console (stderr) handler on the "gsp" logger, and a file handler only if `logfile` is given.
 // `pattern` is httpp's: "%(asctime)s [%(levelname)s] %(name)s: %(message)s".
 GSP_API void basicConfig(level lv = level::info,
                  const std::string& pattern = httpp::logging::formatter::default_pattern,
-                 const std::string& logfile = "app.log");
+                 const std::string& logfile = "");
 
 GSP_API void basicConfig(int argc, char** argv, level lv = level::info,
                  std::string pattern = httpp::logging::formatter::default_pattern);

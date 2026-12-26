@@ -2,6 +2,7 @@
 // Created by Mohammad on 8/23/2025.
 //
 
+#include "libgsp/utils/Logging.h"
 #include "libgsp/plotting/Figure.h"
 
 #include <atomic>
@@ -291,6 +292,8 @@ void Figure::saveHtml(const std::string& path) const {
     std::ofstream ofs(path, std::ios::binary);
     if (!ofs) throw std::runtime_error("Figure::saveHtml: cannot open " + path);
     ofs << html;
+    if (!ofs.flush()) throw std::runtime_error("Figure::saveHtml: cannot write " + path);
+    GSP_LOG(gsp::logging::getLogger("Figure"), info) << "wrote " << path << " (" << html.size() / 1024 << " KiB)";
 }
 
 uint32_t Figure::numSubplots() const {
