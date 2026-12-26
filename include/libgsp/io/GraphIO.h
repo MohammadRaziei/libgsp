@@ -11,9 +11,11 @@
 
 #include <filesystem>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "libgsp/BaseGraph.h"
+#include "libgsp/Graph.h"
 #include "libgsp/io/SignalIO.h"
 #include "libgsp/utils/Export.h"
 
@@ -43,16 +45,23 @@ inline void save(const gsp::BaseGraph& graph, const std::filesystem::path& path,
     write(graph, path, detail::stored(signals));
 }
 
+// load<SparseGraph>: from a .gsp file the matrix is filled from the stored arrays, without a list of edges.
+GSP_API gsp::SparseGraph loadSparse(const std::filesystem::path& path);
+
 // GraphT: any graph with a (num_nodes) constructor, e.g. SparseGraph, DenseGraph, EdgeGraph (undirected only).
 // Include the header of GraphT where this is called.
 template <class GraphT>
 GraphT load(const std::filesystem::path& path) {
-    const GraphData data = read(path);
-    GraphT graph(data.num_nodes);
-    graph.setEdges(data.edges, data.directed);
-    if (!data.names.empty()) graph.setNames(data.names);
-    if (data.coords.rows() > 0) graph.setCoords(data.coords);
-    return graph;
+    if constexpr (std::is_same_v<GraphT, gsp::SparseGraph>) {
+        return loadSparse(path);
+    } else {
+        const GraphData data = read(path);
+        GraphT graph(data.num_nodes);
+        graph.setEdges(data.edges, data.directed);
+        if (!data.names.empty()) graph.setNames(data.names);
+        if (data.coords.rows() > 0) graph.setCoords(data.coords);
+        return graph;
+    }
 }
 
 }  // namespace gsp::io

@@ -122,3 +122,23 @@ UTEST(GraphIO, SignalsWithoutGraph) {
     ASSERT_TRUE(gsp::io::loadSignals(temp("gsp_only.gsp")).empty());
     fs::remove(temp("gsp_only.gsp"));
 }
+
+// the direct load of a SparseGraph gives the matrix that setEdges gives
+UTEST(GraphIO, SparseDirectLoad) {
+    for (const bool directed : {true, false}) {
+        gsp::SparseGraph g(50);
+        std::vector<gsp::Edge> edges;
+        for (uint32_t i = 0; i < 50; ++i) {
+            edges.emplace_back(i, (i * 7 + 3) % 50, 1.0 + i);
+            if (i % 5 == 0) edges.emplace_back(i, i, 0.5);
+        }
+        if (directed) g.setEdges(edges, true);
+        else g.setEdges({{4, 1, 2.0}, {0, 3, 1.0}, {3, 2, 5.0}, {2, 2, 4.0}, {49, 0, 7.0}}, false);
+        gsp::io::save(g, temp("gsp_direct.gsp"));
+        const auto h = gsp::io::load<gsp::SparseGraph>(temp("gsp_direct.gsp"));
+        ASSERT_EQ(h.isDirected(), directed);
+        ASSERT_EQ(h.weights().nonZeros(), g.weights().nonZeros());
+        ASSERT_EQ((h.weights() - g.weights()).norm(), 0.0);
+        fs::remove(temp("gsp_direct.gsp"));
+    }
+}

@@ -157,7 +157,7 @@ void gsp::io::detail::writeGsp(std::ostream& out, const gsp::BaseGraph* graph, c
     }
 }
 
-gsp::io::detail::GspData gsp::io::detail::readGsp(const std::string& bytes) {
+gsp::io::detail::GspData gsp::io::detail::readGsp(const std::string& bytes, bool with_edges) {
     requireLittleEndian();
     if (bytes.size() < kHeader || std::memcmp(bytes.data(), kMagic, 4) != 0) malformed("not a .gsp file");
     if (scalar<uint32_t>(bytes, 4) != kVersion) malformed("unsupported version");
@@ -199,20 +199,21 @@ gsp::io::detail::GspData gsp::io::detail::readGsp(const std::string& bytes) {
         data.directed = meta[1] != 0;
         n = meta[0];
 
-        const auto indptr = load("indptr", uint64_t{}, n + 1);
-        const uint64_t nnz = indptr.back();
-        const auto indices = load("indices", uint32_t{}, nnz);
-        const auto weights = load("weights", double{}, nnz);
-        if (indptr.front() != 0) malformed("indptr does not start at 0");
+        file.indptr = load("indptr", uint64_t{}, n + 1);
+        const uint64_t nnz = file.indptr.back();
+        file.indices = load("indices", uint32_t{}, nnz);
+        file.weights = load("weights", double{}, nnz);
+        if (file.indptr.front() != 0) malformed("indptr does not start at 0");
         for (uint64_t i = 0; i < n; ++i)
-            if (indptr[i] > indptr[i + 1] || indptr[i + 1] > nnz) malformed("indptr is not increasing");
-        data.edges.reserve(static_cast<std::size_t>(nnz));
-        for (uint64_t i = 0; i < n; ++i)
-            for (uint64_t k = indptr[i]; k < indptr[i + 1]; ++k) {
-                if (indices[k] >= n) malformed("an edge end is out of range");
-                data.edges.emplace_back(static_cast<uint32_t>(i), indices[k], weights[k]);
-            }
-
+            if (file.indptr[i] > file.indptr[i + 1] || file.indptr[i + 1] > nnz) malformed("indptr is not increasing");
+        for (const uint32_t target : file.indices)
+            if (target >= n) malformed("an edge end is out of range");
+        if (with_edges) {
+            data.edges.reserve(static_cast<std::size_t>(nnz));
+            for (uint64_t i = 0; i < n; ++i)
+                for (uint64_t k = file.indptr[i]; k < file.indptr[i + 1]; ++k)
+                    data.edges.emplace_back(static_cast<uint32_t>(i), file.indices[k], file.weights[k]);
+        }
         if (table.count("coords")) {
             const auto xyz = load("coords", double{}, n * 3);
             data.coords = Eigen::Map<const gsp::VertexGraph::CoordMat>(xyz.data(), static_cast<Eigen::Index>(n), 3);
