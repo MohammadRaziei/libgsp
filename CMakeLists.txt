@@ -491,7 +491,7 @@ if(GSP_ENABLE_UML)
 endif()
 
 if(GSP_BUILD_BENCHMARKS)
-    foreach(bench bench_edge_iteration bench_graph_io)
+    foreach(bench bench_edge_iteration bench_graph_io bench_learn_graph)
         add_executable(${bench} benchmarks/${bench}.cpp)
         target_link_libraries(${bench} PRIVATE gsp)
     endforeach()

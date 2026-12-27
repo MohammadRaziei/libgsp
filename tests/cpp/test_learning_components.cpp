@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "libgsp/learning/Distance.h"
+#include "libgsp/learning/GraphLearner.h"
 #include "libgsp/learning/GraphLearningLogDegrees.h"
 #include "libgsp/learning/GraphLearningUtils.h"
 #include "libgsp/learning/ThetaSelection.h"
@@ -273,4 +274,33 @@ UTEST(LearningSolver, SettersRejectValuesTheModelCannotUse) {
     EXPECT_EXCEPTION(l.setMaxWeight(0.0), std::invalid_argument);
     EXPECT_EXCEPTION(l.setPrior(Dense::Zero(3, 3), -1.0), std::invalid_argument);
     l.setBeta(0.0).setStepSize(1.0);
+}
+
+UTEST(LearningSolver, ThreadsDoNotChangeTheResult) {
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    Dense X(300, 2);
+    for (Eigen::Index i = 0; i < X.size(); ++i) X(i) = u(rng);
+    gsp::GraphLearner learner;
+    learner.setK(4).setMaxIterations(100);
+    for (const int knn : {0, 8}) {  // all pairs; uneven node degrees
+        learner.setKnn(knn);
+        gsp::LearnGraphInfo one, four;
+        Sparse serial, threaded;
+        {
+            gsp::thread_scope scope(1);
+            serial = learner.learn(X, &one).toSparse().weights();
+        }
+        const auto before = gsp::detail::parallel_runs();
+        gsp::detail::set_parallel_grain_ns(1.0);
+        {
+            gsp::thread_scope scope(4);
+            threaded = learner.learn(X, &four).toSparse().weights();
+        }
+        gsp::detail::set_parallel_grain_ns(0.0);
+        EXPECT_GT(gsp::detail::parallel_runs(), before);
+        EXPECT_EQ(one.iterations, four.iterations);
+        EXPECT_EQ(serial.nonZeros(), threaded.nonZeros());
+        EXPECT_EQ((serial - threaded).norm(), 0.0);
+    }
 }

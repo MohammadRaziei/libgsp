@@ -11,10 +11,13 @@
 // optional observer, called as observer(IterationInfo).
 
 #include "libgsp/EdgeSet.h"
+#include "libgsp/learning/detail/Segments.h"
 
 #include <Eigen/Dense>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <vector>
 
 namespace gsp {
@@ -33,6 +36,24 @@ struct IterationInfo {
     double rel_primal = 0.0;
     double rel_dual = 0.0;
 };
+
+// ||a - b|| (||a|| if b is null) over fixed-size blocks, so the sum, and with it the iteration at which the
+// solver stops, is the same for every number of threads.
+template <class Vector>
+typename Vector::Scalar blockNorm(const Vector& a, const Vector* b = nullptr) {
+    using Scalar = typename Vector::Scalar;
+    constexpr Eigen::Index block = 4096;
+    std::vector<Scalar> sums(static_cast<std::size_t>((a.size() + block - 1) / block));
+    gsp::utils::parallel_for(sums.size(), 0.5 * block, [&](std::size_t first, std::size_t last) {
+        for (std::size_t k = first; k < last; ++k) {
+            const Eigen::Index i = static_cast<Eigen::Index>(k) * block, n = std::min(block, a.size() - i);
+            sums[k] = b ? (a.segment(i, n) - b->segment(i, n)).squaredNorm() : a.segment(i, n).squaredNorm();
+        }
+    });
+    Scalar total = 0;
+    for (const Scalar s : sums) total += s;
+    return std::sqrt(total);
+}
 
 struct NoObserver {
     void operator()(const IterationInfo&) const {}
@@ -74,7 +95,9 @@ SolverResult<Problem> solvePrimalDual(const Problem& problem, gsp::EdgeSet::Vect
         // primal-dual step at w, v
         problem.gradH(w, tmp);
         problem.applyKt(v, Y);
-        Y = w - gamma * (tmp + Y);              // Y = w - gamma (grad h(w) + K' v)
+        forSegments(Y.size(), 0.5, [&](Eigen::Index b, Eigen::Index n) {   // Y = w - gamma (grad h(w) + K' v)
+            Y.segment(b, n) = w.segment(b, n) - gamma * (tmp.segment(b, n) + Y.segment(b, n));
+        });
         problem.applyK(w, Kw);
         y = v + gamma * Kw;                     // y = v + gamma K w
 
@@ -84,16 +107,18 @@ SolverResult<Problem> solvePrimalDual(const Problem& problem, gsp::EdgeSet::Vect
         // correction step at P, p
         problem.gradH(P, tmp);
         problem.applyKt(p, Q);
-        Q = P - gamma * (tmp + Q);              // Q = P - gamma (grad h(P) + K' p)
+        forSegments(Q.size(), 0.5, [&](Eigen::Index b, Eigen::Index n) {   // Q = P - gamma (grad h(P) + K' p)
+            Q.segment(b, n) = P.segment(b, n) - gamma * (tmp.segment(b, n) + Q.segment(b, n));
+        });
         problem.applyK(P, KP);
         q = p + gamma * KP;                     // q = p + gamma K P
 
-        const double rel_primal = static_cast<double>((Q - Y).norm() / (w.norm() + Scalar(1e-10)));
+        const double rel_primal = static_cast<double>(blockNorm(Q, &Y) / (blockNorm(w) + Scalar(1e-10)));
         const double rel_dual = static_cast<double>((q - y).norm() / (v.norm() + Scalar(1e-10)));
 
         if (options.record_objective) result.history.push_back(problem.evaluate(w, Kw));
 
-        w += Q - Y;
+        forSegments(w.size(), 0.5, [&](Eigen::Index b, Eigen::Index n) { w.segment(b, n) += Q.segment(b, n) - Y.segment(b, n); });
         v += q - y;
         result.iterations = iter + 1;
         observer(IterationInfo{iter, rel_primal, rel_dual});

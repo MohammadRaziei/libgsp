@@ -33,6 +33,6 @@ int main(int argc, char** argv) {
     const auto g = learner.learn(X, &info);
     const double total = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("%s n=%d k=%d knn=%d iterations=%d solver_s=%.3f total_s=%.3f avg_degree=%.3f nodes=%zu\n",
-                argv[1], n, k, knn, info.iterations, info.seconds, total, info.average_degree, g.numNodes());
+                argv[1], n, k, knn, info.iterations, info.seconds, total, info.average_degree, static_cast<size_t>(g.numNodes()));
     return 0;
 }

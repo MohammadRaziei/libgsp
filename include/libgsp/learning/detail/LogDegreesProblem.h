@@ -21,11 +21,14 @@
 //     Terms evaluate(w, Kw) const;
 
 #include "libgsp/EdgeSet.h"
+#include "libgsp/learning/detail/Segments.h"
 
 #include <Eigen/Dense>
 
 #include <cmath>
 #include <limits>
+#include <numeric>
+#include <vector>
 
 namespace gsp {
 namespace learning {
@@ -57,7 +60,9 @@ public:
     LogDegreesProblem(const gsp::EdgeSet& edges, const Vector& cost, Scalar alpha, Scalar beta,
                       Scalar max_weight, const Vector* prior, Scalar prior_c)
         : edges_(edges), z_(cost), alpha_(alpha), beta_(beta), max_w_(max_weight),
-          w0_(prior), c_(prior != nullptr ? prior_c : Scalar(0)), norm_k_(edges.operatorNormBound()) {}
+          w0_(prior), c_(prior != nullptr ? prior_c : Scalar(0)), norm_k_(edges.operatorNormBound()) {
+        if (gsp::utils::threads_for(static_cast<double>(edges.size())) > 1) buildIncidence();
+    }
 
     Eigen::Index edges() const { return edges_.size(); }
     Eigen::Index nodes() const { return edges_.nodes(); }
@@ -66,18 +71,45 @@ public:
     Scalar lipschitzH() const { return 2 * (beta_ + c_); }
     Scalar normK() const { return static_cast<Scalar>(norm_k_); }
 
-    void applyK(const Vector& w, Vector& out) const { edges_.degrees(w, out); }
-    void applyKt(const Vector& v, Vector& out) const { edges_.spread(v, out); }
+    // S w. The serial form scatters each edge into its two nodes; threads would race there, so they gather per
+    // node instead, adding in the same (edge) order: bit for bit the same result.
+    void applyK(const Vector& w, Vector& out) const {
+        if (col_edge_.empty()) return edges_.degrees(w, out);
+        const Eigen::Index n = nodes();
+        out.resize(n);
+        const double ns_each = 2.0 * static_cast<double>(edges()) / static_cast<double>(n);
+        forSegments(n, ns_each, [&](Eigen::Index begin, Eigen::Index len) {
+            for (Eigen::Index i = begin; i < begin + len; ++i) {
+                Scalar sum = 0;
+                for (auto p = col_start_[i]; p < col_start_[i + 1]; ++p) sum += w[col_edge_[p]];
+                for (auto e = row_start_[i]; e < row_start_[i + 1]; ++e) sum += w[e];
+                out[i] = sum;
+            }
+        });
+    }
+    // S' v (the problem rejects self-loops and directed sets: operatorNormBound)
+    void applyKt(const Vector& v, Vector& out) const {
+        out.resize(edges());
+        forSegments(edges(), 1.0, [&](Eigen::Index begin, Eigen::Index len) {
+            for (Eigen::Index e = begin; e < begin + len; ++e) out[e] = v[edges_.row(e)] + v[edges_.col(e)];
+        });
+    }
 
     // grad h(w) = 2 ((beta + c) w - c w0)
     void gradH(const Vector& w, Vector& out) const {
-        if (w0_ != nullptr) out = 2 * ((beta_ + c_) * w - c_ * (*w0_));
-        else                out = (2 * beta_) * w;
+        out.resize(w.size());
+        forSegments(w.size(), 0.3, [&](Eigen::Index b, Eigen::Index n) {
+            if (w0_ != nullptr) out.segment(b, n) = 2 * ((beta_ + c_) * w.segment(b, n) - c_ * w0_->segment(b, n));
+            else                out.segment(b, n) = (2 * beta_) * w.segment(b, n);
+        });
     }
 
     // prox_{gamma f}(y) = min(max_w, max(0, y - 2 gamma z))
     void proxF(const Vector& y, Scalar gamma, Vector& out) const {
-        out = (y - (2 * gamma) * z_).cwiseMax(Scalar(0)).cwiseMin(max_w_);
+        out.resize(y.size());
+        forSegments(y.size(), 0.5, [&](Eigen::Index b, Eigen::Index n) {
+            out.segment(b, n) = (y.segment(b, n) - (2 * gamma) * z_.segment(b, n)).cwiseMax(Scalar(0)).cwiseMin(max_w_);
+        });
     }
 
     // prox_{gamma g*}(y) from the Moreau identity, with g(d) = -alpha sum log(d):
@@ -98,6 +130,24 @@ public:
     }
 
 private:
+    // Per node: the edges where it is the larger end (col_edge_), and the run of edges where it is the smaller one.
+    // ponytail: costs one index per edge, only when threads will be used.
+    void buildIncidence() {
+        const auto n = static_cast<std::size_t>(edges_.nodes());
+        row_start_.assign(n + 1, 0);
+        col_start_.assign(n + 1, 0);
+        for (Eigen::Index e = 0; e < edges_.size(); ++e) {
+            ++row_start_[edges_.row(e) + 1];
+            ++col_start_[edges_.col(e) + 1];
+        }
+        std::partial_sum(row_start_.begin(), row_start_.end(), row_start_.begin());
+        std::partial_sum(col_start_.begin(), col_start_.end(), col_start_.begin());
+        std::vector<Eigen::Index> next(col_start_.begin(), col_start_.end() - 1);
+        col_edge_.resize(static_cast<std::size_t>(edges_.size()));
+        for (Eigen::Index e = 0; e < edges_.size(); ++e) col_edge_[next[edges_.col(e)]++] = e;
+    }
+
+    std::vector<Eigen::Index> row_start_, col_start_, col_edge_;
     const gsp::EdgeSet& edges_;
     const Vector& z_;
     Scalar alpha_, beta_, max_w_;
