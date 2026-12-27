@@ -78,14 +78,14 @@ struct Adjacency {
 
     explicit Adjacency(const BaseGraph& graph) : offset(static_cast<std::size_t>(graph.numNodes()) + 1, 0) {
         const bool mirror = !graph.isDirected();
-        gsp::forEachEdge(graph, [&](std::uint32_t s, std::uint32_t t, double) {
+        graph.forEachEdge([&](std::uint32_t s, std::uint32_t t, double) {
             ++offset[s + 1];
             if (mirror && s != t) ++offset[t + 1];
         });
         for (std::size_t v = 1; v < offset.size(); ++v) offset[v] += offset[v - 1];
         arcs.resize(offset.back());
         std::vector<std::size_t> next(offset.begin(), offset.end() - 1);
-        gsp::forEachEdge(graph, [&](std::uint32_t s, std::uint32_t t, double w) {
+        graph.forEachEdge([&](std::uint32_t s, std::uint32_t t, double w) {
             arcs[next[s]++] = {t, w};
             if (mirror && s != t) arcs[next[t]++] = {s, w};
         });

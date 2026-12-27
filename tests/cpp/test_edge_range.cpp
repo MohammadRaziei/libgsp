@@ -74,7 +74,7 @@ bool forEachMatchesIterEdges() {
     G g(5);
     g.setEdges({{3, 0, 1.0}, {1, 2, -2.0}, {2, 4, 0.5}}, false);
     std::vector<double> seen, expected;
-    gsp::forEachEdge(g, [&](std::uint32_t s, std::uint32_t t, double w) { seen.insert(seen.end(), {double(s), double(t), w}); }, 0.7);
+    g.forEachEdge([&](std::uint32_t s, std::uint32_t t, double w) { seen.insert(seen.end(), {double(s), double(t), w}); }, 0.7);
     const G& view = g;
     for (const auto& e : view.iterEdges(0.7)) expected.insert(expected.end(), {double(e.source()), double(e.target()), e.weight()});
     return seen.size() == 6 && seen == expected;

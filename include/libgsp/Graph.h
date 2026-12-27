@@ -88,6 +88,13 @@ public:
 
     densevector degrees() const;
 
+    gsp::detail::EdgeStorage edgeStorage() const override {
+        gsp::detail::EdgeStorage storage;
+        if constexpr (std::is_same_v<Matrix, gsp::sparsematrix>) storage.sparse = &weights_;
+        else if constexpr (std::is_same_v<Matrix, gsp::densematrix>) storage.dense = &weights_;
+        return storage;
+    }
+
     // Edge iteration
     gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
     gsp::EdgeGenerator iterEdges(double thresh = 0.0) override;

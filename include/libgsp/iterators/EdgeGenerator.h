@@ -8,7 +8,9 @@
 
 #include "libgsp/utils/Export.h"
 #include <vector>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <new>
 #include <iterator>
 #include <optional>
@@ -174,5 +176,33 @@ inline gsp::EdgeGenerator::iterator gsp::EdgeGenerator::begin() const { return i
 inline gsp::EdgeGenerator::iterator gsp::EdgeGenerator::end() const { return {}; }
 inline gsp::ConstEdgeGenerator::iterator gsp::ConstEdgeGenerator::begin() const { return iterator(*this); }
 inline gsp::ConstEdgeGenerator::iterator gsp::ConstEdgeGenerator::end() const { return {}; }
+
+template <class F>
+void gsp::BaseGraph::forEachEdge(F&& f, double thresh) const {
+    const gsp::detail::EdgeStorage storage = edgeStorage();
+    const bool directed = isDirected();
+    const auto visit = [&](Eigen::Index r, Eigen::Index c, double w) {
+        if ((directed || r <= c) && !(std::abs(w) <= thresh)) f(static_cast<std::uint32_t>(r), static_cast<std::uint32_t>(c), w);
+    };
+    if (storage.sparse) {
+        for (Eigen::Index k = 0; k < storage.sparse->outerSize(); ++k) {
+            for (gsp::sparsematrix::InnerIterator it(*storage.sparse, k); it; ++it) visit(it.row(), it.col(), static_cast<double>(it.value()));
+        }
+    } else if (storage.dense) {
+        const gsp::densematrix& weights = *storage.dense;
+        for (Eigen::Index r = 0; r < weights.rows(); ++r) {
+            for (Eigen::Index c = directed ? 0 : r; c < weights.cols(); ++c) visit(r, c, static_cast<double>(weights(r, c)));
+        }
+    } else if (storage.list) {
+        const std::vector<double>& weights = *storage.list_weights;
+        for (std::size_t e = 0; e < weights.size(); ++e) {
+            if (std::abs(weights[e]) <= thresh) continue;
+            const auto i = static_cast<Eigen::Index>(e);
+            f(static_cast<std::uint32_t>(storage.list->row(i)), static_cast<std::uint32_t>(storage.list->col(i)), weights[e]);
+        }
+    } else {
+        for (auto edges = iterEdges(thresh); const auto e = edges.next();) f(e->source(), e->target(), e->weight());
+    }
+}
 
 #endif  // LIBGSP_EDGEGENERATOR_H

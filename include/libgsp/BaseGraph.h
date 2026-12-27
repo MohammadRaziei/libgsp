@@ -14,10 +14,23 @@
 
 #include "VertexGraph.h"
 #include "libgsp/utils/Types.h"
+#include "libgsp/EdgeSet.h"
 
 #define GSP_IS_DIRECTED_DEFAULT true
 
 
+
+namespace gsp::detail {
+
+/// Where a graph keeps its edges, so that BaseGraph::forEachEdge can loop over them directly. All null: unknown.
+struct EdgeStorage {
+    const gsp::sparsematrix* sparse = nullptr;
+    const gsp::densematrix* dense = nullptr;
+    const gsp::EdgeSet* list = nullptr;
+    const std::vector<double>* list_weights = nullptr;
+};
+
+}  // namespace gsp::detail
 
 namespace gsp {
     class EdgeGenerator;
@@ -120,6 +133,14 @@ class GSP_API gsp::BaseGraph : public gsp::VertexGraph {
 
     virtual gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const = 0;
     virtual gsp::EdgeGenerator iterEdges(double thresh = 0.0) = 0;
+
+    /// Calls f(source, target, weight) for every edge that iterEdges(thresh) gives, in the same order. The fastest
+    /// way over the edges: the loop over the storage is inlined with f. Do not change the structure of the graph from f.
+    template <class F>
+    void forEachEdge(F&& f, double thresh = 0.0) const;  // defined in iterators/EdgeGenerator.h
+
+    /// What forEachEdge reads; a new kind of graph may leave it empty and is then walked with iterEdges().
+    virtual gsp::detail::EdgeStorage edgeStorage() const { return {}; }
 
     virtual std::vector<gsp::Edge> edges(double thresh = 0.0) const;
 

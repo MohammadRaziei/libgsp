@@ -58,6 +58,7 @@ public:
     gsp::ConstEdgeGenerator iterEdges(double thresh = 0.0) const override;
     gsp::EdgeGenerator iterEdges(double thresh = 0.0) override;
 
+    gsp::detail::EdgeStorage edgeStorage() const override { return {nullptr, nullptr, &edge_set_, &weights_}; }
     const gsp::EdgeSet& edgeSet() const { return edge_set_; }
     const std::vector<double>& edgeWeights() const { return weights_; }
     std::size_t numEdges() const { return weights_.size(); }

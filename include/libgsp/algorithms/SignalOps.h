@@ -36,7 +36,7 @@ T fromDouble(double value) {
 template <class F>
 void forEachEntry(const BaseGraph& graph, F&& f) {
     const bool directed = graph.isDirected();
-    forEachEdge(graph, [&](uint32_t i, uint32_t j, double w) {
+    graph.forEachEdge([&](uint32_t i, uint32_t j, double w) {
         f(i, j, w);
         if (!directed && i != j) f(j, i, w);
     });
@@ -84,7 +84,7 @@ Signal<T> shift(const BaseGraph& graph, const Signal<T>& x, ShiftType type, Prod
 
 inline void checkUndirected(const BaseGraph& graph) {
     if (graph.isDirected()) throw std::invalid_argument("an undirected graph is needed");
-    forEachEdge(graph, [](uint32_t, uint32_t, double w) {
+    graph.forEachEdge([](uint32_t, uint32_t, double w) {
         if (w < 0) throw std::invalid_argument("non-negative weights are needed");
     });
 }
@@ -95,7 +95,7 @@ double sumOverEdges(const BaseGraph& graph, const Signal<T>& x, Term term) {
     checkSize(graph, x);
     checkUndirected(graph);
     double sum = 0.0;
-    forEachEdge(graph, [&](uint32_t i, uint32_t j, double w) {
+    graph.forEachEdge([&](uint32_t i, uint32_t j, double w) {
         if (x.mask().at(i) && x.mask().at(j)) {
             sum += term(w, static_cast<double>(x.signal()(i)) - static_cast<double>(x.signal()(j)));
         }
