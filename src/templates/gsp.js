@@ -68,7 +68,7 @@
       var R = 1e-9;
       pts.forEach(function (p) { R = Math.max(R, Math.hypot(p[0], p[1], p[2])); });
       cam.dist = 4 * R;
-      cam.zoom = 1;
+      cam.zoom = d.zoom;
     }
     // one scale that holds the graph at every camera angle: rotating then never clips it and never changes its size
     for (var az = 0; az < 360 && !keep; az += 15) {
@@ -101,18 +101,20 @@
   }
 
   /* The scene as a flat, far-to-near list of 2D shapes: both backends draw this list. */
+  var style;  // how a scene looks; defined once, in Scene.cpp, and read from the scene JSON
   function shapes(d, cam) {
+    style = d.style;
     var out = [];
     function map(p) {
       var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
       return [cam.w + (q[0] * s - cam.x) * cam.k, H / 2 - (q[1] * s - cam.y) * cam.k, q[2], s];
     }
     // the plane under the stems; without stems it fades out towards the top view
-    var shade = d.stems.length ? 0.05 : 0.05 * Math.min(1, (90 - cam.el) / 30);
+    var shade = style.plane * (d.stems.length ? 1 : Math.min(1, (90 - cam.el) / 30));
     if (d.planar && shade > 0) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: shade });
     if (d.planar && shade > 0 && d.nodes.length) {
       var pc = planeCorners(d), x0 = pc[0][0], y0 = pc[0][1], x1 = pc[2][0], y1 = pc[2][1];
-      var step = Math.max(x1 - x0, y1 - y0) / 10, op = 0.16 * shade / 0.05;
+      var step = Math.max(x1 - x0, y1 - y0) / style.grid, op = style.gridOpacity * shade / style.plane;
       var seg = function (p, q) { var a = map(p), b = map(q); out.push({ k: 'line', a: a, b: b, c: 'var(--gsp-fg)', w: a[3] * 0.5 + b[3] * 0.5, o: op }); };
       if (step > 0) {
         for (var i = Math.ceil(x0 / step); i * step <= x1; i++) seg([i * step, y0, 0], [i * step, y1, 0]);
@@ -260,7 +262,8 @@
         ids[c] = 'gsp-ball-' + (++balls);
         var v = rgba(c, el);
         function tone(m, a) { return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(255 * Math.min(1, v[i] * m + a)); }).join(',') + ')'; }
-        defs += '<radialGradient id="' + ids[c] + '" cx="0.35" cy="0.3" r="0.75"><stop offset="0" stop-color="' + tone(1, 0.45) + '"/><stop offset="0.45" stop-color="' + tone(1.05, 0) + '"/><stop offset="1" stop-color="' + tone(0.45, 0) + '"/></radialGradient>';
+        var g = style.ball;
+        defs += '<radialGradient id="' + ids[c] + '" cx="' + g.cx + '" cy="' + g.cy + '" r="' + g.r + '">' + g.stops.map(function (t) { return '<stop offset="' + t[0] + '" stop-color="' + tone(t[1], t[2]) + '"/>'; }).join('') + '</radialGradient>';
       }
       return 'url(#' + ids[c] + ')';
     }
@@ -268,7 +271,7 @@
       var op = s.o != null && s.o < 1 ? ' opacity="' + s.o + '"' : '';
       if (s.k === 'line') return '<line' + op + ' x1="' + s.a[0] + '" y1="' + s.a[1] + '" x2="' + s.b[0] + '" y2="' + s.b[1] + '" stroke-linecap="round" stroke-width="' + s.w + '" style="stroke:' + esc(s.c) + '"/>';
       if (s.k === 'poly') return '<polygon points="' + s.p.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '" style="fill:' + esc(s.c) + ';fill-opacity:' + s.a + '"/>';
-      if (s.k === 'dot') return '<circle' + op + ' cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + ' style="fill:' + ball(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>' + (s.cut != null && s.cut < 0.999 ? '<path' + op + ' d="M' + (s.p[0] - s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r * s.cut + ' 0 0 0 ' + (s.p[0] + s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r + ' 0 0 1 ' + (s.p[0] - s.r) + ' ' + s.p[1] + 'Z" style="fill:var(--gsp-bg);fill-opacity:.6;pointer-events:none"/>' : '');
+      if (s.k === 'dot') return '<circle' + op + ' cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + ' style="fill:' + ball(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>' + (s.cut != null && s.cut < 0.999 ? '<path' + op + ' d="M' + (s.p[0] - s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r * s.cut + ' 0 0 0 ' + (s.p[0] + s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r + ' 0 0 1 ' + (s.p[0] - s.r) + ' ' + s.p[1] + 'Z" style="fill:var(--gsp-bg);fill-opacity:' + style.veil + ';pointer-events:none"/>' : '');
       return '<text' + op + ' x="' + s.p[0] + '" y="' + s.p[1] + '" dy="0.35em" text-anchor="middle" style="fill:' + (s.f ? ink(s.f, el) : esc(s.c)) + ';font-size:' + s.size + 'px;pointer-events:none">' + esc(s.s) + '</text>';
     }).join('');
     return '<defs>' + defs + '</defs>' + body;

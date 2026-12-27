@@ -989,3 +989,68 @@ UTEST(PlotOwnership, CopiesOfAPlotShareIt) {
     EXPECT_EQ(line.label(), "b");  // a moved-from handle stays usable
     EXPECT_NE(ax.version(), before);
 }
+
+UTEST(SceneViewsTest, SavedSvgHasTheLegendUnlessSwitchedOff) {
+    SmallGraph g;
+    Axis ax;
+    ax.add<GraphPlot>(g.graph, g.signal);
+    const std::string path = "legend_test.svg";
+    const auto saved = [&] {
+        ax.saveSvg(path);
+        std::ifstream in(path);
+        std::string svg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::remove(path.c_str());
+        return svg;
+    };
+    EXPECT_TRUE(contains(saved(), ">signal</text>"));
+    ax.setLegend(false);
+    EXPECT_FALSE(contains(saved(), "class=\"gsp-legend\""));
+}
+
+UTEST(SceneViewsTest, SavedSvgDrawsArrowHeadsForADirectedGraph) {
+    gsp::DenseGraph graph(3);
+    graph.setEdges({{0, 1}, {1, 0}, {1, 2}}, true);
+    graph.setCoords(std::vector<gsp::Coord>{{0, 0}, {2, 0}, {1, 1}});
+    Axis ax;
+    ax.add<GraphPlot>(graph);
+    const std::string path = "arrow_test.svg";
+    ax.saveSvg(path);
+    std::ifstream in(path);
+    const std::string svg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::remove(path.c_str());
+    size_t heads = 0;
+    for (size_t at = svg.find("class=\"gsp-arrow\""); at != std::string::npos; at = svg.find("class=\"gsp-arrow\"", at + 1)) ++heads;
+    EXPECT_EQ(heads, 3u);
+}
+
+UTEST(SceneViewsTest, SavedSvgHasTheFloorGrid) {
+    SmallGraph g;
+    Axis ax;
+    ax.add<GraphPlot>(g.graph, g.signal);
+    const std::string path = "grid_test.svg";
+    ax.saveSvg(path);
+    std::ifstream in(path);
+    const std::string svg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::remove(path.c_str());
+    EXPECT_TRUE(contains(svg, "<path class=\"gsp-grid\""));
+}
+
+UTEST(SceneViewsTest, ZoomScalesTheSavedPicture) {
+    SmallGraph g;
+    Axis ax;
+    ax.add<GraphPlot>(g.graph, g.signal);
+    const std::string path = "zoom_test.svg";
+    const auto saved = [&] {
+        ax.saveSvg(path);
+        std::ifstream in(path);
+        std::string svg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::remove(path.c_str());
+        return svg;
+    };
+    const std::string plain = saved();
+    ax.setZoom(2.0);
+    EXPECT_TRUE(plain != saved());
+    ax.setZoom(1.0);
+    EXPECT_TRUE(plain == saved());
+    EXPECT_EXCEPTION(ax.setZoom(0.0), std::invalid_argument);
+}

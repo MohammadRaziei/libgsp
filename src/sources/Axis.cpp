@@ -2,6 +2,7 @@
 // Created by Mohammad on 8/24/2025.
 //
 
+#include "Scene.h"
 #include "libgsp/plotting/Axis.h"
 #include "libgsp/plotting/GraphPlot.h"
 
@@ -455,6 +456,13 @@ Axis& Axis::setZLim(double lo, double hi) GSP_AXIS_SPEC_SETTER(setZLim, spec_.z.
 Axis& Axis::setGrid(bool on) GSP_AXIS_SPEC_SETTER(setGrid, spec_.grid = on; _impl->grid_set = true)
 Axis& Axis::setEqualAspect(bool on) GSP_AXIS_SPEC_SETTER(setEqualAspect, spec_.equalAspect = on; _impl->aspect_set = true)
 Axis& Axis::setCamera(double az, double el) GSP_AXIS_SPEC_SETTER(setCamera, spec_.azimuth = az; spec_.elevation = el)
+Axis& Axis::setZoom(double factor) {
+    if (!(factor >= 0.25 && factor <= 8.0)) throw std::invalid_argument("Axis::setZoom: the factor must be between 0.25 and 8.");
+    std::lock_guard<std::mutex> g(_impl->m);
+    _impl->spec.zoom = factor;
+    _impl->bump();
+    return *this;
+}
 Axis& Axis::setView(View v) {
     return setView(std::string(v == View::WebGL ? WebGLRenderer::kKey : SvgRenderer::kKey));
 }
@@ -500,7 +508,9 @@ void Axis::saveSvg(const std::string& path) const {
     const Built b = buildModel(s, SvgRenderer::kKey, ctx);
     std::ofstream ofs(path, std::ios::binary);
     if (!ofs) throw std::runtime_error("Axis::saveSvg: cannot open " + path);
-    ofs << SvgRenderer::svg(b.model, ctx, true);
+    std::string svg = SvgRenderer::svg(b.model, ctx, true);
+    svg.insert(svg.rfind("</svg>"), scene::legendSvg(b.model));
+    ofs << svg;
 }
 
 }  // namespace gsp

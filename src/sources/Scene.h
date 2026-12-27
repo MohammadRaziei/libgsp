@@ -21,5 +21,6 @@ std::string json(const AxisModel& model);          // input of gsp.js
 // Legend entries as a JSON array, one per non-empty layer: {"i":layer,"label":...,"color":...}
 std::string legendJson(const AxisModel& model, bool scene);
 std::string svgBody(const AxisModel& model);       // static SVG elements in an 800x500 viewBox
+std::string legendSvg(const AxisModel& model);     // the legend as SVG elements; empty when switched off
 
 }  // namespace gsp::scene

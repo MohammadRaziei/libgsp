@@ -50,3 +50,16 @@ UTEST(GraphPyramid, RejectsBadInput) {
     gsp::GraphPyramid pyramid(ringLaplacian(8), 1);
     EXPECT_EXCEPTION(pyramid.analysis(gsp::densematrix::Zero(7, 1)), std::invalid_argument);
 }
+
+UTEST(GraphPyramid, SparseAndDenseInputsGiveTheSameResult) {
+    const Eigen::MatrixXd dense = ringLaplacian(64);
+    const Eigen::SparseMatrix<double> columns = dense.sparseView();
+    const gsp::sparsematrix rows = dense.sparseView();
+    const gsp::densematrix x = gsp::densematrix::Random(64, 1);
+
+    const auto expected = gsp::GraphPyramid(dense, 2).analysis(x);
+    for (const auto& c : {gsp::GraphPyramid(columns, 2).analysis(x), gsp::GraphPyramid(rows, 2).analysis(x)}) {
+        EXPECT_NEAR((c.coarse - expected.coarse).norm(), 0.0, 1e-12);
+        EXPECT_NEAR((c.errors[0] - expected.errors[0]).norm(), 0.0, 1e-12);
+    }
+}

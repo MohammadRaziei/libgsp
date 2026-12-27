@@ -57,6 +57,7 @@ class GSP_API Axis {
     // --- View (backend) ---
     Axis& setView(View view);
     Axis& setCamera(double azimuth, double elevation);  // degrees; elevation 90 = top view
+    Axis& setZoom(double factor);                          // 0.25..8; else std::invalid_argument
     Axis& setView(const std::string& key);  // a key of the ViewRegistry; else std::invalid_argument
     std::string view() const;
     Axis& setIsolation(Isolation mode);     // Module (default) | Iframe (ShadowDom falls back to Module)

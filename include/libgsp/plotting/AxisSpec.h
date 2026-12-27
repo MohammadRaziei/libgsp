@@ -49,6 +49,7 @@ struct GSP_API AxisSpec {
     std::optional<bool> toolbar;  // rotate/zoom/save buttons; unset = shown by the interactive views, hidden by the static ones
     bool legend = true;  // one entry per plot; clicking an entry shows/hides that plot
     LegendPosition legendPosition = LegendPosition::Auto;
+    std::optional<double> zoom;                // camera zoom, 0.25..8 (1 = the whole graph), graph axes only
     std::optional<double> azimuth, elevation;  // camera in degrees (elevation 90 = top view), graph axes only
     Dim x, y, z;
 

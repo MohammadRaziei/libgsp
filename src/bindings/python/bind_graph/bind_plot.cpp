@@ -108,6 +108,9 @@ void bind_plots(nb::module_& m) {
             a.setView(view);
             return a;
         }, "view"_a, nb::rv_policy::reference)
+        .def("set_camera", &gsp::Axis::setCamera, "azimuth"_a, "elevation"_a, nb::rv_policy::reference)
+        .def("set_zoom", &gsp::Axis::setZoom, "factor"_a, nb::rv_policy::reference)
+        .def("save_svg", &gsp::Axis::saveSvg, "path"_a)
         .def("line", [](gsp::Axis& a, Values x, Values y, Values z) {
             return a.line(std::move(x), std::move(y), std::move(z));
         }, "x"_a, "y"_a, "z"_a = Values{})
