@@ -145,6 +145,16 @@ void bind_plots(nb::module_& m) {
     nb::class_<gsp::FigureServer>(m, "FigureServer")
         .def_prop_ro("url", &gsp::FigureServer::url)
         .def("stop", &gsp::FigureServer::stop, nb::call_guard<nb::gil_scoped_release>())
+        .def("wait", [](const gsp::FigureServer& server) {
+            // in slices, so that Ctrl+C raises KeyboardInterrupt
+            for (;;) {
+                {
+                    nb::gil_scoped_release release;
+                    if (server.waitFor(std::chrono::milliseconds(100))) return;
+                }
+                if (PyErr_CheckSignals() != 0) throw nb::python_error();
+            }
+        }, "Block until stop() or Ctrl+C.")
         .def("__enter__", [](gsp::FigureServer& server) -> gsp::FigureServer& { return server; }, nb::rv_policy::reference)
         .def("__exit__", [](gsp::FigureServer& server, nb::args) { server.stop(); });
 

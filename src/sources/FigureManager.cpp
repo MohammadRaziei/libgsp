@@ -5,6 +5,7 @@
 #include "libgsp/plotting/FigureManager.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <atomic>
 #include <optional>
 #include <thread>
@@ -394,6 +395,9 @@ struct FigureServer::Impl {
     std::unique_ptr<FigureManagerServer> server;
     std::thread listener;
     std::string url;
+    std::mutex mutex;  // guards stopping
+    std::condition_variable changed;
+    bool stopped = false;
 };
 
 FigureServer::FigureServer(const std::vector<Figure>& figures, int port, const std::string& host) : _impl(std::make_unique<Impl>()) {
@@ -412,10 +416,25 @@ FigureServer::~FigureServer() { stop(); }
 std::string FigureServer::url() const { return _impl->url; }
 
 void FigureServer::stop() {
-    if (!_impl->listener.joinable()) return;
-    _impl->server->server().stop();
-    _impl->listener.join();
-    _impl->server.reset();
+    {
+        std::lock_guard<std::mutex> g(_impl->mutex);
+        if (_impl->stopped) return;
+        _impl->server->server().stop();
+        _impl->listener.join();
+        _impl->server.reset();
+        _impl->stopped = true;
+    }
+    _impl->changed.notify_all();
+}
+
+void FigureServer::wait() const {
+    std::unique_lock<std::mutex> lock(_impl->mutex);
+    _impl->changed.wait(lock, [this] { return _impl->stopped; });
+}
+
+bool FigureServer::waitFor(std::chrono::milliseconds timeout) const {
+    std::unique_lock<std::mutex> lock(_impl->mutex);
+    return _impl->changed.wait_for(lock, timeout, [this] { return _impl->stopped; });
 }
 
 // ---------------- HTTP Server ----------------

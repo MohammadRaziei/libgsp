@@ -6,6 +6,7 @@
 #define LIBGSP_FIGUREMANAGER_H
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -32,7 +33,9 @@ class GSP_API FigureServer {
     FigureServer& operator=(const FigureServer&) = delete;
 
     std::string url() const;
-    void stop();  // may be called more than once
+    void stop();  // may be called more than once, from any thread
+    void wait() const;                                      // until stop()
+    bool waitFor(std::chrono::milliseconds timeout) const;  // true once stopped
 
    private:
     struct Impl;
