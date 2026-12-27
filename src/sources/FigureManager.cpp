@@ -29,6 +29,7 @@
 #include "templates/assets/libgsp_logo_svg.h"
 #include "templates/gsp_js.h"
 #include "templates/index_mustache_html.h"
+#include "templates/assets/libgsp_ascii_txt.h"
 #include "templates/assets/libgsp_logo_ascii_txt.h"
 
 #include "Templates.h"
@@ -185,6 +186,13 @@ public:
     }
 
         httpp::server& server() { return _svr; }
+
+    // the start of a server in the log (info level): the wordmark, the address and the routes
+    void announce(const char* hint) {
+        GSP_LOG(_logger, info) << '\n' << templates::assets::libgsp_ascii_txt;
+        GSP_LOG(_logger, info) << "Serving on " << _svr.url() << hint;
+        _logger.info("routes: /, /figure/{id}, /status");
+    }
 
 private:
     struct Client {
@@ -408,6 +416,7 @@ FigureServer::FigureServer(const std::vector<Figure>& figures, int port, const s
     if (port == 0 ? http.bind_to_any_port(host) <= 0 : !http.bind(host, port))
         throw std::runtime_error("FigureServer: cannot listen on " + host + ":" + std::to_string(port));
     _impl->url = http.url();
+    _impl->server->announce("");
     _impl->listener = std::thread([&http] { http.listen_after_bind(); });
 }
 
@@ -444,8 +453,7 @@ void FigureManager::serve(int port, const std::string& host) {
 
     if (!server.server().bind(host, port))
         throw std::runtime_error("FigureManager: cannot listen on " + host + ":" + std::to_string(port));
-    GSP_LOG(_logger, info) << "Serving on " << server.server().url() << " (Ctrl+C stops)";
-    _logger.info("routes: /, /figure/{id}, /status");
+    server.announce(" (Ctrl+C stops)");
     server.server().listen_until_signal(std::chrono::seconds(1));
 }
 
