@@ -83,6 +83,10 @@ void bind_plots(nb::module_& m) {
     nb::class_<GraphPlot, gsp::Plot>(m, "GraphPlot")
         .def("set_node_size", [](GraphPlot& p, double px) -> GraphPlot& { return p.setNodeSize(px); }, "px"_a,
              nb::rv_policy::reference)
+        .def("set_signal", [](GraphPlot& p, const nb::object& v) -> GraphPlot& {
+            const gsp::Channel channel = channel_of(v, std::nullopt, std::nullopt);
+            return p.setSignal(channel.values(p.numNodes()));
+        }, "values"_a, nb::rv_policy::reference)
         .def("set_node_opacity", &GraphPlot::setNodeOpacity, "opacity"_a, nb::rv_policy::reference)
         .def("set_node_scale", &GraphPlot::setNodeScale, "factor"_a, nb::rv_policy::reference)
         .def("set_edge_scale", &GraphPlot::setEdgeScale, "factor"_a, nb::rv_policy::reference)
@@ -138,6 +142,19 @@ void bind_plots(nb::module_& m) {
         .def("render", [](const gsp::Figure& f) { return f.render(); })
         .def("save_html", &gsp::Figure::saveHtml, "path"_a);
 
-    m.def("serve", &gsp::serve, "figures"_a, "port"_a = 8080, "host"_a = "127.0.0.1",
-          nb::call_guard<nb::gil_scoped_release>(), "Serve the figures and block until Ctrl+C.");
+    nb::class_<gsp::FigureServer>(m, "FigureServer")
+        .def_prop_ro("url", &gsp::FigureServer::url)
+        .def("stop", &gsp::FigureServer::stop, nb::call_guard<nb::gil_scoped_release>())
+        .def("__enter__", [](gsp::FigureServer& server) -> gsp::FigureServer& { return server; }, nb::rv_policy::reference)
+        .def("__exit__", [](gsp::FigureServer& server, nb::args) { server.stop(); });
+
+    m.def("serve", [](const std::vector<gsp::Figure>& figures, int port, const std::string& host, bool block) -> nb::object {
+        if (block) {
+            nb::gil_scoped_release release;
+            gsp::serve(figures, port, host);
+            return nb::none();
+        }
+        return nb::cast(new gsp::FigureServer(figures, port, host), nb::rv_policy::take_ownership);
+    }, "figures"_a, "port"_a = 8080, "host"_a = "127.0.0.1", "block"_a = true,
+       "Serve the figures; open pages follow their changes. block=True waits for Ctrl+C, else a FigureServer is returned.");
 }

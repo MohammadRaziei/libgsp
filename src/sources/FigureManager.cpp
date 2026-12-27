@@ -5,6 +5,10 @@
 #include "libgsp/plotting/FigureManager.h"
 
 #include <chrono>
+#include <atomic>
+#include <optional>
+#include <thread>
+#include <vector>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -95,6 +99,63 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr, const IndexLinks& lin
 // ---------------- FigureManagerServer (httpp) ----------------
 #include <httpp/server.hpp>
 
+// Added to the pages a server sends: follow the changes of the figure. Only the axes that changed are replaced,
+// and a 3D view keeps its camera.
+static const char* const kLiveScript = R"JS(<script>
+(function () {
+  if (!window.WebSocket || !window.DOMParser) return;
+  var pressed = false, pending = null, last = null;
+  function cells(doc) { return [].slice.call(doc.querySelectorAll('.figure > .axis')); }
+  function release(node) {  // browsers allow only a few WebGL contexts: give back those of a replaced axis
+    [].forEach.call(node.querySelectorAll('canvas'), function (c) {
+      var gl = c.getContext('webgl2') || c.getContext('webgl');
+      var lose = gl && gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    });
+  }
+  function apply(text) {
+    var doc = new DOMParser().parseFromString(text, 'text/html');
+    var next = cells(doc), now = cells(document);
+    if (next.length !== now.length) { location.reload(); return; }
+    var cameras = {};
+    next.forEach(function (cell, i) {
+      if (last && last[i] === cell.innerHTML) return;
+      [].forEach.call(now[i].querySelectorAll('[id]'), function (el) { if (el.gspCam) cameras[el.id] = el.gspCam; });
+      release(now[i]);
+      now[i].style.cssText = cell.style.cssText;
+      now[i].innerHTML = cell.innerHTML;
+    });
+    last = next.map(function (cell) { return cell.innerHTML; });
+    Object.keys(cameras).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && !el.gspMounted) el.gspKeep = cameras[id];
+    });
+    var title = doc.querySelector('h1'), own = document.querySelector('h1');
+    if (title && own) own.textContent = title.textContent;
+    document.title = doc.title;
+    [].forEach.call(doc.body.querySelectorAll('script:not([type])'), function (s) {
+      if (s.textContent.indexOf('GSP.mount') >= 0) (new Function(s.textContent))();
+    });
+  }
+  // an update would break a drag: it waits for the pointer to come up
+  document.addEventListener('pointerdown', function () { pressed = true; }, true);
+  ['pointerup', 'pointercancel'].forEach(function (type) {
+    window.addEventListener(type, function () {
+      pressed = false;
+      if (pending !== null) setTimeout(function () { if (!pressed && pending !== null) { apply(pending); pending = null; } }, 0);
+    }, true);
+  });
+  function connect() {
+    var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/\/$/, '') + '/live';
+    var ws = new WebSocket(url);
+    ws.onmessage = function (e) { if (pressed) pending = e.data; else apply(e.data); };
+    ws.onclose = function () { setTimeout(connect, 1000); };
+  }
+  connect();
+})();
+</script>
+)JS";
+
 // Does not lock the manager while rendering: FigureManager methods lock themselves, and a render
 // can take long (many figures, big graphs).
 class FigureManagerServer {
@@ -113,11 +174,68 @@ public:
         });
         _svr.get("/status", [this](const httpp::server_request&, httpp::response& res) { getStatusRoute(res); });
         _svr.get("/figure/{id}", [this](const httpp::server_request& req, httpp::response& res) { getFigureRoute(req, res); });
+        addLiveRoute();
+        _watcher = std::thread([this] { watch(); });
+    }
+
+    ~FigureManagerServer() {
+        _watching = false;
+        _watcher.join();
     }
 
         httpp::server& server() { return _svr; }
 
 private:
+    struct Client {
+        httpp::websocket socket;
+        size_t figure;                  // 0-based
+        std::optional<uint64_t> sent;   // the version the page has
+    };
+
+    void addLiveRoute() {
+        httpp::ws_handler live;
+        live.max_buffered = 64u << 20;  // a page of a big graph is large
+        live.on_open = [this](const httpp::websocket& socket) {
+            size_t id = 0;
+            try {
+                id = socket.handshake().path_param<size_t>("id");
+            } catch (...) {
+            }
+            if (id == 0 || id > _mgr->count()) {
+                socket.close(1008, "no such figure");
+                return;
+            }
+            std::lock_guard<std::mutex> g(_clients_mtx);
+            _clients.push_back({socket, id - 1, std::nullopt});
+        };
+        _svr.route_ws("/figure/{id}/live", std::move(live));
+    }
+
+    // Plots are changed from the program's threads, at any rate: the figures are looked at 20 times a second.
+    void watch() {
+        while (_watching) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            std::lock_guard<std::mutex> g(_clients_mtx);
+            for (size_t i = _clients.size(); i-- > 0;)
+                if (!_clients[i].socket.is_open()) _clients.erase(_clients.begin() + static_cast<std::ptrdiff_t>(i));
+            std::map<size_t, std::pair<uint64_t, std::string>> pages;  // rendered once for all its clients
+            for (auto& client : _clients) {
+                try {
+                    const uint64_t version = _mgr->get(client.figure).version();
+                    if (client.sent == version) continue;
+                    auto page = pages.find(client.figure);
+                    if (page == pages.end())
+                        page = pages.emplace(client.figure, std::make_pair(version, _mgr->renderFigure(client.figure))).first;
+                    // a full queue: try again next time
+                    if (client.socket.send_text(page->second.second) == httpp::websocket::status::ok)
+                        client.sent = page->second.first;
+                } catch (const std::exception& e) {
+                    GSP_LOG(_logger, error) << "live update of figure " << client.figure + 1 << ": " << e.what();
+                }
+            }
+        }
+    }
+
     // CORS stays open like before (the figures are meant to be embedded from other pages).
     static void reply(httpp::response& res, int status, std::string body, const char* type) {
         res.status = status;
@@ -162,13 +280,20 @@ private:
             reply(res, 404, "Figure not found", "text/plain; charset=utf-8");
             return;
         }
-        reply(res, 200, _mgr->renderFigure(idx1 - 1), "text/html; charset=utf-8");
+        std::string page = _mgr->renderFigure(idx1 - 1);
+        const size_t end = page.rfind("</body>");
+        page.insert(end == std::string::npos ? page.size() : end, kLiveScript);
+        reply(res, 200, std::move(page), "text/html; charset=utf-8");
     }
 
 private:
     gsp::FigureManager* _mgr;
     httpp::server _svr;
     gsp::logging::Logger _logger;
+    std::mutex _clients_mtx;
+    std::vector<Client> _clients;
+    std::atomic<bool> _watching{true};
+    std::thread _watcher;
 };
 
 
@@ -260,6 +385,37 @@ void serve(const std::vector<Figure>& figures, int port, const std::string& host
     FigureManager manager("serve");
     for (const Figure& figure : figures) manager.add(figure);
     manager.serve(port, host);
+}
+
+// ---------------- Background server ----------------
+
+struct FigureServer::Impl {
+    std::unique_ptr<FigureManager> manager;
+    std::unique_ptr<FigureManagerServer> server;
+    std::thread listener;
+    std::string url;
+};
+
+FigureServer::FigureServer(const std::vector<Figure>& figures, int port, const std::string& host) : _impl(std::make_unique<Impl>()) {
+    _impl->manager.reset(new FigureManager("serve"));
+    for (const Figure& figure : figures) _impl->manager->add(figure);
+    _impl->server = std::make_unique<FigureManagerServer>(_impl->manager.get());
+    auto& http = _impl->server->server();
+    if (port == 0 ? http.bind_to_any_port(host) <= 0 : !http.bind(host, port))
+        throw std::runtime_error("FigureServer: cannot listen on " + host + ":" + std::to_string(port));
+    _impl->url = http.url();
+    _impl->listener = std::thread([&http] { http.listen_after_bind(); });
+}
+
+FigureServer::~FigureServer() { stop(); }
+
+std::string FigureServer::url() const { return _impl->url; }
+
+void FigureServer::stop() {
+    if (!_impl->listener.joinable()) return;
+    _impl->server->server().stop();
+    _impl->listener.join();
+    _impl->server.reset();
 }
 
 // ---------------- HTTP Server ----------------

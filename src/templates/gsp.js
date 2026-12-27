@@ -51,6 +51,15 @@
 
   // The pivot (the middle of the graph, the origin after Scene centres the data) stays at the screen centre,
   // so rotating turns the graph about its own middle instead of re-centring on the rotated bounding box.
+  // a window listener that goes away with its element (live updates replace elements)
+  function onWindow(el, type, fn) {
+    function handler(e) {
+      if (!el.isConnected) { window.removeEventListener(type, handler); return; }
+      fn(e);
+    }
+    window.addEventListener(type, handler);
+  }
+
   function fit(d, cam, keep) {
     var ex = 1e-9, ey = 1e-9;  // furthest reach from the pivot, per screen axis
     var pts = d.nodes.map(function (n) { return n.p; }).concat(d.stems.filter(function (t) { return upright(t) == null; }).map(function (t) { return t.q; }));
@@ -381,7 +390,7 @@
     }
     if (outside) host.insertBefore(box, stage); else stage.appendChild(box);
     place();
-    window.addEventListener('resize', place);
+    onWindow(box, 'resize', place);
     return box;
   }
 
@@ -580,10 +589,12 @@
     if (d.kind === 'plot2d') { mount2d(root, d); return; }
     var mode = root.getAttribute('data-mode'), stage = root.querySelector('.gsp-stage');
     var cam = { az: d.az, el: d.el };
+    root.gspCam = cam;  // a live update carries it over to the new element
     var home = JSON.stringify([d.nodes, d.edges, d.stems]);
     function restore() { var h = JSON.parse(home); d.nodes = h[0]; d.edges = h[1]; d.stems = h[2]; d.pinned = d.hover = null; }
     stage.style.userSelect = 'none';  // dragging rotates; it must not select the labels
     fit(d, cam);
+    if (root.gspKeep) { cam.az = root.gspKeep.az; cam.el = root.gspKeep.el; fit(d, cam); cam.zoom = root.gspKeep.zoom; }
 
     var svg = stage.querySelector('svg');
     if (!svg) {
@@ -754,7 +765,7 @@
       cam.el = Math.max(0, Math.min(90, cam.el + (e.clientY - drag.y) * 0.4));
       drag.x = e.clientX; drag.y = e.clientY; fit(d, cam, true); render();
     });
-    window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.pinned != null) { d.pinned = null; render(); } });
+    onWindow(root, 'keydown', function (e) { if (e.key === 'Escape' && d.pinned != null) { d.pinned = null; render(); } });
     stage.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
 
     use(mode === 'webgl' ? 'webgl' : 'svg');

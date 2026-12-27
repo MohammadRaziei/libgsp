@@ -32,6 +32,7 @@ dynamic = ["dependencies"]   # from [tool.polybind.deps]: the httpp wheel (loggi
 [project.optional-dependencies]
 test = [
     "pytest", 
+    "websockets",   # tests of the live figure server
    #  "numpy"
 ]
 

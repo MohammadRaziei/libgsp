@@ -74,6 +74,7 @@ class GSP_API Figure {
     uint32_t numSubplots() const;  // number of distinct axes (merged blocks count once)
 
     uint64_t uid() const;
+    uint64_t version() const;  // differs after a change of the figure, its axes or their plots
 
    private:
     struct Impl;

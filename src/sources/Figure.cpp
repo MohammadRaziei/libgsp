@@ -70,6 +70,28 @@ Figure::Figure(const std::string& title) : _impl(std::make_shared<Impl>()) {
 
 uint64_t Figure::uid() const { return _impl->uid; }
 
+uint64_t Figure::version() const {
+    std::string title;
+    Theme theme;
+    FigureLayout layout;
+    std::vector<std::shared_ptr<Axis>> axes;
+    {
+        std::lock_guard<std::mutex> g(_impl->mtx);
+        title = _impl->title;
+        theme = _impl->theme;
+        layout = _impl->layout;
+        axes = _impl->axes;
+    }
+    // a hash of everything a page shows: it differs after any change (it does not grow)
+    uint64_t h = std::hash<std::string>{}(title + '\n' + layout.css_class + '\n' + std::to_string(layout.gap_px));
+    const auto mix = [&h](uint64_t v) { h = h * 1000003u ^ v; };
+    mix(static_cast<uint64_t>(theme));
+    mix(layout.rows);
+    mix(layout.cols);
+    for (const auto& axis : axes) mix(axis->version());
+    return h;
+}
+
 // --- Title ---
 Figure& Figure::setTheme(Theme t) {
     std::lock_guard<std::mutex> g(_impl->mtx);

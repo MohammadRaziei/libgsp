@@ -65,7 +65,7 @@
 - [ ] `FigureServer` و `ServerHandle` (`url()`، `port()`، `stop()`، `wait()`)
 - [ ] routeها: `/`، `/figure/{id}`، `/assets/{name}` (با `Content-Encoding: gzip` وقتی `is_gzip`)، `/figure/{id}/axis/{k}.svg` و `.json`
 - [ ] پیش‌فرض bind روی `127.0.0.1` ✔ (روی سرور فعلی cpp-httplib انجام شد) + middleware ی `trusted_host`؛ حذف گارد `#ifdef __linux__`
-- [ ] `LiveChannel` روی `route_ws`: `Axis::invalidate()` → push `{axis, version}`؛ رویداد کلاینت → `Axis::on(...)`
+- [ ] `LiveChannel` روی `route_ws`: `Axis::invalidate()` → push `{axis, version}`؛ رویداد کلاینت → `Axis::on(...)` — بخش برنامه به مرورگر انجام شد (`FigureServer`)؛ رویداد کلاینت هنوز مانده
 - [ ] بررسی middleware ی httpp: exception داخل `after` hook، جای state هر درخواست، `forwarded_headers` خارج از `use()`
 - [ ] تست‌ها: `listenAsync` و `stop`، پورت خودکار، رد شدن `Host` نامعتبر، آپدیت زنده بعد از `invalidate`
 

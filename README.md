@@ -140,3 +140,16 @@ auto g = gsp::io::load<gsp::SparseGraph>("a.gsp");
 gsp::io::saveSignals("s.gsp", {x, y});
 auto signals = gsp::io::loadSignals("a.gsp");   // signals[0], signals["s1"]
 ```
+
+## Live figures
+
+A served page follows later changes of its figure; the camera of a graph view is kept.
+
+```python
+server = plot.serve([fig], block=False)   # open server.url in a browser
+for x in steps:
+    gp.set_signal(x)                      # the open page updates
+server.stop()
+```
+
+In C++ this is `gsp::FigureServer`; the blocking `gsp::serve` updates its pages too.
