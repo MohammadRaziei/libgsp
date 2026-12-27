@@ -40,11 +40,20 @@
 //     graph on every platform and standard library (they use gsp::DeterministicRandom, not <random>).
 //   - Invalid arguments throw std::invalid_argument, from the constructor or the setter that received them.
 //
+// A generator of your own derives from GraphGenerator and implements topology():
+//
+//   class Edge01 : public gsp::graphs::GraphGenerator {
+//       gsp::graphs::Topology topology() const override { return {2, {{0, 1, 1.0}}, {}}; }
+//   };
+//
 // The algorithms live in src/sources/GraphGenerators.cpp; build<G>() only turns their result into a graph.
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -59,14 +68,32 @@
 
 namespace gsp::graphs {
 
-namespace detail {
-
-/// Plain description of a generated graph: every undirected edge exactly once, as (row < col, weight), sorted.
+/// Plain description of a graph, what a generator's topology() returns: the undirected edges and, optionally, the
+/// coordinates.  build() calls normalize(), so a custom generator may give the edges in any order and direction.
 struct Topology {
     std::uint32_t num_nodes = 0;
-    std::vector<Eigen::Triplet<double>> edges;
-    Eigen::MatrixXd coords;  // num_nodes x 3, or empty when the family has no layout
+    std::vector<Eigen::Triplet<double>> edges;  // (node, node, weight)
+    Eigen::MatrixXd coords;                     // num_nodes x 3, or empty when there is no natural layout
+
+    /// Brings the edges to the form row < col, sorted, each one once (of repeated edges the first is kept).
+    /// Throws std::invalid_argument for a node out of range, a self loop, a non-finite weight or coords of a wrong shape.
+    void normalize() {
+        if (coords.size() != 0 && (coords.rows() != static_cast<Eigen::Index>(num_nodes) || coords.cols() != 3))
+            throw std::invalid_argument("Topology: coords must be empty or num_nodes x 3");
+        for (auto& e : edges) {
+            if (e.row() < 0 || e.col() < 0 || static_cast<std::uint32_t>(e.row()) >= num_nodes ||
+                static_cast<std::uint32_t>(e.col()) >= num_nodes || e.row() == e.col() || !std::isfinite(e.value()))
+                throw std::invalid_argument("Topology: invalid edge (" + std::to_string(e.row()) + ", " + std::to_string(e.col()) + ")");
+            if (e.row() > e.col()) e = Eigen::Triplet<double>(e.col(), e.row(), e.value());
+        }
+        const auto less = [](const auto& a, const auto& b) { return a.row() != b.row() ? a.row() < b.row() : a.col() < b.col(); };
+        const auto same = [](const auto& a, const auto& b) { return a.row() == b.row() && a.col() == b.col(); };
+        if (!std::is_sorted(edges.begin(), edges.end(), less)) std::stable_sort(edges.begin(), edges.end(), less);
+        edges.erase(std::unique(edges.begin(), edges.end(), same), edges.end());
+    }
 };
+
+namespace detail {
 
 /// The weight matrix type of a Graph<Matrix>.
 template <class G>
@@ -182,7 +209,7 @@ protected:
     GraphGenerator(const GraphGenerator&) = default;
     GraphGenerator& operator=(const GraphGenerator&) = default;
 
-    [[nodiscard]] virtual detail::Topology topology() const = 0;
+    [[nodiscard]] virtual Topology topology() const = 0;
 
     /// The layout that Auto() stands for in this family, for a graph of `num_nodes` nodes.  nullptr (default) = the
     /// family has a natural layout, which is kept.  The families without one override it.
@@ -194,8 +221,9 @@ protected:
 
 private:
     /// topology() with the coordinates chosen by setLayout() / clearLayout().
-    [[nodiscard]] detail::Topology laidOutTopology() const {
-        detail::Topology t = topology();
+    [[nodiscard]] Topology laidOutTopology() const {
+        Topology t = topology();
+        t.normalize();
         if (layout_) {
             t.coords = layout_->compute(t.num_nodes, t.edges);
         } else if (drop_coords_) {
@@ -283,7 +311,7 @@ public:
     explicit Complete(std::uint32_t num_nodes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -295,7 +323,7 @@ public:
     explicit Path(std::uint32_t num_nodes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -308,7 +336,7 @@ public:
     explicit Ring(std::uint32_t num_nodes, std::uint32_t neighbors = 1);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_, neighbors_;
@@ -320,7 +348,7 @@ public:
     explicit Star(std::uint32_t num_nodes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -333,7 +361,7 @@ public:
     Grid2d(std::uint32_t rows, std::uint32_t cols);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t rows_, cols_;
@@ -346,7 +374,7 @@ public:
     Torus(std::uint32_t rows, std::uint32_t cols);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t rows_, cols_;
@@ -360,7 +388,7 @@ public:
     BalancedTree(std::uint32_t branching, std::uint32_t height);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t branching_, height_;
@@ -373,7 +401,7 @@ public:
     explicit Wheel(std::uint32_t num_nodes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -386,7 +414,7 @@ public:
     CompleteBipartite(std::uint32_t size_a, std::uint32_t size_b);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t size_a_, size_b_;
@@ -400,7 +428,7 @@ public:
     explicit FullyConnected(std::vector<std::uint32_t> layer_sizes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::vector<std::uint32_t> layer_sizes_;
@@ -413,7 +441,7 @@ public:
     Grid3d(std::uint32_t layers, std::uint32_t rows, std::uint32_t cols);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t layers_, rows_, cols_;
@@ -426,7 +454,7 @@ public:
     explicit Hypercube(std::uint32_t dimension);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t dimension_;
@@ -440,7 +468,7 @@ public:
     RingOfCliques(std::uint32_t num_cliques, std::uint32_t clique_size);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_cliques_, clique_size_;
@@ -454,7 +482,7 @@ public:
     Circulant(std::uint32_t num_nodes, std::vector<std::uint32_t> offsets);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -469,7 +497,7 @@ public:
     Harary(std::uint32_t num_nodes, std::uint32_t degree);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_, degree_;
@@ -483,7 +511,7 @@ public:
     Rook(std::uint32_t rows, std::uint32_t cols);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t rows_, cols_;
@@ -498,7 +526,7 @@ public:
     GeneralizedPetersen(std::uint32_t n, std::uint32_t k);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t n_, k_;
@@ -511,7 +539,7 @@ public:
     Petersen() = default;
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 };
 
 // ===============================================================================================================
@@ -524,7 +552,7 @@ public:
     ErdosRenyi(std::uint32_t num_nodes, double p);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
     [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
@@ -540,7 +568,7 @@ public:
     BarabasiAlbert(std::uint32_t num_nodes, std::uint32_t attach);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
     [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
@@ -554,7 +582,7 @@ public:
     RandomRegular(std::uint32_t num_nodes, std::uint32_t degree);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
     [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
@@ -572,7 +600,7 @@ public:
     StochasticBlockModel(std::uint32_t num_nodes, std::uint32_t num_blocks, double p_intra, double p_inter);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
     [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
@@ -591,7 +619,7 @@ public:
     WattsStrogatz(std::uint32_t num_nodes, std::uint32_t k, double p);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_, k_;
@@ -606,7 +634,7 @@ public:
     NewmanWattsStrogatz(std::uint32_t num_nodes, std::uint32_t k, double p);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_, k_;
@@ -619,7 +647,7 @@ public:
     explicit RandomTree(std::uint32_t num_nodes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
     [[nodiscard]] std::unique_ptr<gsp::layout::Layout> autoLayout(const gsp::layout::Auto& options, std::uint32_t num_nodes) const override;
 
 private:
@@ -638,7 +666,7 @@ public:
     explicit NearestNeighbors(Eigen::MatrixXd points);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     Eigen::MatrixXd points_;
@@ -650,7 +678,7 @@ public:
     explicit Sensor(std::uint32_t num_nodes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -667,7 +695,7 @@ public:
     [[nodiscard]] double noise() const { return noise_; }
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -685,7 +713,7 @@ public:
     [[nodiscard]] double noise() const { return noise_; }
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -698,7 +726,7 @@ public:
     explicit Sphere(std::uint32_t num_nodes);
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;
@@ -715,7 +743,7 @@ public:
     [[nodiscard]] std::uint32_t dimension() const { return dimension_; }
 
 protected:
-    [[nodiscard]] detail::Topology topology() const override;
+    [[nodiscard]] Topology topology() const override;
 
 private:
     std::uint32_t num_nodes_;

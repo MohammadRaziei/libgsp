@@ -71,23 +71,13 @@ void addEdge(Triplets& edges, std::uint32_t a, std::uint32_t b) {
     edges.emplace_back(static_cast<int>(a), static_cast<int>(b), 1.0);
 }
 
-bool lessEdge(const Eigen::Triplet<double>& a, const Eigen::Triplet<double>& b) {
-    return a.row() != b.row() ? a.row() < b.row() : a.col() < b.col();
-}
-
-bool sameEdge(const Eigen::Triplet<double>& a, const Eigen::Triplet<double>& b) {
-    return a.row() == b.row() && a.col() == b.col();
-}
-
 // Sorts the edges and drops duplicates, which is what Topology promises.
-detail::Topology finish(std::uint32_t num_nodes, Triplets edges, Eigen::MatrixXd coords = Eigen::MatrixXd()) {
-    std::sort(edges.begin(), edges.end(), lessEdge);
-    edges.erase(std::unique(edges.begin(), edges.end(), sameEdge), edges.end());
-
-    detail::Topology topology;
+Topology finish(std::uint32_t num_nodes, Triplets edges, Eigen::MatrixXd coords = Eigen::MatrixXd()) {
+    Topology topology;
     topology.num_nodes = num_nodes;
     topology.edges = std::move(edges);
     topology.coords = std::move(coords);
+    topology.normalize();
     return topology;
 }
 
@@ -250,7 +240,7 @@ struct Neighbor {
 };
 
 // The nearest-neighbour graph of the rows of `points`.
-detail::Topology neighborTopology(const Eigen::MatrixXd& points, const detail::NeighborOptions& options) {
+Topology neighborTopology(const Eigen::MatrixXd& points, const detail::NeighborOptions& options) {
     const auto n = static_cast<std::uint32_t>(points.rows());
     Eigen::MatrixXd layout = layoutOf(points);
     if (n < 2) return finish(n, {}, std::move(layout));
@@ -341,7 +331,7 @@ std::uint32_t randomNonNeighbor(const Adjacency& adjacency, std::uint32_t u, Det
     }
 }
 
-detail::Topology fromAdjacency(const Adjacency& adjacency, Eigen::MatrixXd coords) {
+Topology fromAdjacency(const Adjacency& adjacency, Eigen::MatrixXd coords) {
     Triplets edges;
     for (std::uint32_t u = 0; u < adjacency.size(); ++u)
         for (std::uint32_t v : adjacency[u])
@@ -360,7 +350,7 @@ void requireLattice(std::uint32_t n, std::uint32_t k, double p, const char* who)
 // Generalized Petersen graphs
 // ---------------------------------------------------------------------------------------------------------------
 
-detail::Topology generalizedPetersenTopology(std::uint32_t n, std::uint32_t k) {
+Topology generalizedPetersenTopology(std::uint32_t n, std::uint32_t k) {
     Triplets edges;
     Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(2 * n, 3);
     for (std::uint32_t i = 0; i < n; ++i) {
@@ -378,7 +368,7 @@ detail::Topology generalizedPetersenTopology(std::uint32_t n, std::uint32_t k) {
 }
 
 // Consecutive layers completely joined; layer l is the column x = l, centred on y = 0.
-detail::Topology layeredTopology(const std::vector<std::uint32_t>& sizes) {
+Topology layeredTopology(const std::vector<std::uint32_t>& sizes) {
     std::uint32_t n = 0;
     for (const auto size : sizes) n += size;
 
@@ -406,7 +396,7 @@ detail::Topology layeredTopology(const std::vector<std::uint32_t>& sizes) {
 
 Complete::Complete(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "Complete"); }
 
-detail::Topology Complete::topology() const {
+Topology Complete::topology() const {
     Triplets edges;
     edges.reserve(static_cast<std::size_t>(num_nodes_) * (num_nodes_ > 0 ? num_nodes_ - 1 : 0) / 2);
     for (std::uint32_t i = 0; i < num_nodes_; ++i)
@@ -416,7 +406,7 @@ detail::Topology Complete::topology() const {
 
 Path::Path(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "Path"); }
 
-detail::Topology Path::topology() const {
+Topology Path::topology() const {
     Triplets edges;
     for (std::uint32_t i = 0; i + 1 < num_nodes_; ++i) addEdge(edges, i, i + 1);
 
@@ -430,7 +420,7 @@ Ring::Ring(std::uint32_t num_nodes, std::uint32_t neighbors) : num_nodes_(num_no
     if (neighbors == 0) invalid("Ring: neighbors must be at least 1");
 }
 
-detail::Topology Ring::topology() const {
+Topology Ring::topology() const {
     Triplets edges;
     for (std::uint32_t i = 0; i < num_nodes_; ++i) {
         for (std::uint32_t step = 1; step <= neighbors_; ++step) {
@@ -443,7 +433,7 @@ detail::Topology Ring::topology() const {
 
 Star::Star(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "Star"); }
 
-detail::Topology Star::topology() const {
+Topology Star::topology() const {
     Triplets edges;
     for (std::uint32_t i = 1; i < num_nodes_; ++i) addEdge(edges, 0, i);
 
@@ -460,7 +450,7 @@ Grid2d::Grid2d(std::uint32_t rows, std::uint32_t cols) : rows_(rows), cols_(cols
     requireNodeCount(static_cast<std::uint64_t>(rows) * cols, "Grid2d");
 }
 
-detail::Topology Grid2d::topology() const {
+Topology Grid2d::topology() const {
     const std::uint32_t n = rows_ * cols_;
     Triplets edges;
     Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(n, 3);
@@ -480,7 +470,7 @@ Torus::Torus(std::uint32_t rows, std::uint32_t cols) : rows_(rows), cols_(cols) 
     requireNodeCount(static_cast<std::uint64_t>(rows) * cols, "Torus");
 }
 
-detail::Topology Torus::topology() const {
+Topology Torus::topology() const {
     constexpr double major_radius = 2.0, minor_radius = 1.0;
 
     const std::uint32_t n = rows_ * cols_;
@@ -508,7 +498,7 @@ BalancedTree::BalancedTree(std::uint32_t branching, std::uint32_t height) : bran
     balancedTreeSize(branching, height);  // throws when the tree has too many nodes
 }
 
-detail::Topology BalancedTree::topology() const {
+Topology BalancedTree::topology() const {
     const auto n = static_cast<std::uint32_t>(balancedTreeSize(branching_, height_));
 
     Triplets edges;
@@ -529,7 +519,7 @@ detail::Topology BalancedTree::topology() const {
 
 Wheel::Wheel(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "Wheel"); }
 
-detail::Topology Wheel::topology() const {
+Topology Wheel::topology() const {
     Triplets edges;
     Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(num_nodes_, 3);
     for (std::uint32_t i = 1; i < num_nodes_; ++i) {
@@ -547,7 +537,7 @@ CompleteBipartite::CompleteBipartite(std::uint32_t size_a, std::uint32_t size_b)
     requireNodeCount(static_cast<std::uint64_t>(size_a) + size_b, "CompleteBipartite");
 }
 
-detail::Topology CompleteBipartite::topology() const { return layeredTopology({size_a_, size_b_}); }
+Topology CompleteBipartite::topology() const { return layeredTopology({size_a_, size_b_}); }
 
 FullyConnected::FullyConnected(std::vector<std::uint32_t> layer_sizes) : layer_sizes_(std::move(layer_sizes)) {
     if (layer_sizes_.empty()) invalid("FullyConnected: layer_sizes must not be empty");
@@ -555,14 +545,14 @@ FullyConnected::FullyConnected(std::vector<std::uint32_t> layer_sizes) : layer_s
     for (const auto size : layer_sizes_) requireNodeCount(total += size, "FullyConnected");
 }
 
-detail::Topology FullyConnected::topology() const { return layeredTopology(layer_sizes_); }
+Topology FullyConnected::topology() const { return layeredTopology(layer_sizes_); }
 
 Grid3d::Grid3d(std::uint32_t layers, std::uint32_t rows, std::uint32_t cols)
     : layers_(layers), rows_(rows), cols_(cols) {
     requireNodeCount(static_cast<std::uint64_t>(layers) * rows * cols, "Grid3d");
 }
 
-detail::Topology Grid3d::topology() const {
+Topology Grid3d::topology() const {
     const auto n = static_cast<std::uint32_t>(static_cast<std::uint64_t>(layers_) * rows_ * cols_);
     Triplets edges;
     Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(n, 3);
@@ -587,7 +577,7 @@ Hypercube::Hypercube(std::uint32_t dimension) : dimension_(dimension) {
     requireNodeCount(1ULL << dimension, "Hypercube");
 }
 
-detail::Topology Hypercube::topology() const {
+Topology Hypercube::topology() const {
     const auto n = static_cast<std::uint32_t>(1ULL << dimension_);
     const std::uint32_t low_bits = (dimension_ + 1) / 2;
 
@@ -612,7 +602,7 @@ RingOfCliques::RingOfCliques(std::uint32_t num_cliques, std::uint32_t clique_siz
     requireNodeCount(static_cast<std::uint64_t>(num_cliques) * clique_size, "RingOfCliques");
 }
 
-detail::Topology RingOfCliques::topology() const {
+Topology RingOfCliques::topology() const {
     const std::uint32_t m = clique_size_;
     const std::uint32_t n = num_cliques_ * m;
 
@@ -644,7 +634,7 @@ Circulant::Circulant(std::uint32_t num_nodes, std::vector<std::uint32_t> offsets
         if (d < 1 || d >= num_nodes) invalid("Circulant: every offset must be in 1 .. num_nodes - 1");
 }
 
-detail::Topology Circulant::topology() const {
+Topology Circulant::topology() const {
     Triplets edges;
     edges.reserve(static_cast<std::size_t>(num_nodes_) * offsets_.size());
     for (std::uint32_t i = 0; i < num_nodes_; ++i)
@@ -659,7 +649,7 @@ Harary::Harary(std::uint32_t num_nodes, std::uint32_t degree) : num_nodes_(num_n
     if ((static_cast<std::uint64_t>(num_nodes) * degree) % 2 != 0) invalid("Harary: num_nodes * degree must be even");
 }
 
-detail::Topology Harary::topology() const {
+Topology Harary::topology() const {
     Triplets edges;
     edges.reserve(static_cast<std::size_t>(num_nodes_) * degree_ / 2);
     for (std::uint32_t i = 0; i < num_nodes_; ++i) {
@@ -673,7 +663,7 @@ Rook::Rook(std::uint32_t rows, std::uint32_t cols) : rows_(rows), cols_(cols) {
     requireNodeCount(static_cast<std::uint64_t>(rows) * cols, "Rook");
 }
 
-detail::Topology Rook::topology() const {
+Topology Rook::topology() const {
     const std::uint32_t n = rows_ * cols_;
     Triplets edges;
     Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(n, 3);
@@ -694,9 +684,9 @@ GeneralizedPetersen::GeneralizedPetersen(std::uint32_t n, std::uint32_t k) : n_(
     if (k < 1 || 2ULL * k >= n) invalid("GeneralizedPetersen: k must satisfy 1 <= k and 2k < n");
 }
 
-detail::Topology GeneralizedPetersen::topology() const { return generalizedPetersenTopology(n_, k_); }
+Topology GeneralizedPetersen::topology() const { return generalizedPetersenTopology(n_, k_); }
 
-detail::Topology Petersen::topology() const { return generalizedPetersenTopology(5, 2); }
+Topology Petersen::topology() const { return generalizedPetersenTopology(5, 2); }
 
 // ===============================================================================================================
 // Random models
@@ -707,7 +697,7 @@ ErdosRenyi::ErdosRenyi(std::uint32_t num_nodes, double p) : num_nodes_(num_nodes
     requireProbability(p, "ErdosRenyi", "p");
 }
 
-detail::Topology ErdosRenyi::topology() const {
+Topology ErdosRenyi::topology() const {
     DeterministicRandom rng({seed_, kTagErdosRenyi});
     Triplets edges;
     sampleTriangle(num_nodes_, p_, rng, [&](std::uint64_t v, std::uint64_t w) {
@@ -722,7 +712,7 @@ BarabasiAlbert::BarabasiAlbert(std::uint32_t num_nodes, std::uint32_t attach)
     if (attach < 1 || attach >= num_nodes) invalid("BarabasiAlbert: attach must satisfy 1 <= attach < num_nodes");
 }
 
-detail::Topology BarabasiAlbert::topology() const {
+Topology BarabasiAlbert::topology() const {
     DeterministicRandom rng({seed_, kTagBarabasiAlbert});
     Triplets edges;
 
@@ -761,7 +751,7 @@ RandomRegular::RandomRegular(std::uint32_t num_nodes, std::uint32_t degree)
         invalid("RandomRegular: num_nodes * degree must be even");
 }
 
-detail::Topology RandomRegular::topology() const {
+Topology RandomRegular::topology() const {
     if (num_nodes_ == 0) return finish(0, {});
 
     DeterministicRandom rng({seed_, kTagRandomRegular});
@@ -779,7 +769,7 @@ detail::Topology RandomRegular::topology() const {
 
     if (!use_complement) return finish(num_nodes_, std::move(edges));
 
-    detail::Topology sampled = finish(num_nodes_, std::move(edges));
+    Topology sampled = finish(num_nodes_, std::move(edges));
     return finish(num_nodes_, complementOf(num_nodes_, sampled.edges));
 }
 
@@ -804,7 +794,7 @@ StochasticBlockModel::StochasticBlockModel(std::uint32_t num_nodes, std::uint32_
           }(),
           p_intra, p_inter) {}
 
-detail::Topology StochasticBlockModel::topology() const {
+Topology StochasticBlockModel::topology() const {
     std::vector<std::uint64_t> offset(block_sizes_.size() + 1, 0);
     for (std::size_t b = 0; b < block_sizes_.size(); ++b) offset[b + 1] = offset[b] + block_sizes_[b];
 
@@ -828,7 +818,7 @@ WattsStrogatz::WattsStrogatz(std::uint32_t num_nodes, std::uint32_t k, double p)
     requireLattice(num_nodes, k, p, "WattsStrogatz");
 }
 
-detail::Topology WattsStrogatz::topology() const {
+Topology WattsStrogatz::topology() const {
     DeterministicRandom rng({seed_, kTagWattsStrogatz});
     Adjacency adjacency = ringLattice(num_nodes_, k_);
 
@@ -856,7 +846,7 @@ NewmanWattsStrogatz::NewmanWattsStrogatz(std::uint32_t num_nodes, std::uint32_t 
     requireLattice(num_nodes, k, p, "NewmanWattsStrogatz");
 }
 
-detail::Topology NewmanWattsStrogatz::topology() const {
+Topology NewmanWattsStrogatz::topology() const {
     DeterministicRandom rng({seed_, kTagNewmanWatts});
     Adjacency adjacency = ringLattice(num_nodes_, k_);
 
@@ -875,7 +865,7 @@ detail::Topology NewmanWattsStrogatz::topology() const {
 
 RandomTree::RandomTree(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "RandomTree"); }
 
-detail::Topology RandomTree::topology() const {
+Topology RandomTree::topology() const {
     const std::uint32_t n = num_nodes_;
     Triplets edges;
     if (n == 2) addEdge(edges, 0, 1);
@@ -916,11 +906,11 @@ NearestNeighbors::NearestNeighbors(Eigen::MatrixXd points) : points_(std::move(p
     requireNodeCount(static_cast<std::uint64_t>(points_.rows()), "NearestNeighbors");
 }
 
-detail::Topology NearestNeighbors::topology() const { return neighborTopology(points_, options_); }
+Topology NearestNeighbors::topology() const { return neighborTopology(points_, options_); }
 
 Sensor::Sensor(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "Sensor"); }
 
-detail::Topology Sensor::topology() const {
+Topology Sensor::topology() const {
     DeterministicRandom rng({seed_, kTagSensor});
 
     Eigen::MatrixXd points(num_nodes_, 2);
@@ -939,7 +929,7 @@ SwissRoll& SwissRoll::setNoise(double noise) {
     return *this;
 }
 
-detail::Topology SwissRoll::topology() const {
+Topology SwissRoll::topology() const {
     DeterministicRandom rng({seed_, kTagSwissRoll});
 
     Eigen::MatrixXd points(num_nodes_, 3);
@@ -961,7 +951,7 @@ TwoMoons& TwoMoons::setNoise(double noise) {
     return *this;
 }
 
-detail::Topology TwoMoons::topology() const {
+Topology TwoMoons::topology() const {
     DeterministicRandom rng({seed_, kTagTwoMoons});
 
     const std::uint32_t upper = (num_nodes_ + 1) / 2;
@@ -977,7 +967,7 @@ detail::Topology TwoMoons::topology() const {
 
 Sphere::Sphere(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "Sphere"); }
 
-detail::Topology Sphere::topology() const {
+Topology Sphere::topology() const {
     DeterministicRandom rng({seed_, kTagSphere});
 
     Eigen::MatrixXd points(num_nodes_, 3);
@@ -1004,7 +994,7 @@ RandomGeometric& RandomGeometric::setDimension(std::uint32_t dimension) {
     return *this;
 }
 
-detail::Topology RandomGeometric::topology() const {
+Topology RandomGeometric::topology() const {
     DeterministicRandom rng({seed_, kTagGeometric});
 
     const std::uint32_t n = num_nodes_, dim = dimension_;

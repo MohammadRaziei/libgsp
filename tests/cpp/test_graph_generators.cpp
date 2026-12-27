@@ -434,6 +434,24 @@ static void GraphGeneratorsTest_CompleteBipartite(int* utest_result) {
 UTEST(GraphGeneratorsTest, CompleteBipartite_sparsematrix) { GraphGeneratorsTest_CompleteBipartite<gsp::sparsematrix>(utest_result); }
 UTEST(GraphGeneratorsTest, CompleteBipartite_densematrix) { GraphGeneratorsTest_CompleteBipartite<gsp::densematrix>(utest_result); }
 
+namespace {
+struct Custom : gg::GraphGenerator {
+    gg::Topology t;
+    explicit Custom(gg::Topology topology) : t(std::move(topology)) {}
+    gg::Topology topology() const override { return t; }
+};
+}  // namespace
+
+UTEST(GraphGeneratorsTest, CustomGenerator) {
+    const auto g = Custom({3, {{2, 0, 0.5}, {1, 0, 1.0}, {0, 2, 0.5}}, {}}).clearLayout().build<gsp::DenseGraph>();
+    const Eigen::MatrixXd w = denseWeights(g);
+    EXPECT_TRUE(isSimpleUndirected(w));
+    EXPECT_EQ(countEdges(w), 2);
+    EXPECT_NEAR(w(0, 2), 0.5, ulps(0.5));
+    EXPECT_EXCEPTION((Custom({2, {{0, 2, 1.0}}, {}}).build()), std::invalid_argument);
+    EXPECT_EXCEPTION((Custom({2, {{1, 1, 1.0}}, {}}).build()), std::invalid_argument);
+}
+
 UTEST(GraphGeneratorsTest, FullyConnected) {
     const auto g = gg::FullyConnected({3, 4, 2}).build();
     const Eigen::MatrixXd w = denseWeights(g);
