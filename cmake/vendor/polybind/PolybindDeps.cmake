@@ -26,8 +26,8 @@
 
 include_guard(GLOBAL)
 
-set(POLYBIND_DEPS_PROVIDER "auto" CACHE STRING "Where the native dependencies come from: auto, python, uv, pip, fetch or system")
-set_property(CACHE POLYBIND_DEPS_PROVIDER PROPERTY STRINGS auto python uv pip fetch system)
+set(POLYBIND_DEPS_PROVIDER "auto" CACHE STRING "Where the native dependencies come from: auto, lock, python, uv, pip, fetch or system")
+set_property(CACHE POLYBIND_DEPS_PROVIDER PROPERTY STRINGS auto lock python uv pip fetch system)
 set(POLYBIND_DEPS_PYTHON "" CACHE FILEPATH "Python interpreter of the python providers (default: the one CMake finds)")
 set(POLYBIND_DEPS_PREFER_PROVIDER "" CACHE STRING "With POLYBIND_DEPS_PROVIDER=auto: try this provider first (python, uv, pip, fetch or system), the others after it")
 set_property(CACHE POLYBIND_DEPS_PREFER_PROVIDER PROPERTY STRINGS "" python uv pip fetch system)
@@ -134,7 +134,8 @@ endfunction()
 
 # --- loading -------------------------------------------------------------------------------------------------------
 
-# _polybind_deps_interpreter(<out>): POLYBIND_DEPS_PYTHON, else the interpreter CMake found, else look for one.
+# _polybind_deps_interpreter(<out>): POLYBIND_DEPS_PYTHON, else the interpreter CMake found or was given (the legacy
+# PYTHON_EXECUTABLE included), else look for one.
 function(_polybind_deps_interpreter out)
     set(_py "${POLYBIND_DEPS_PYTHON}")
     if(_py STREQUAL "")
@@ -142,6 +143,8 @@ function(_polybind_deps_interpreter out)
             set(_py "${Python3_EXECUTABLE}")
         elseif(Python_EXECUTABLE)
             set(_py "${Python_EXECUTABLE}")
+        elseif(PYTHON_EXECUTABLE)
+            set(_py "${PYTHON_EXECUTABLE}")
         else()
             find_package(Python3 COMPONENTS Interpreter QUIET)
             set(_py "${Python3_EXECUTABLE}")
@@ -277,8 +280,9 @@ function(polybind_deps_load)
                 set(_wrote "${CMAKE_MATCH_1}")
             endif()
         endif()
-        execute_process(COMMAND "${_py}" -c "import re, sys, polybind.lock as l, polybind.vendor as v\nn = lambda s: [int(x) for x in re.findall('[0-9]+', s)[:3]]\nsys.exit(not hasattr(l.Lock(), 'settings') or n(v._own_version()) < n(sys.argv[1]))" "${_wrote}"
-            RESULT_VARIABLE _has_polybind OUTPUT_QUIET ERROR_QUIET)
+        # On failure the script says why (stderr), so that the message below can name the cause.
+        execute_process(COMMAND "${_py}" -c "import re, sys\ntry:\n    import polybind.lock as l, polybind.vendor as v\nexcept Exception as e:\n    sys.exit('cannot import polybind (%s)' % e)\nn = lambda s: [int(x) for x in re.findall('[0-9]+', s)[:3]]\nif not hasattr(l.Lock(), 'settings') or n(v._own_version()) < n(sys.argv[1]):\n    sys.exit('polybind %s is older than the one that wrote polybind.lock (%s)' % (v._own_version(), sys.argv[1]))" "${_wrote}"
+            RESULT_VARIABLE _has_polybind OUTPUT_QUIET ERROR_VARIABLE _why ERROR_STRIP_TRAILING_WHITESPACE)
     endif()
     # No Python or no polybind: use the settings recorded in polybind.lock.
     if(NOT _has_polybind EQUAL 0)
@@ -286,7 +290,14 @@ function(polybind_deps_load)
             message(FATAL_ERROR "deps: polybind is not available and ${_a_ROOT}/polybind.lock does not exist")
         endif()
         _polybind_deps_lock_json("${_a_ROOT}/polybind.lock" _json)
-        message(STATUS "deps: polybind is missing or too old, using polybind.lock")
+        if(_py STREQUAL "")
+            message(STATUS "deps: no Python interpreter found, using polybind.lock")
+        else()
+            if(_why STREQUAL "")
+                set(_why "it could not be run: ${_has_polybind}")
+            endif()
+            message(STATUS "deps: ${_py}: ${_why}; using polybind.lock (to use another Python: -DPOLYBIND_DEPS_PYTHON=<path>)")
+        endif()
         set_property(GLOBAL PROPERTY POLYBIND_DEPS_JSON "${_json}")
         set_property(GLOBAL PROPERTY POLYBIND_DEPS_ROOT "${_a_ROOT}")
         set_property(GLOBAL PROPERTY POLYBIND_DEPS_PYTHON_EXE "${_py}")
@@ -754,8 +765,19 @@ function(_polybind_deps_provider_order name json out)
     if(_choice MATCHES "^(${_valid})$")
         set(${out} ${_choice} PARENT_SCOPE)
         return()
+    elseif(_choice STREQUAL "lock") # what polybind.lock records and nothing else
+        _polybind_json_get(_locked "${json}" dependencies ${name} lock provider)
+        if(_locked STREQUAL "fetch")
+            set(${out} fetch PARENT_SCOPE)
+        elseif(_locked MATCHES "^(uv|pip)$") # one kind in the lock
+            set(${out} python PARENT_SCOPE)
+        else()
+            message(FATAL_ERROR "deps: ${name}: the provider is 'lock' but polybind.lock records none for it; "
+                                "record it, or use -DPOLYBIND_DEPS_PROVIDER_${_uname}=auto")
+        endif()
+        return()
     elseif(NOT _choice STREQUAL "auto")
-        message(FATAL_ERROR "deps: POLYBIND_DEPS_PROVIDER must be auto, python, uv, pip, fetch or system, not '${_choice}'")
+        message(FATAL_ERROR "deps: POLYBIND_DEPS_PROVIDER must be auto, lock, python, uv, pip, fetch or system, not '${_choice}'")
     endif()
     set(_order python fetch)
     _polybind_json_get(_locked "${json}" dependencies ${name} lock provider)
