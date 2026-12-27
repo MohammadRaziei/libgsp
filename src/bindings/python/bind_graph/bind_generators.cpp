@@ -104,6 +104,7 @@ void bind_generators(nb::module_& m) {
     def_generator<gg::BalancedTree, u, u>(m, "BalancedTree", "branching"_a, "height"_a);
     def_generator<gg::Wheel, u>(m, "Wheel", "num_nodes"_a);
     def_generator<gg::CompleteBipartite, u, u>(m, "CompleteBipartite", "size_a"_a, "size_b"_a);
+    def_generator<gg::FullyConnected, std::vector<u>>(m, "FullyConnected", "layer_sizes"_a);
     def_generator<gg::Grid3d, u, u, u>(m, "Grid3d", "layers"_a, "rows"_a, "cols"_a);
     def_generator<gg::Hypercube, u>(m, "Hypercube", "dimension"_a);
     def_generator<gg::RingOfCliques, u, u>(m, "RingOfCliques", "num_cliques"_a, "clique_size"_a);

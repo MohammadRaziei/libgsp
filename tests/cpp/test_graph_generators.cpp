@@ -434,6 +434,17 @@ static void GraphGeneratorsTest_CompleteBipartite(int* utest_result) {
 UTEST(GraphGeneratorsTest, CompleteBipartite_sparsematrix) { GraphGeneratorsTest_CompleteBipartite<gsp::sparsematrix>(utest_result); }
 UTEST(GraphGeneratorsTest, CompleteBipartite_densematrix) { GraphGeneratorsTest_CompleteBipartite<gsp::densematrix>(utest_result); }
 
+UTEST(GraphGeneratorsTest, FullyConnected) {
+    const auto g = gg::FullyConnected({3, 4, 2}).build();
+    const Eigen::MatrixXd w = denseWeights(g);
+    EXPECT_EQ(g.numNodes(), 9u);
+    EXPECT_TRUE(isSimpleUndirected(w));
+    EXPECT_EQ(countEdges(w), 3 * 4 + 4 * 2);
+    EXPECT_NEAR(w.block(0, 7, 3, 2).sum(), 0.0, ulps(0.0));  // no edge skips a layer
+    EXPECT_EQ(countEdges(denseWeights(gg::FullyConnected({5}).build())), 0);
+    EXPECT_EXCEPTION(gg::FullyConnected({}), std::invalid_argument);
+}
+
 template <class TypeParam>
 static void GraphGeneratorsTest_Grid3d(int* utest_result) {
     auto g = gg::Grid3d(2, 3, 4).build<gsp::Graph<TypeParam>>();

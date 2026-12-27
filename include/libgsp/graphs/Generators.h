@@ -392,6 +392,20 @@ private:
     std::uint32_t size_a_, size_b_;
 };
 
+/// The wiring of a fully connected neural network: `layer_sizes[l]` nodes in layer l, every one joined to every node
+/// of the next layer, no edges inside a layer (not the complete graph, see Complete).  Nodes are numbered layer by
+/// layer; CompleteBipartite(a, b) is FullyConnected({a, b}).  Layout: one column per layer.
+class GSP_API FullyConnected : public GraphGenerator {
+public:
+    explicit FullyConnected(std::vector<std::uint32_t> layer_sizes);
+
+protected:
+    [[nodiscard]] detail::Topology topology() const override;
+
+private:
+    std::vector<std::uint32_t> layer_sizes_;
+};
+
 /// Box grid of `layers` x `rows` x `cols` nodes with 6-neighbour connectivity.
 /// Node (l, r, c) has index (l * rows + r) * cols + c and sits at (c, r, l).
 class GSP_API Grid3d : public GraphGenerator {

@@ -8,7 +8,7 @@ from libgsp import graph, layout, plot, spectral
 
 CASES = {
     "Complete": (6,), "Path": (6,), "Ring": (8,), "Star": (6,), "Grid2d": (3, 4), "Torus": (3, 4), "BalancedTree": (2, 3),
-    "Wheel": (7,), "CompleteBipartite": (3, 4), "Grid3d": (2, 3, 4), "Hypercube": (3,), "RingOfCliques": (3, 4),
+    "Wheel": (7,), "CompleteBipartite": (3, 4), "FullyConnected": ([3, 4, 2],), "Grid3d": (2, 3, 4), "Hypercube": (3,), "RingOfCliques": (3, 4),
     "Circulant": (8, [1, 2]), "Harary": (8, 3), "Rook": (3, 4), "GeneralizedPetersen": (5, 2), "Petersen": (),
     "ErdosRenyi": (30, 0.2), "BarabasiAlbert": (30, 2), "RandomRegular": (20, 4), "StochasticBlockModel": (30, 3, 0.5, 0.05),
     "WattsStrogatz": (20, 4, 0.1), "NewmanWattsStrogatz": (20, 4, 0.1), "RandomTree": (20,),

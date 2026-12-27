@@ -377,6 +377,27 @@ detail::Topology generalizedPetersenTopology(std::uint32_t n, std::uint32_t k) {
     return finish(2 * n, std::move(edges), std::move(coords));
 }
 
+// Consecutive layers completely joined; layer l is the column x = l, centred on y = 0.
+detail::Topology layeredTopology(const std::vector<std::uint32_t>& sizes) {
+    std::uint32_t n = 0;
+    for (const auto size : sizes) n += size;
+
+    Triplets edges;
+    Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(n, 3);
+    std::uint32_t first = 0;
+    for (std::size_t l = 0; l < sizes.size(); ++l) {
+        const std::uint32_t next = first + sizes[l];
+        for (std::uint32_t i = first; i < next; ++i) {
+            coords(i, 0) = static_cast<double>(l);
+            coords(i, 1) = static_cast<double>(i - first) - 0.5 * (sizes[l] - 1.0);
+            if (l + 1 < sizes.size())
+                for (std::uint32_t j = 0; j < sizes[l + 1]; ++j) addEdge(edges, i, next + j);
+        }
+        first = next;
+    }
+    return finish(n, std::move(edges), std::move(coords));
+}
+
 }  // namespace
 
 // ===============================================================================================================
@@ -526,21 +547,15 @@ CompleteBipartite::CompleteBipartite(std::uint32_t size_a, std::uint32_t size_b)
     requireNodeCount(static_cast<std::uint64_t>(size_a) + size_b, "CompleteBipartite");
 }
 
-detail::Topology CompleteBipartite::topology() const {
-    const std::uint32_t n = size_a_ + size_b_;
-    Triplets edges;
-    edges.reserve(static_cast<std::size_t>(size_a_) * size_b_);
-    for (std::uint32_t i = 0; i < size_a_; ++i)
-        for (std::uint32_t j = 0; j < size_b_; ++j) addEdge(edges, i, size_a_ + j);
+detail::Topology CompleteBipartite::topology() const { return layeredTopology({size_a_, size_b_}); }
 
-    Eigen::MatrixXd coords = Eigen::MatrixXd::Zero(n, 3);
-    for (std::uint32_t i = 0; i < size_a_; ++i) coords(i, 1) = static_cast<double>(i) - 0.5 * (size_a_ - 1.0);
-    for (std::uint32_t j = 0; j < size_b_; ++j) {
-        coords(size_a_ + j, 0) = 1.0;
-        coords(size_a_ + j, 1) = static_cast<double>(j) - 0.5 * (size_b_ - 1.0);
-    }
-    return finish(n, std::move(edges), std::move(coords));
+FullyConnected::FullyConnected(std::vector<std::uint32_t> layer_sizes) : layer_sizes_(std::move(layer_sizes)) {
+    if (layer_sizes_.empty()) invalid("FullyConnected: layer_sizes must not be empty");
+    std::uint64_t total = 0;
+    for (const auto size : layer_sizes_) requireNodeCount(total += size, "FullyConnected");
 }
+
+detail::Topology FullyConnected::topology() const { return layeredTopology(layer_sizes_); }
 
 Grid3d::Grid3d(std::uint32_t layers, std::uint32_t rows, std::uint32_t cols)
     : layers_(layers), rows_(rows), cols_(cols) {
