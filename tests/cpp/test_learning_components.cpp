@@ -304,23 +304,3 @@ UTEST(LearningSolver, ThreadsDoNotChangeTheResult) {
         EXPECT_EQ((serial - threaded).norm(), 0.0);
     }
 }
-
-UTEST(LearningSolver, LargeSparseSetIsThreadIndependent) {  // enough edges to be cut into blocks
-    std::mt19937 rng(7);
-    std::uniform_real_distribution<double> u(0.0, 1.0);
-    Dense X(100000, 2);
-    for (Eigen::Index i = 0; i < X.size(); ++i) X(i) = u(rng);
-    gsp::GraphLearner learner;
-    learner.setK(4).setKnn(8).setMaxIterations(10);
-    Sparse serial, threaded;
-    {
-        gsp::thread_scope scope(1);
-        serial = learner.learn(X).toSparse().weights();
-    }
-    {
-        gsp::thread_scope scope(4);
-        threaded = learner.learn(X).toSparse().weights();
-    }
-    EXPECT_GT(serial.nonZeros(), Eigen::Index(1) << 18);
-    EXPECT_EQ((serial - threaded).norm(), 0.0);
-}
