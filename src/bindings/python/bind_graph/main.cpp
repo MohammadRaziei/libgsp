@@ -13,6 +13,7 @@ void bind_spectral(nb::module_& m);
 void bind_layouts(nb::module_& m);
 void bind_generators(nb::module_& m);
 void bind_plots(nb::module_& m);
+void bind_learning(nb::module_& m);
 
 NB_MODULE(graph, m) {
     m.doc() = "libgsp graph library";
@@ -23,6 +24,7 @@ NB_MODULE(graph, m) {
     bind_layouts(m);
     bind_generators(m);  // after the layouts: set_layout takes them
     bind_plots(m);
+    bind_learning(m);  // after the generators: they register EdgeGraph
 
     // IO functions
     // m.def("readFile", &gsp::io::readFile, "filename"_a);

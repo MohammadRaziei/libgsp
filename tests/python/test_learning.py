@@ -1,0 +1,36 @@
+"""learn_graph: needs no numpy (lists go in); numpy arrays give the same graph."""
+from __future__ import annotations
+
+import random
+
+import pytest
+
+from libgsp import graph, learning
+
+rng = random.Random(1)
+POINTS = [[rng.random(), rng.random()] for _ in range(60)]
+
+
+def triple(g):
+    """The weight matrix as (rows, cols, values) lists."""
+    return [array.tolist() for array in g.to_sparse().weights()]
+
+
+@pytest.mark.parametrize("knn", [0, 10])
+def test_learns_an_edge_graph_over_the_points(knn):
+    g = learning.learn_graph(POINTS, k=4, knn=knn)
+    assert isinstance(g, graph.EdgeGraph)
+    assert g.num_nodes == len(POINTS)
+    assert len(triple(g)[0]) > len(POINTS)
+
+
+def test_numpy_and_lists_give_the_same_graph():
+    np = pytest.importorskip("numpy")
+    a = learning.learn_graph(np.asfortranarray(POINTS), k=4)  # by columns: the strides are honoured
+    assert triple(a) == triple(learning.learn_graph(POINTS, k=4))
+
+
+@pytest.mark.parametrize("points, kwargs", [([[0.0, 0.0], [0.0, 0.0], [1.0, 1.0]], {"k": 1}), (POINTS, {"k": 0})])
+def test_bad_input_raises(points, kwargs):
+    with pytest.raises(ValueError):
+        learning.learn_graph(points, **kwargs)
