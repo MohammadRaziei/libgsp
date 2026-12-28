@@ -95,27 +95,34 @@
   // Zooming moves the camera towards the pivot, so everything grows and the perspective gets stronger. The camera stops
   // before it would enter the graph (MAX_DOLLY); zooming further only magnifies.
   var MAX_DOLLY = 2.8;
+  // Used by both the JavaScript code and the GLSL source below: change them here only.
+  var NEAR = 0.25;                  // nearest depth, as a fraction of the camera distance
+  var LIGHT = [-0.5, 0.6, 0.62];    // direction of the light on the arrow heads
+  var SHADOW = 0.55, SHINE = 0.45, SHINE_FROM = 0.7, SHINE_POWER = 6;
+  var HAZE_MIN = 0.7, HAZE_SLOPE = 2;  // far items fade
+  function glsl(x) { return Array.isArray(x) ? 'vec3(' + x.map(glsl).join() + ')' : x.toFixed(4); }  // a GLSL float
   function persp(q, cam) {
     var z = cam.zoom || 1, D = cam.dist / Math.min(z, MAX_DOLLY);
-    return z * D / Math.max(D - q[2], 0.25 * D);
+    return z * D / Math.max(D - q[2], NEAR * D);
   }
 
   /* The scene as a flat, far-to-near list of 2D shapes: both backends draw this list. */
   var style;  // how a scene looks; defined once, in Scene.cpp, and read from the scene JSON
-  function shapes(d, cam) {
+  function shapes(d, cam, world) {
     style = d.style;
     var out = [];
     function map(p) {
+      if (world) return [p[0], p[1], p[2], 1];  // the vertex shader projects
       var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
       return [cam.w + (q[0] * s - cam.x) * cam.k, H / 2 - (q[1] * s - cam.y) * cam.k, q[2], s];
     }
     // the plane under the stems; without stems it fades out towards the top view
-    var shade = style.plane * (d.stems.length ? 1 : Math.min(1, (90 - cam.el) / 30));
-    if (d.planar && shade > 0) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: shade });
+    var shade = style.plane * (d.stems.length || world ? 1 : Math.min(1, (90 - cam.el) / 30));
+    if (d.planar && shade > 0) out.push({ k: 'poly', p: planeCorners(d).map(map), c: 'var(--gsp-fg)', a: shade, plane: true });
     if (d.planar && shade > 0 && d.nodes.length) {
       var pc = planeCorners(d), x0 = pc[0][0], y0 = pc[0][1], x1 = pc[2][0], y1 = pc[2][1];
       var step = Math.max(x1 - x0, y1 - y0) / style.grid, op = style.gridOpacity * shade / style.plane;
-      var seg = function (p, q) { var a = map(p), b = map(q); out.push({ k: 'line', a: a, b: b, c: 'var(--gsp-fg)', w: a[3] * 0.5 + b[3] * 0.5, o: op }); };
+      var seg = function (p, q) { var a = map(p), b = map(q); out.push({ k: 'line', a: a, b: b, c: 'var(--gsp-fg)', w: a[3] * 0.5 + b[3] * 0.5, o: op, plane: true }); };
       if (step > 0) {
         for (var i = Math.ceil(x0 / step); i * step <= x1; i++) seg([i * step, y0, 0], [i * step, y1, 0]);
         for (var j = Math.ceil(y0 / step); j * step <= y1; j++) seg([x0, j * step, 0], [x1, j * step, 0]);
@@ -138,10 +145,11 @@
       var h = Math.hypot(tip[0] - base[0], tip[1] - base[1], tip[2] - base[2]);
       function radial(a) { return plus(plus([0, 0, 0], e1, Math.cos(a)), e2, Math.sin(a)); }
       function face(a, b, c, normal) {
+        if (world) { faces.push({ z: 0, s: [{ k: 'face', p: [a, b, c], n: unit(normal), c: colour, a: alpha }] }); return; }
         var pa = map(a), pb = map(b), pc = map(c), n = unit(rotate(normal, cam.az, cam.el));
-        var lit = Math.max(0, -0.5 * n[0] + 0.6 * n[1] + 0.62 * n[2]), p = [pa, pb, pc, pa];
-        var s = [{ k: 'poly', p: p, c: colour, a: alpha }, { k: 'poly', p: p, c: '#000000', a: 0.55 * (1 - Math.min(1, lit)) * alpha }];
-        if (lit > 0.7) s.push({ k: 'poly', p: p, c: '#ffffff', a: 0.45 * Math.pow(lit, 6) * alpha });
+        var lit = Math.max(0, LIGHT[0] * n[0] + LIGHT[1] * n[1] + LIGHT[2] * n[2]), p = [pa, pb, pc, pa];
+        var s = [{ k: 'poly', p: p, c: colour, a: alpha }, { k: 'poly', p: p, c: '#000000', a: SHADOW * (1 - Math.min(1, lit)) * alpha }];
+        if (lit > SHINE_FROM) s.push({ k: 'poly', p: p, c: '#ffffff', a: SHINE * Math.pow(lit, SHINE_POWER) * alpha });
         faces.push({ z: (pa[2] + pb[2] + pc[2]) / 3, s: s });
       }
       for (var i = 0; i < N; i++) {
@@ -203,8 +211,9 @@
         if (h > 0) addCone(q, tip, 0.43 * h, line.c, line.o != null ? line.o : 1);
       }
       var w = plus(q, p, -1);
-      for (var i = 0; i < PIECES; i++) {
-        var a = map(plus(p, w, i / PIECES)), b = map(plus(p, w, (i + 1) / PIECES));
+      var cuts = world ? 1 : PIECES;  // pieces are only needed for depth sorting
+      for (var i = 0; i < cuts; i++) {
+        var a = map(plus(p, w, i / cuts)), b = map(plus(p, w, (i + 1) / cuts));
         items.push({ z: (a[2] + b[2]) / 2, s: [{ k: 'line', a: a, b: b, c: line.c, w: line.w * (a[3] + b[3]) / 2, o: line.o }] });
       }
     }
@@ -223,23 +232,25 @@
       addEdge(e, line);
     });
     function fade(i) { return f == null || near[i] ? 1 : 0.15; }
-    function haze(s) { return Math.max(0.7, Math.min(1, 1 - (1 - s) * 2)); }
+    function haze(s) { return world ? 1 : Math.max(HAZE_MIN, Math.min(1, 1 - (1 - s) * HAZE_SLOPE)); }
     var stemAt = new Set(d.stems.map(function (t) { return String(t.p); }));
     var nearAt = new Set(Object.keys(near).map(function (i) { return String(d.nodes[i].p); }));
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom) * (n.op >= 0 ? n.op : shown(-(n.l + 1)) && stemAt.has(String(n.p)) ? 0.65 : 1), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom) * (n.op >= 0 ? n.op : shown(-(n.l + 1)) && stemAt.has(String(n.p)) ? 0.65 : 1), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null, haze: true }].concat(n.s && (world || n.r * q[3] >= 7) ? [{ k: 'text', node: n.r, p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(-(t.l + 1))) return;
-      var a = map(t.p), h = upright(t), b = h == null ? map(t.q) : [a[0], a[1] - h * cam.k * a[3], a[2], a[3]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      var a = map(t.p), h = upright(t), lift = world && h != null ? h * cam.k : 0;
+      var b = h == null ? map(t.q) : world ? a : [a[0], a[1] - h * cam.k * a[3], a[2], a[3]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
       // The stem starts at the centre of the node, on the plane, so it stays put when the graph is hidden. The ball is
       // drawn over it; the value label is kept outside the ball. A zero value is a dot at the centre.
       var ux = len > 1e-9 ? dx / len : 0, uy = len > 1e-9 ? dy / len : -1;
-      var s = [{ k: 'line', a: a, b: b, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: b, r: 4 * b[3], c: t.c }];
+      var s = [{ k: 'line', a: a, b: b, lift: lift, c: t.c, w: 3 * (a[3] + b[3]) / 2, haze: true }, { k: 'dot', p: b, lift: lift, r: 4 * b[3], c: t.c, haze: true }];
       var reach = Math.max(len, t.r * a[3]) + 14 * b[3];
-      var label = t.s ? [{ k: 'text', p: [a[0] + ux * reach, a[1] + uy * reach], s: t.s, c: t.c, size: 12 * b[3] }] : [];
+      var label = !t.s ? [] : [world ? { k: 'text', p: a, stem: t, s: t.s, c: t.c, size: 12, haze: true }
+        : { k: 'text', p: [a[0] + ux * reach, a[1] + uy * reach], s: t.s, c: t.c, size: 12 * b[3] }];
       var faded = f != null && !nearAt.has(String(t.p));
       s.concat(label).forEach(function (x) { x.o = (faded ? 0.15 : 1) * haze(a[3] / cam.zoom); });
       items.push({ z: a[2] - 1e-6, s: s });
@@ -251,10 +262,10 @@
       var x = W - 56, y = 130, h = 240, step = h / d.bar.length, max = Math.round(d.barMax * 1000) / 1000, min = Math.round(d.barMin * 1000) / 1000;
       d.bar.forEach(function (c, i) {
         var yy = y + h - (i + 1) * step;
-        out.push({ k: 'poly', p: [[x, yy], [x + 12, yy], [x + 12, yy + step + 0.5], [x, yy + step + 0.5]], c: c, a: 1 });
+        out.push({ k: 'poly', p: [[x, yy], [x + 12, yy], [x + 12, yy + step + 0.5], [x, yy + step + 0.5]], c: c, a: 1, screen: true });
       });
-      out.push({ k: 'text', p: [x + 6, y - 12], s: (d.barMin === -d.barMax ? '+' : '') + max, c: 'var(--gsp-fg)', size: 11 });
-      out.push({ k: 'text', p: [x + 6, y + h + 12], s: '' + min, c: 'var(--gsp-fg)', size: 11 });
+      out.push({ k: 'text', p: [x + 6, y - 12], s: (d.barMin === -d.barMax ? '+' : '') + max, c: 'var(--gsp-fg)', size: 11, screen: true });
+      out.push({ k: 'text', p: [x + 6, y + h + 12], s: '' + min, c: 'var(--gsp-fg)', size: 11, screen: true });
     }
     return out;
   }
@@ -282,125 +293,94 @@
     return '<defs>' + defs + '</defs>' + body;
   }
 
-  // Large graphs: positions live in static GPU buffers and the camera is a set of uniforms, so rotating and zooming
-  // cost one draw call. Edges are one-pixel lines and nodes are point sprites; no arrows, labels, loops or plane.
-  var BIG = 2000;  // edges
-  function bigView(canvas, d, cam, root) {
+  /* WebGL: the world-space shapes go to the GPU once; rotating and zooming only change uniforms. */
+  var VS = [
+    'attribute vec3 p,q,n;attribute vec2 o,lift;attribute vec4 c;attribute float m,hz;',
+    'uniform vec2 a,e;uniform float D,z,k,w;varying vec2 v;varying vec4 col;varying float t;',
+    'vec3 turn(vec3 p){float x=a.x*p.x-a.y*p.y,y=a.y*p.x+a.x*p.y;return vec3(x,y*e.y+p.z*e.x,p.z*e.y-y*e.x);}',
+    'vec3 proj(vec3 p,float l){vec3 r=turn(p);float s=z*D/max(D-r.z,'+glsl(NEAR)+'*D);return vec3(w+r.x*s*k,250.-(r.y*k+l)*s,s);}',
+    'void main(){t=m;col=c;v=sign(o);if(m>4.5){gl_Position=vec4(p.x/400.-1.,1.-p.y/250.,0,1);return;}',
+    'vec3 A=proj(p,lift.x);vec2 at=A.xy;float depth=-turn(p).z/(2.*D);',
+    'if(m>.5&&m<1.5){vec3 B=proj(q,lift.y);vec2 u=B.xy-A.xy;u/=max(length(u),1e-6);at+=vec2(-u.y,u.x)*o.x*(A.z+B.z)/2.;depth+=1e-4;v=vec2(0);}',
+    'if(m>1.5&&m<3.5)at+=o*A.z;',
+    'if(m>3.5){vec3 N=turn(n);float lit=max(0.,dot(N,'+glsl(LIGHT)+'));col.rgb*=1.-'+glsl(SHADOW)+'*(1.-min(1.,lit));if(lit>'+glsl(SHINE_FROM)+')col.rgb=mix(col.rgb,vec3(1),'+glsl(SHINE)+'*pow(lit,'+glsl(SHINE_POWER)+'));}',
+    'if(hz>.5)col.a*=clamp(1.-(1.-A.z/z)*'+glsl(HAZE_SLOPE)+','+glsl(HAZE_MIN)+',1.);',
+    'gl_Position=vec4(at.x/400.-1.,1.-at.y/250.,depth,1);}'].join('');
+  var FS = [
+    'precision mediump float;uniform float cut,pass;varying vec2 v;varying vec4 col;varying float t;',
+    'void main(){float a=col.a;vec3 rgb=col.rgb;',
+    'if(t>1.5&&t<3.5){float r=length(v);a*=1.-smoothstep(.93,1.,r);vec3 N=vec3(v,sqrt(max(0.,1.-r*r))),l=normalize(vec3(-.5,-.6,.65)),h=normalize(l+vec3(0,0,1));',
+    'rgb=col.rgb*(.4+.75*max(dot(N,l),0.))+.45*pow(max(dot(N,h),0.),32.);',
+    'if(t>2.5&&v.y>cut*sqrt(max(0.,1.-v.x*v.x)))a*=.4;}',
+    'if(pass>.5&&a<.99)discard;if(pass<-.5&&a>=.99)discard;gl_FragColor=vec4(rgb*a,a);}'].join('');
+  var STRIDE = 19;
+
+  function glView(canvas) {
     var gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) return null;
-    // the same projection as rotate() and persp()
-    var vs = 'attribute vec3 p;attribute vec4 c;attribute float r;uniform vec2 a,e;uniform float D,z,k,w,px;varying vec4 col;'
-      + 'void main(){float x=a.x*p.x-a.y*p.y,y=a.y*p.x+a.x*p.y;vec3 q=vec3(x,y*e.y+p.z*e.x,p.z*e.y-y*e.x);float s=z*D/max(D-q.z,.25*D);'
-      + 'gl_Position=vec4((w+q.x*s*k)/400.-1.,q.y*s*k/250.,-q.z/(2.*D),1);gl_PointSize=2.*r*s*px;col=c;}';
-    var fs = 'precision mediump float;uniform float dots,dim;varying vec4 col;void main(){float a=col.a*dim;vec3 rgb=col.rgb;'
-      + 'if(dots>.5){vec2 v=gl_PointCoord*2.-1.;float q=dot(v,v);if(q>1.)discard;rgb*=.65+.35*sqrt(1.-q);}gl_FragColor=vec4(rgb*a,a);}';
     var prog = gl.createProgram();
-    [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(function (x) {
+    [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]].forEach(function (x) {
       var sh = gl.createShader(x[0]); gl.shaderSource(sh, x[1]); gl.compileShader(sh); gl.attachShader(prog, sh);
     });
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
     gl.useProgram(prog);
-    var at = ['p', 'c', 'r'].map(function (n) { var i = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(i); return i; });
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    [['p', 3], ['q', 3], ['n', 3], ['o', 2], ['lift', 2], ['c', 4], ['m', 1], ['hz', 1]].reduce(function (off, x) {
+      var i = gl.getAttribLocation(prog, x[0]);
+      gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, x[1], gl.FLOAT, false, 4 * STRIDE, 4 * off);
+      return off + x[1];
+    }, 0);
     var un = {};
-    ['a', 'e', 'D', 'z', 'k', 'w', 'px', 'dots', 'dim'].forEach(function (n) { un[n] = gl.getUniformLocation(prog, n); });
-    var edges = { b: gl.createBuffer(), n: 0 }, nodes = { b: gl.createBuffer(), n: 0 }, strong = { b: gl.createBuffer(), n: 0 };
-    var focus = null, theme = null;
-
-    function upload(buf, v, usage) { gl.bindBuffer(gl.ARRAY_BUFFER, buf.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), usage); buf.n = v.length / 8; }
-    function push(v, p, c, a, r) { v.push(p[0], p[1], p[2], c[0], c[1], c[2], c[3] * a, r); }
-    function shown(l) { return !(d.hidden && d.hidden[l]); }
-    function build() {
-      var v = [], col = rgba('var(--gsp-edge)', root), thin = Math.max(0.05, Math.min(1, Math.sqrt(200 / d.edges.length)));
-      d.edges.forEach(function (e) { if (shown(e[2])) { push(v, e[0], col, thin, 0); push(v, e[1], col, thin, 0); } });
-      upload(edges, v, gl.STATIC_DRAW);
-      v = [];
-      d.nodes.forEach(function (n) { if (shown(n.l)) push(v, n.p, rgba(n.c, root), n.op >= 0 ? n.op : 1, n.r); });
-      upload(nodes, v, gl.STATIC_DRAW);
-    }
-    function highlight(f) {  // the edges of the focused node
-      var v = [];
-      if (f != null) d.edges.forEach(function (e) {
-        if (!shown(e[2]) || (e[3] !== f && e[4] !== f)) return;
-        var c = rgba(!e[5] ? 'var(--gsp-fg)' : e[3] === f ? '#f97316' : '#8b5cf6', root);
-        push(v, e[0], c, 1, 0); push(v, e[1], c, 1, 0);
-      });
-      upload(strong, v, gl.DYNAMIC_DRAW);
-    }
-    function draw(buf, mode, dots, dim) {
-      if (!buf.n) return;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf.b);
-      [[3, 0], [4, 12], [1, 28]].forEach(function (x, i) { gl.vertexAttribPointer(at[i], x[0], gl.FLOAT, false, 32, x[1]); });
-      gl.uniform1f(un.dots, dots); gl.uniform1f(un.dim, dim); gl.drawArrays(mode, 0, buf.n);
-    }
+    ['a', 'e', 'D', 'z', 'k', 'w', 'cut', 'pass'].forEach(function (n) { un[n] = gl.getUniformLocation(prog, n); });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
-    var view = {
-      dirty: true,  // set when positions or visibility change
-      render: function () {
-        var f = d.pinned != null ? d.pinned : d.hover, t = cssVar(root, '--gsp-edge') + cssVar(root, '--gsp-fg');
-        if (t !== theme) { theme = t; view.dirty = true; }
-        if (view.dirty) build();
-        if (view.dirty || f !== focus) highlight(focus = f);
-        view.dirty = false;
+    var plane = 0, rest = 0, screen = 0;  // vertex counts of the three parts of the buffer
+
+    return {
+      upload: function (list, el) {
+        var parts = [[], [], []], Z = [0, 0, 0], colours = {};
+        function colour(c) { return colours[c] || (colours[c] = rgba(c, el)); }  // read CSS once per upload
+        list.forEach(function (s) {
+          if (s.k === 'text') return;
+          var v = parts[s.screen ? 2 : s.plane ? 0 : 1], c = colour(s.c), al = c[3] * (s.k === 'poly' ? s.a : s.o != null ? s.o : 1), hz = s.haze ? 1 : 0;
+          function put(p, q, n, ox, oy, l0, l1, m) { v.push(p[0], p[1], p[2] || 0, q[0], q[1], q[2] || 0, n[0], n[1], n[2], ox, oy, l0, l1, c[0], c[1], c[2], al, m, hz); }
+          if (s.k === 'line') {
+            var h = s.w / 2, l = s.lift || 0;
+            [[0, 1], [1, 1], [1, -1], [0, 1], [1, -1], [0, -1]].forEach(function (x) {  // at the far end the direction is reversed
+              if (x[0]) put(s.b, s.a, Z, -x[1] * h, 0, l, 0, 1); else put(s.a, s.b, Z, x[1] * h, 0, 0, l, 1);
+            });
+          } else if (s.k === 'dot') {
+            var m = s.cut != null ? 3 : 2;
+            [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].forEach(function (x) {
+              // the corner offset is in pixels, so the shader gets the unit corner from its sign
+              put(s.p, Z, Z, x[0] * s.r, x[1] * s.r, s.lift || 0, 0, m);
+            });
+          } else {
+            var idx = s.p.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3];
+            idx.forEach(function (i) { put(s.p[i], Z, s.n || Z, 0, 0, 0, 0, s.screen ? 5 : s.n ? 4 : 0); });
+          }
+        });
+        plane = parts[0].length / STRIDE; rest = parts[1].length / STRIDE; screen = parts[2].length / STRIDE;
+        var all = new Float32Array(parts[0].length + parts[1].length + parts[2].length);
+        all.set(parts[0]); all.set(parts[1], parts[0].length); all.set(parts[2], parts[0].length + parts[1].length);
+        gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
+      },
+      draw: function (d, cam) {
         var az = cam.az * Math.PI / 180, el = cam.el * Math.PI / 180;
-        gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.uniform2f(un.a, Math.cos(az), Math.sin(az)); gl.uniform2f(un.e, Math.cos(el), Math.sin(el));
         gl.uniform1f(un.D, cam.dist / Math.min(cam.zoom, MAX_DOLLY)); gl.uniform1f(un.z, cam.zoom);
-        gl.uniform1f(un.k, cam.k); gl.uniform1f(un.w, cam.w); gl.uniform1f(un.px, canvas.width / W);
-        gl.disable(gl.DEPTH_TEST);  // translucent lines need no order
-        draw(edges, gl.LINES, 0, f != null ? 0.3 : 1); draw(strong, gl.LINES, 0, 1);
+        gl.uniform1f(un.k, cam.k); gl.uniform1f(un.w, cam.w); gl.uniform1f(un.cut, Math.sin(el));
+        gl.disable(gl.DEPTH_TEST); gl.uniform1f(un.pass, 0);
+        if (plane && (d.stems.length || cam.el < 90)) gl.drawArrays(gl.TRIANGLES, 0, plane);
         gl.enable(gl.DEPTH_TEST);
-        draw(nodes, gl.POINTS, 1, 1);
-      },
-      pick: function (p) {  // the nearest node under the pointer, else null
-        var best = null, depth = -Infinity;
-        d.nodes.forEach(function (n, id) {
-          if (!shown(n.l)) return;
-          var q = rotate(n.p, cam.az, cam.el), s = persp(q, cam);
-          if (q[2] > depth && Math.hypot(cam.w + q[0] * s * cam.k - p[0], H / 2 - q[1] * s * cam.k - p[1]) <= n.r * s + 4) { best = id; depth = q[2]; }
-        });
-        return best;
-      }
-    };
-    return view;
-  }
-
-  function glView(canvas) {
-    var gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
-    var sharp = gl && gl.getExtension('OES_standard_derivatives');
-    if (!gl) return null;
-    function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
-    var prog = gl.createProgram();
-    gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 p,u;attribute vec4 c;attribute float m;varying vec2 v;varying vec4 k;varying float t;void main(){v=u;k=c;t=m;gl_Position=vec4(p.x/400.-1.,1.-p.y/250.,0,1);}'));
-    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, (sharp ? '#extension GL_OES_standard_derivatives : enable\n' : '') + 'precision mediump float;varying vec2 v;varying vec4 k;varying float t;void main(){float r=length(v);float a=k.a*(1.-smoothstep(' + (sharp ? '1.-1.5*fwidth(r)' : '.9') + ',1.,r));vec3 col=k.rgb;'
-      + 'if(t>.5){vec3 n=vec3(v,sqrt(max(0.,1.-r*r))),l=normalize(vec3(-.5,-.6,.65)),h=normalize(l+vec3(0,0,1));col=k.rgb*(.4+.75*max(dot(n,l),0.))+.45*pow(max(dot(n,h),0.),32.);}'
-      + 'if(t>2.5&&v.y>(t-3.)*sqrt(max(0.,1.-v.x*v.x)))a*=.4;gl_FragColor=vec4(col*a,a);}'));
-    gl.linkProgram(prog); gl.useProgram(prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    [['p', 2, 0], ['u', 2, 8], ['c', 4, 16], ['m', 1, 32]].forEach(function (a) {
-      var i = gl.getAttribLocation(prog, a[0]);
-      gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, a[1], gl.FLOAT, false, 36, a[2]);
-    });
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    return function (list, el) {
-      var v = [];
-      function push(x, y, ux, uy, c, m) { v.push(x, y, ux, uy, c[0], c[1], c[2], c[3], m || 0); }
-      function quad(p, u, c, m) { [0, 1, 2, 0, 2, 3].forEach(function (i) { push(p[i][0], p[i][1], u[i][0], u[i][1], c, m); }); }
-      var flat = [[0, 0], [0, 0], [0, 0], [0, 0]], disc = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-      function dim(c, o) { return o == null ? c : [c[0], c[1], c[2], c[3] * o]; }
-      function dot(p, r, c, m) { quad(disc.map(function (d) { return [p[0] + d[0] * r, p[1] + d[1] * r]; }), disc, c, m); }
-      list.forEach(function (s) {
-        if (s.k === 'poly') { var c = rgba(s.c, el); quad(s.p, flat, [c[0], c[1], c[2], s.a]); }
-        else if (s.k === 'line') {
-          var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * s.w / 2, ny = dx / l * s.w / 2;
-          quad([[s.a[0] + nx, s.a[1] + ny], [s.b[0] + nx, s.b[1] + ny], [s.b[0] - nx, s.b[1] - ny], [s.a[0] - nx, s.a[1] - ny]], flat, dim(rgba(s.c, el), s.o));
-        } else if (s.k === 'dot') {
-          dot(s.p, s.r, dim(rgba(s.c, el), s.o), s.cut != null ? 3 + s.cut : 1);
+        if (rest) {
+          gl.uniform1f(un.pass, 1); gl.drawArrays(gl.TRIANGLES, plane, rest);  // opaque parts write depth
+          gl.depthMask(false); gl.uniform1f(un.pass, -1); gl.drawArrays(gl.TRIANGLES, plane, rest);  // then the translucent ones
         }
-      });
-      gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
-      gl.drawArrays(gl.TRIANGLES, 0, v.length / 9);
+        gl.disable(gl.DEPTH_TEST); gl.uniform1f(un.pass, 0);
+        if (screen) gl.drawArrays(gl.TRIANGLES, plane + rest, screen);
+      }
     };
   }
 
@@ -410,6 +390,7 @@
   var ICON_BTN = 'display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;background:transparent;color:var(--gsp-fg);border-radius:6px;cursor:pointer';
   // 16x16 line icons drawn with currentColor, so they follow the theme
   var ICONS = {
+    hand: '<path d="M5 9V3.5a1 1 0 0 1 2 0V8M7 8V2.5a1 1 0 0 1 2 0V8M9 8V3a1 1 0 0 1 2 0v5.5M11 6a1 1 0 0 1 2 0v4c0 2.8-1.8 4.5-4.3 4.5-2 0-3-.8-4-2.3L2.7 9.4a1 1 0 0 1 1.6-1.2L5 9"/>',
     top: '<rect x="3" y="3" width="10" height="10" rx="1"/><circle cx="8" cy="8" r="1.6"/>',
     tilt: '<path d="M8 2l5 3v6l-5 3-5-3V5z"/><path d="M8 8l5-3M8 8L3 5M8 8v6"/>',
     zoomin: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 7h4M7 5v4"/>',
@@ -682,7 +663,7 @@
     var cam = { az: d.az, el: d.el };
     root.gspCam = cam;  // a live update carries it over to the new element
     var home = JSON.stringify([d.nodes, d.edges, d.stems]);
-    function restore() { if (fast) fast.dirty = true; var h = JSON.parse(home); d.nodes = h[0]; d.edges = h[1]; d.stems = h[2]; d.pinned = d.hover = null; }
+    function restore() { changed(); var h = JSON.parse(home); d.nodes = h[0]; d.edges = h[1]; d.stems = h[2]; d.pinned = d.hover = null; }
     stage.style.userSelect = 'none';  // dragging rotates; it must not select the labels
     fit(d, cam);
     if (root.gspKeep) { cam.az = root.gspKeep.az; cam.el = root.gspKeep.el; fit(d, cam); cam.zoom = root.gspKeep.zoom; }
@@ -697,8 +678,7 @@
     var layer = svg.querySelector('g.gsp-scene-g') || svg.appendChild(document.createElementNS(NS, 'g'));
     layer.setAttribute('class', 'gsp-scene-g');
 
-    var box = null, gl = null, over = null, draw2d = null, current = 'svg', list = [], fast = null;
-    var large = d.edges.length > BIG && !d.stems.length;
+    var box = null, gl = null, over = null, draw2d = null, current = 'svg', list = [];
     function makeGl() {
       box = document.createElement('div');
       box.style.cssText = 'position:relative;width:100%;height:100%';
@@ -709,30 +689,54 @@
         c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain';
         box.appendChild(c); return c;
       });
-      if (large) fast = bigView(cs[0], d, cam, root); else gl = glView(cs[0]);
-      over = cs[1];
-      if (!gl && !fast) { box = null; return false; }
+      gl = glView(cs[0]); over = cs[1];
+      if (!gl) { box = null; return false; }
       draw2d = over.getContext('2d'); draw2d.setTransform(ratio, 0, 0, ratio, 0, 0);
       stage.appendChild(box); return true;
     }
 
+    // WebGL uploads the scene only when its content changes; a camera move only redraws.
+    var stale = true, labels = [], built = '';
+    function changed() { stale = true; }
     function render() {
-      if (fast && current === 'webgl') { fast.render(); return; }
-      list = shapes(d, cam);
-      if (current === 'svg') { layer.innerHTML = toSvg(list, svg); return; }
-      gl(list, root);
+      if (current === 'svg') { list = shapes(d, cam); layer.innerHTML = toSvg(list, svg); return; }
+      var key = cam.k + cssVar(root, '--gsp-fg') + cssVar(root, '--gsp-edge');
+      if (stale || key !== built) {
+        var scene = shapes(d, cam, true);
+        gl.upload(scene, root); labels = scene.filter(function (s) { return s.k === 'text'; });
+        stale = false; built = key;
+      }
+      gl.draw(d, cam);
+      text();
+    }
+    function screenOf(p) {
+      var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
+      return [cam.w + q[0] * s * cam.k, H / 2 - q[1] * s * cam.k, q[2], s];
+    }
+    function text() {  // labels live on a 2D canvas above the GL one
       draw2d.clearRect(0, 0, W, H); draw2d.textAlign = 'center'; draw2d.textBaseline = 'middle';
-      list.forEach(function (s) {
-        if (s.k !== 'text') return;
+      labels.forEach(function (s) {
+        var at = s.p, size = s.size, alpha = s.o != null ? s.o : 1;
+        if (!s.screen) {
+          var a = screenOf(s.p), f = a[3], x = a[0], y = a[1];
+          if (s.node != null && s.node * f < 7) return;
+          if (s.node != null || s.haze) alpha *= Math.max(HAZE_MIN, Math.min(1, 1 - (1 - f / cam.zoom) * HAZE_SLOPE));
+          if (s.stem) {
+            var t = s.stem, h = upright(t), b = h == null ? screenOf(t.q) : [x, y - h * cam.k * f];
+            var len = Math.hypot(b[0] - x, b[1] - y), reach = Math.max(len, t.r * f) + 14 * f;
+            x += (len > 1e-9 ? (b[0] - x) / len : 0) * reach; y += (len > 1e-9 ? (b[1] - y) / len : -1) * reach;
+          }
+          at = [x, y]; size *= f;
+        }
         var c = s.f ? ink(s.f, root) : s.c;
         if (c.indexOf('var(') === 0) c = cssVar(root, c.slice(4, -1));
-        draw2d.font = s.size + 'px system-ui, sans-serif'; draw2d.fillStyle = c; draw2d.globalAlpha = s.o != null ? s.o : 1; draw2d.fillText(s.s, s.p[0], s.p[1]);
+        draw2d.font = size + 'px system-ui, sans-serif'; draw2d.fillStyle = c; draw2d.globalAlpha = alpha; draw2d.fillText(s.s, at[0], at[1]);
       });
     }
 
     function use(name) {
       if (name === 'webgl' && !box && !makeGl()) { name = 'svg'; note.textContent = 'WebGL is not available'; }
-      current = name;
+      current = name; changed();
       svg.style.display = name === 'svg' ? 'block' : 'none';
       if (box) box.style.display = name === 'webgl' ? 'block' : 'none';
       if (save) { save.title = name === 'svg' ? 'Save SVG' : 'Save PNG'; save.setAttribute('aria-label', save.title); }
@@ -762,7 +766,9 @@
     // What this viewer can do. The toolbar lists only the tools whose capability is present, so a mode
     // that lacks one (say, no camera) simply gets no such buttons. ui.toolbar === 'off' removes the bar.
     var caps = { camera: true, zoom: true, save: true };
+    var locked = false;  // hand tool: the pointer only moves the camera, nodes are not hovered, pinned or dragged
     var tools = [
+      { cap: 'camera', icon: 'hand', title: 'Lock nodes (rotate only)', toggle: true, run: function () { locked = !locked; if (locked) hover(null); } },
       { cap: 'camera', icon: 'top', title: 'Top view', run: function () { view(0, 90); } },
       { cap: 'camera', icon: 'tilt', title: 'Tilted view', run: function () { view(-20, 35); } },
       { cap: 'zoom', icon: 'zoomin', title: 'Zoom in', run: function () { zoom(1.25); } },
@@ -778,6 +784,10 @@
         if (!caps[t.cap]) return;
         var b = button(bar, t.title, t.run, t.icon);
         b.title = t.title;
+        if (t.toggle) {
+          b.setAttribute('aria-pressed', 'false');
+          b.addEventListener('click', function () { b.setAttribute('aria-pressed', String(locked)); b.style.boxShadow = locked ? 'inset 0 0 0 2px currentColor' : ''; });
+        }
         if (t.id === 'save') save = b;
       });
       root.insertBefore(bar, stage);
@@ -788,14 +798,22 @@
     var note = document.createElement('span');
     note.style.cssText = 'position:absolute;left:8px;bottom:6px;z-index:2;font:12px system-ui,sans-serif;opacity:.7';
     stage.appendChild(note);
-    legend(root, stage, ui, function (hidden) { d.hidden = hidden; if (fast) fast.dirty = true; render(); }, 'top-right');
+    legend(root, stage, ui, function (hidden) { d.hidden = hidden; changed(); render(); }, 'top-right');
 
     function local(e) {  // pointer position in the 800 x 500 drawing
       var r = (current === 'svg' ? svg : box).getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
       return [(e.clientX - r.left - (r.width - W * k) / 2) / k, (e.clientY - r.top - (r.height - H * k) / 2) / k];
     }
     function pick(p) {  // the topmost node under the pointer, else null
-      if (fast && current === 'webgl') return fast.pick(p);
+      if (current === 'webgl') {  // there is no projected list: project the nodes on demand
+        var best = null, depth = -Infinity;
+        d.nodes.forEach(function (n, id) {
+          if (d.hidden && d.hidden[n.l]) return;
+          var a = screenOf(n.p);
+          if (a[2] > depth && Math.hypot(a[0] - p[0], a[1] - p[1]) <= n.r * a[3] + 4) { best = id; depth = a[2]; }
+        });
+        return best;
+      }
       for (var i = list.length - 1; i >= 0; i--) {
         var s = list[i];
         if (s.id != null && Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) <= s.r + 4) return s.id;
@@ -821,12 +839,12 @@
       var at = String(d.nodes[id].p);
       d.stems.forEach(function (s) { if (String(s.p) === at) { shift(s.p); shift(s.q); } });
       shift(d.nodes[id].p);
-      if (fast) fast.dirty = true;
+      changed();
       d.edges.forEach(function (e) { if (e[3] === id) shift(e[0]); if (e[4] === id) shift(e[1]); });
     }
     function hover(id) {
       if (id === (d.hover != null ? d.hover : null)) return;
-      d.hover = id; stage.style.cursor = id != null ? 'pointer' : 'grab';
+      d.hover = id; changed(); stage.style.cursor = id != null ? 'pointer' : 'grab';
       stage.title = id != null && current === 'webgl' ? d.nodes[id].tip : '';
       render();
     }
@@ -837,19 +855,20 @@
       if (e.button || (e.target.closest && e.target.closest('button'))) return;
       var p = local(e);
       drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, p: p, node: pick(p), moved: false };
+      if (locked) drag.node = null;
       stage.setPointerCapture(e.pointerId);
     });
     stage.addEventListener('pointerup', function () {
-      if (drag && !drag.moved) {  // a click: pin the node, or release the pinned one
+      if (drag && !drag.moved && !locked) {  // a click: pin the node, or release the pinned one
         d.pinned = drag.node === d.pinned ? null : drag.node;
-        d.hover = null; render();
+        d.hover = null; changed(); render();
       }
       drag = null;
     });
     stage.addEventListener('pointercancel', function () { drag = null; });
     stage.addEventListener('pointerleave', function () { if (!drag) hover(null); });
     stage.addEventListener('pointermove', function (e) {
-      if (!drag) { hover(pick(local(e))); return; }
+      if (!drag) { if (!locked) hover(pick(local(e))); return; }
       if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
       drag.moved = true;
       if (drag.node != null) {
@@ -861,7 +880,7 @@
       cam.el = Math.max(0, Math.min(90, cam.el + (e.clientY - drag.y) * 0.4));
       drag.x = e.clientX; drag.y = e.clientY; fit(d, cam, true); render();
     });
-    onWindow(root, 'keydown', function (e) { if (e.key === 'Escape' && d.pinned != null) { d.pinned = null; render(); } });
+    onWindow(root, 'keydown', function (e) { if (e.key === 'Escape' && d.pinned != null) { d.pinned = null; changed(); render(); } });
     stage.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
 
     use(mode === 'webgl' ? 'webgl' : 'svg');
