@@ -47,7 +47,7 @@ test = [
 test-command = "pytest {project}/tests/python"
 test-extras = ["test"]
 test-skip = ["*universal2:arm64"]
-before-build = 'pip install "connective[repair]>=0.13.0"'
+before-build = 'pip install "connective[repair]>=0.14.0"'
 repair-wheel-command = "connective repair -w {dest_dir} {wheel}"
 
 
