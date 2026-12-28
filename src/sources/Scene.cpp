@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <vector>
 #include <cmath>
 #include <sstream>
 
@@ -407,6 +408,13 @@ std::string svgBody(const AxisModel& model) {
         const Vec3 middle{(base[0] + tip[0]) / 2, (base[1] + tip[1]) / 2, (base[2] + tip[2]) / 2};
         heads.emplace_back(map(middle).depth + 1e-6, cone + "</g>\n");
     };
+    std::map<int, std::vector<std::size_t>> links;  // node -> its edges that are not self loops
+    for (std::size_t i = 0; i < s.edges.size(); ++i) {
+        const auto& e = s.edges[i];
+        if (e.source == e.target) continue;
+        links[e.source].push_back(i);
+        links[e.target].push_back(i);
+    }
     for (const auto& e : s.edges) {
         const P2 a = map(e.a), b = map(e.b);
         if (e.source < 0 || e.source != e.target) {
@@ -435,8 +443,8 @@ std::string svgBody(const AxisModel& model) {
         }
         // a self loop, as in gsp.js: away from the node's other edges
         double ux = 0, uy = 0;
-        for (const auto& other : s.edges) {
-            if (other.source == other.target || (other.source != e.source && other.target != e.source)) continue;
+        for (const std::size_t i : links[e.source]) {
+            const auto& other = s.edges[i];
             const Vec3 w = sub(other.source == e.source ? other.b : other.a, e.a);
             const double len = std::sqrt(dot(w, w));
             if (len > 0) { ux -= w[0] / len; uy -= w[1] / len; }

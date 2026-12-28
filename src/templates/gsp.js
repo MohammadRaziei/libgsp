@@ -126,9 +126,6 @@
     var f = d.pinned != null ? d.pinned : d.hover, near = {}, items = [];
     if (f != null && !shown(d.nodes[f].l)) f = null;
     if (f != null) near[f] = true;
-    // An edge is cut into pieces that are depth sorted with the stems and the nodes. It starts and ends on the surface
-    // of its balls, not at their centres.
-    var PIECES = 16;
     function plus(p, q, k) { return [p[0] + q[0] * k, p[1] + q[1] * k, p[2] + q[2] * k]; }
     function unit(v) { var l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
     function across(u) {  // a unit vector perpendicular to u, in the graph plane if possible
@@ -159,10 +156,16 @@
     // An edge is cut into pieces that are depth sorted with the stems and the nodes. It runs from surface to surface
     // of its balls; u->v and v->u run side by side.
     var PIECES = 16;
+    // Lookups are indexed once per drawing, so that no edge, node or stem has to search the whole list.
+    var arcs = new Set(), links = new Map();  // "from,to" pairs; node -> its edges that are not self loops
+    d.edges.forEach(function (o) {
+      arcs.add(o[3] + ',' + o[4]);
+      if (o[3] === o[4]) return;
+      [o[3], o[4]].forEach(function (i) { if (!links.has(i)) links.set(i, []); links.get(i).push(o); });
+    });
     function addLoop(e, line) {  // a self loop: it leaves the ball and returns, away from the node's other edges
       var id = e[3], c = d.nodes[id].p, R = d.nodes[id].r / cam.k, sum = [0, 0, 0];
-      d.edges.forEach(function (o) {
-        if (o[3] === o[4] || (o[3] !== id && o[4] !== id)) return;
+      (links.get(id) || []).forEach(function (o) {
         var w = unit(plus(o[3] === id ? o[1] : o[0], c, -1));
         sum = plus(sum, [w[0], w[1], 0], 1);
       });
@@ -189,7 +192,7 @@
       var v = plus(e[1], e[0], -1), len = Math.hypot(v[0], v[1], v[2]);
       if (!len) return;
       var u = unit(v), r0 = e[3] >= 0 ? d.nodes[e[3]].r / cam.k : 0, r1 = e[4] >= 0 ? d.nodes[e[4]].r / cam.k : 0;
-      var twin = e[5] && d.edges.some(function (o) { return o[3] === e[4] && o[4] === e[3]; });
+      var twin = e[5] && arcs.has(e[4] + ',' + e[3]);
       var side = twin ? 0.45 * Math.min(r0, r1) : 0, off = across(u);
       var p = plus(e[0], off, side), q = plus(e[1], off, side);
       var t0 = Math.sqrt(Math.max(0, r0 * r0 - side * side)), t1 = Math.sqrt(Math.max(0, r1 * r1 - side * side));
@@ -221,10 +224,12 @@
     });
     function fade(i) { return f == null || near[i] ? 1 : 0.15; }
     function haze(s) { return Math.max(0.7, Math.min(1, 1 - (1 - s) * 2)); }
+    var stemAt = new Set(d.stems.map(function (t) { return String(t.p); }));
+    var nearAt = new Set(Object.keys(near).map(function (i) { return String(d.nodes[i].p); }));
     d.nodes.forEach(function (n, id) {
       if (!shown(n.l)) return;
       var q = map(n.p), fill = n.c;
-      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom) * (n.op >= 0 ? n.op : shown(-(n.l + 1)) && d.stems.some(function (t) { return String(t.p) === String(n.p); }) ? 0.65 : 1), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
+      items.push({ z: q[2], s: [{ k: 'dot', p: q, r: n.r * q[3], c: fill, edge: true, tip: n.tip, id: id, o: fade(id) * haze(q[3] / cam.zoom) * (n.op >= 0 ? n.op : shown(-(n.l + 1)) && stemAt.has(String(n.p)) ? 0.65 : 1), cut: d.planar && shade > 0 && Math.abs(n.p[2]) < 0.5 * n.r / cam.k ? Math.sin(cam.el * Math.PI / 180) : null }].concat(n.s && n.r * q[3] >= 7 ? [{ k: 'text', p: q, s: n.s, f: fill, size: Math.min(n.r * 0.9, 14 * Math.max(1, n.r / 16)) * q[3], o: fade(id) * haze(q[3] / cam.zoom) }] : []) });
     });
     d.stems.forEach(function (t) {
       if (!shown(-(t.l + 1))) return;
@@ -235,7 +240,7 @@
       var s = [{ k: 'line', a: a, b: b, c: t.c, w: 3 * (a[3] + b[3]) / 2 }, { k: 'dot', p: b, r: 4 * b[3], c: t.c }];
       var reach = Math.max(len, t.r * a[3]) + 14 * b[3];
       var label = t.s ? [{ k: 'text', p: [a[0] + ux * reach, a[1] + uy * reach], s: t.s, c: t.c, size: 12 * b[3] }] : [];
-      var faded = f != null && !d.nodes.some(function (n, i) { return near[i] && String(n.p) === String(t.p); });
+      var faded = f != null && !nearAt.has(String(t.p));
       s.concat(label).forEach(function (x) { x.o = (faded ? 0.15 : 1) * haze(a[3] / cam.zoom); });
       items.push({ z: a[2] - 1e-6, s: s });
       items.push({ z: a[2] + 1e-6, s: label });
