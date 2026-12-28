@@ -282,6 +282,89 @@
     return '<defs>' + defs + '</defs>' + body;
   }
 
+  // Large graphs: positions live in static GPU buffers and the camera is a set of uniforms, so rotating and zooming
+  // cost one draw call. Edges are one-pixel lines and nodes are point sprites; no arrows, labels, loops or plane.
+  var BIG = 2000;  // edges
+  function bigView(canvas, d, cam, root) {
+    var gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
+    if (!gl) return null;
+    // the same projection as rotate() and persp()
+    var vs = 'attribute vec3 p;attribute vec4 c;attribute float r;uniform vec2 a,e;uniform float D,z,k,w,px;varying vec4 col;'
+      + 'void main(){float x=a.x*p.x-a.y*p.y,y=a.y*p.x+a.x*p.y;vec3 q=vec3(x,y*e.y+p.z*e.x,p.z*e.y-y*e.x);float s=z*D/max(D-q.z,.25*D);'
+      + 'gl_Position=vec4((w+q.x*s*k)/400.-1.,q.y*s*k/250.,-q.z/(2.*D),1);gl_PointSize=2.*r*s*px;col=c;}';
+    var fs = 'precision mediump float;uniform float dots,dim;varying vec4 col;void main(){float a=col.a*dim;vec3 rgb=col.rgb;'
+      + 'if(dots>.5){vec2 v=gl_PointCoord*2.-1.;float q=dot(v,v);if(q>1.)discard;rgb*=.65+.35*sqrt(1.-q);}gl_FragColor=vec4(rgb*a,a);}';
+    var prog = gl.createProgram();
+    [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(function (x) {
+      var sh = gl.createShader(x[0]); gl.shaderSource(sh, x[1]); gl.compileShader(sh); gl.attachShader(prog, sh);
+    });
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+    var at = ['p', 'c', 'r'].map(function (n) { var i = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(i); return i; });
+    var un = {};
+    ['a', 'e', 'D', 'z', 'k', 'w', 'px', 'dots', 'dim'].forEach(function (n) { un[n] = gl.getUniformLocation(prog, n); });
+    var edges = { b: gl.createBuffer(), n: 0 }, nodes = { b: gl.createBuffer(), n: 0 }, strong = { b: gl.createBuffer(), n: 0 };
+    var focus = null, theme = null;
+
+    function upload(buf, v, usage) { gl.bindBuffer(gl.ARRAY_BUFFER, buf.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), usage); buf.n = v.length / 8; }
+    function push(v, p, c, a, r) { v.push(p[0], p[1], p[2], c[0], c[1], c[2], c[3] * a, r); }
+    function shown(l) { return !(d.hidden && d.hidden[l]); }
+    function build() {
+      var v = [], col = rgba('var(--gsp-edge)', root), thin = Math.max(0.05, Math.min(1, Math.sqrt(200 / d.edges.length)));
+      d.edges.forEach(function (e) { if (shown(e[2])) { push(v, e[0], col, thin, 0); push(v, e[1], col, thin, 0); } });
+      upload(edges, v, gl.STATIC_DRAW);
+      v = [];
+      d.nodes.forEach(function (n) { if (shown(n.l)) push(v, n.p, rgba(n.c, root), n.op >= 0 ? n.op : 1, n.r); });
+      upload(nodes, v, gl.STATIC_DRAW);
+    }
+    function highlight(f) {  // the edges of the focused node
+      var v = [];
+      if (f != null) d.edges.forEach(function (e) {
+        if (!shown(e[2]) || (e[3] !== f && e[4] !== f)) return;
+        var c = rgba(!e[5] ? 'var(--gsp-fg)' : e[3] === f ? '#f97316' : '#8b5cf6', root);
+        push(v, e[0], c, 1, 0); push(v, e[1], c, 1, 0);
+      });
+      upload(strong, v, gl.DYNAMIC_DRAW);
+    }
+    function draw(buf, mode, dots, dim) {
+      if (!buf.n) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf.b);
+      [[3, 0], [4, 12], [1, 28]].forEach(function (x, i) { gl.vertexAttribPointer(at[i], x[0], gl.FLOAT, false, 32, x[1]); });
+      gl.uniform1f(un.dots, dots); gl.uniform1f(un.dim, dim); gl.drawArrays(mode, 0, buf.n);
+    }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
+    var view = {
+      dirty: true,  // set when positions or visibility change
+      render: function () {
+        var f = d.pinned != null ? d.pinned : d.hover, t = cssVar(root, '--gsp-edge') + cssVar(root, '--gsp-fg');
+        if (t !== theme) { theme = t; view.dirty = true; }
+        if (view.dirty) build();
+        if (view.dirty || f !== focus) highlight(focus = f);
+        view.dirty = false;
+        var az = cam.az * Math.PI / 180, el = cam.el * Math.PI / 180;
+        gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.uniform2f(un.a, Math.cos(az), Math.sin(az)); gl.uniform2f(un.e, Math.cos(el), Math.sin(el));
+        gl.uniform1f(un.D, cam.dist / Math.min(cam.zoom, MAX_DOLLY)); gl.uniform1f(un.z, cam.zoom);
+        gl.uniform1f(un.k, cam.k); gl.uniform1f(un.w, cam.w); gl.uniform1f(un.px, canvas.width / W);
+        gl.disable(gl.DEPTH_TEST);  // translucent lines need no order
+        draw(edges, gl.LINES, 0, f != null ? 0.3 : 1); draw(strong, gl.LINES, 0, 1);
+        gl.enable(gl.DEPTH_TEST);
+        draw(nodes, gl.POINTS, 1, 1);
+      },
+      pick: function (p) {  // the nearest node under the pointer, else null
+        var best = null, depth = -Infinity;
+        d.nodes.forEach(function (n, id) {
+          if (!shown(n.l)) return;
+          var q = rotate(n.p, cam.az, cam.el), s = persp(q, cam);
+          if (q[2] > depth && Math.hypot(cam.w + q[0] * s * cam.k - p[0], H / 2 - q[1] * s * cam.k - p[1]) <= n.r * s + 4) { best = id; depth = q[2]; }
+        });
+        return best;
+      }
+    };
+    return view;
+  }
+
   function glView(canvas) {
     var gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
     var sharp = gl && gl.getExtension('OES_standard_derivatives');
@@ -599,7 +682,7 @@
     var cam = { az: d.az, el: d.el };
     root.gspCam = cam;  // a live update carries it over to the new element
     var home = JSON.stringify([d.nodes, d.edges, d.stems]);
-    function restore() { var h = JSON.parse(home); d.nodes = h[0]; d.edges = h[1]; d.stems = h[2]; d.pinned = d.hover = null; }
+    function restore() { if (fast) fast.dirty = true; var h = JSON.parse(home); d.nodes = h[0]; d.edges = h[1]; d.stems = h[2]; d.pinned = d.hover = null; }
     stage.style.userSelect = 'none';  // dragging rotates; it must not select the labels
     fit(d, cam);
     if (root.gspKeep) { cam.az = root.gspKeep.az; cam.el = root.gspKeep.el; fit(d, cam); cam.zoom = root.gspKeep.zoom; }
@@ -614,7 +697,8 @@
     var layer = svg.querySelector('g.gsp-scene-g') || svg.appendChild(document.createElementNS(NS, 'g'));
     layer.setAttribute('class', 'gsp-scene-g');
 
-    var box = null, gl = null, over = null, draw2d = null, current = 'svg', list = [];
+    var box = null, gl = null, over = null, draw2d = null, current = 'svg', list = [], fast = null;
+    var large = d.edges.length > BIG && !d.stems.length;
     function makeGl() {
       box = document.createElement('div');
       box.style.cssText = 'position:relative;width:100%;height:100%';
@@ -625,13 +709,15 @@
         c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain';
         box.appendChild(c); return c;
       });
-      gl = glView(cs[0]); over = cs[1];
-      if (!gl) { box = null; return false; }
+      if (large) fast = bigView(cs[0], d, cam, root); else gl = glView(cs[0]);
+      over = cs[1];
+      if (!gl && !fast) { box = null; return false; }
       draw2d = over.getContext('2d'); draw2d.setTransform(ratio, 0, 0, ratio, 0, 0);
       stage.appendChild(box); return true;
     }
 
     function render() {
+      if (fast && current === 'webgl') { fast.render(); return; }
       list = shapes(d, cam);
       if (current === 'svg') { layer.innerHTML = toSvg(list, svg); return; }
       gl(list, root);
@@ -702,13 +788,14 @@
     var note = document.createElement('span');
     note.style.cssText = 'position:absolute;left:8px;bottom:6px;z-index:2;font:12px system-ui,sans-serif;opacity:.7';
     stage.appendChild(note);
-    legend(root, stage, ui, function (hidden) { d.hidden = hidden; render(); }, 'top-right');
+    legend(root, stage, ui, function (hidden) { d.hidden = hidden; if (fast) fast.dirty = true; render(); }, 'top-right');
 
     function local(e) {  // pointer position in the 800 x 500 drawing
       var r = (current === 'svg' ? svg : box).getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
       return [(e.clientX - r.left - (r.width - W * k) / 2) / k, (e.clientY - r.top - (r.height - H * k) / 2) / k];
     }
     function pick(p) {  // the topmost node under the pointer, else null
+      if (fast && current === 'webgl') return fast.pick(p);
       for (var i = list.length - 1; i >= 0; i--) {
         var s = list[i];
         if (s.id != null && Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) <= s.r + 4) return s.id;
@@ -734,6 +821,7 @@
       var at = String(d.nodes[id].p);
       d.stems.forEach(function (s) { if (String(s.p) === at) { shift(s.p); shift(s.q); } });
       shift(d.nodes[id].p);
+      if (fast) fast.dirty = true;
       d.edges.forEach(function (e) { if (e[3] === id) shift(e[0]); if (e[4] === id) shift(e[1]); });
     }
     function hover(id) {
