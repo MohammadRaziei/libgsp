@@ -6,6 +6,7 @@
 // A channel (set_node_size, set_node_color) takes a list, a float64 buffer, a Signal or a function of the node.
 
 #include <nanobind/nanobind.h>
+#include <nanobind/stl/array.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/shared_ptr.h>
@@ -71,6 +72,25 @@ gsp::Channel channel_of(const nb::object& values, const Range& range, const std:
 
 }  // namespace
 
+namespace {
+
+template <class C>
+nb::class_<C, gsp::colormap::Colormap> bind_colormap(nb::module_& m, const char* name) {
+    return nb::class_<C, gsp::colormap::Colormap>(m, name)
+        .def("set_reversed", &C::setReversed, "on"_a, nb::rv_policy::reference)
+        .def("set_levels", &C::setLevels, "levels"_a, nb::rv_policy::reference);
+}
+
+// GraphPlot keeps a copy of the concrete class, so find which one this is.
+template <class... Maps>
+gsp::GraphPlot& set_colormap(gsp::GraphPlot& plot, const nb::object& map) {
+    const bool found = ((nb::isinstance<Maps>(map) && (plot.setColormap(nb::cast<const Maps&>(map)), true)) || ...);
+    if (!found) throw nb::type_error("colormap is one of libgsp.plot.colormap");
+    return plot;
+}
+
+}  // namespace
+
 void bind_plots(nb::module_& m) {
     using gsp::GraphPlot;
     nb::class_<gsp::Plot>(m, "Plot")
@@ -80,7 +100,38 @@ void bind_plots(nb::module_& m) {
     nb::class_<gsp::ScatterPlot, gsp::Plot>(m, "ScatterPlot");
     nb::class_<gsp::StemPlot, gsp::Plot>(m, "StemPlot");
 
+    namespace cm = gsp::colormap;
+    auto maps = m.def_submodule("colormap", "Colormaps for GraphPlot.set_colormap");
+    nb::class_<cm::Colormap>(maps, "Colormap").def_prop_ro("levels", &cm::Colormap::levels);
+    bind_colormap<cm::Coolwarm>(maps, "Coolwarm").def(nb::init<>());
+    bind_colormap<cm::Viridis>(maps, "Viridis").def(nb::init<>());
+    bind_colormap<cm::Jet>(maps, "Jet").def(nb::init<>());
+    bind_colormap<cm::Hot>(maps, "Hot").def(nb::init<>());
+    bind_colormap<cm::Gray>(maps, "Gray").def(nb::init<>());
+    bind_colormap<cm::Cool>(maps, "Cool").def(nb::init<>());
+    bind_colormap<cm::Custom>(maps, "Custom").def("__init__", [](cm::Custom* self, const std::vector<std::array<int, 3>>& rgb) {
+        std::vector<gsp::Color> stops;
+        for (const auto& c : rgb) {
+            for (const int v : c)
+                if (v < 0 || v > 255) throw std::invalid_argument("Custom colormap: components are 0..255.");
+            stops.emplace_back(static_cast<uint8_t>(c[0]), static_cast<uint8_t>(c[1]), static_cast<uint8_t>(c[2]));
+        }
+        new (self) cm::Custom(std::move(stops));
+    }, "colors"_a);
+
+    nb::enum_<gsp::SignalStyle>(m, "SignalStyle")
+        .value("AUTO", gsp::SignalStyle::Auto)
+        .value("COLOR", gsp::SignalStyle::Color)
+        .value("STEM", gsp::SignalStyle::Stem)
+        .value("BOTH", gsp::SignalStyle::Both)
+        .value("NONE", gsp::SignalStyle::None);
+
     nb::class_<GraphPlot, gsp::Plot>(m, "GraphPlot")
+        .def("set_signal_style", &GraphPlot::setSignalStyle, "style"_a, nb::rv_policy::reference)
+        .def("set_colormap", [](GraphPlot& p, const nb::object& map) -> GraphPlot& {
+            return set_colormap<cm::Coolwarm, cm::Viridis, cm::Jet, cm::Hot, cm::Gray, cm::Cool, cm::Custom>(p, map);
+        }, "colormap"_a, nb::rv_policy::reference)
+        .def("set_color_range", &GraphPlot::setColorRange, "low"_a, "high"_a, nb::rv_policy::reference)
         .def("set_node_size", [](GraphPlot& p, double px) -> GraphPlot& { return p.setNodeSize(px); }, "px"_a,
              nb::rv_policy::reference)
         .def("set_signal", [](GraphPlot& p, const nb::object& v) -> GraphPlot& {

@@ -12,10 +12,13 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <type_traits>
 #include <string>
 #include <vector>
 
 #include "libgsp/plotting/Channel.h"
+#include "libgsp/plotting/Colormap.h"
 #include "libgsp/plotting/Plot.h"
 
 namespace gsp {
@@ -24,14 +27,8 @@ class BaseGraph;
 template <typename T>
 class Signal;
 
-// t in [0, 1] (signal normalised over its range) -> color.
-using ColorStrategy = std::function<Color(double t)>;
 // (node index, signal value or 0 when there is no signal, node name or "") -> tooltip text.
 using TooltipStrategy = std::function<std::string(uint32_t node, double value, const std::string& name)>;
-
-// Built-in colormaps for ColorStrategy.
-GSP_API Color viridis(double t);
-GSP_API Color coolwarm(double t);
 
 class GSP_API GraphPlot : public PlotHandle<GraphPlot> {
    public:
@@ -45,7 +42,13 @@ class GSP_API GraphPlot : public PlotHandle<GraphPlot> {
     GraphPlot& setStemDirection(double x, double y, double z);  // default: normal of the graph plane, else +z
     GraphPlot& setSignalScale(double scale);   // stem length: value * scale (default: longest = 1/4 of the graph)
     GraphPlot& setShowStems(bool on);          // signal stems and their values (default on)
-    GraphPlot& setColormap(ColorStrategy f);   // empty function => one fixed node color
+    /// Colors of the signal and of the node color channel (a copy is kept).  Default: Coolwarm and Viridis.
+    template <class C>
+    GraphPlot& setColormap(const C& colormap) {
+        static_assert(std::is_base_of_v<gsp::colormap::Colormap, C>, "setColormap: the argument must be a gsp::colormap::Colormap");
+        return useColormap(std::make_shared<const C>(colormap));
+    }
+    GraphPlot& setColorRange(double low, double high);  // signal values at the ends of the colormap (default: -max, max)
     GraphPlot& setTooltip(TooltipStrategy f);  // empty function => default text
 
     // Data-driven looks (see Channel.h).  The values are read when the setter is called.
@@ -65,6 +68,9 @@ class GSP_API GraphPlot : public PlotHandle<GraphPlot> {
 
     size_t numNodes() const;
     size_t numEdges() const;  // after dropping self loops and duplicate undirected edges
+
+   private:
+    GraphPlot& useColormap(std::shared_ptr<const gsp::colormap::Colormap> colormap);
 };
 
 }  // namespace gsp

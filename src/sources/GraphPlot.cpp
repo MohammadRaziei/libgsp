@@ -20,24 +20,6 @@ namespace gsp {
 
 namespace {
 
-struct Rgb { double r, g, b; };
-
-Color toColor(Rgb c) {
-    auto q = [](double v) { return static_cast<uint8_t>(std::lround(std::max(0.0, std::min(1.0, v)) * 255.0)); };
-    return Color(q(c.r), q(c.g), q(c.b));
-}
-
-template <size_t N>
-Color interpolate(const Rgb (&stops)[N], double t) {
-    if (!std::isfinite(t)) t = 0.0;
-    t = std::max(0.0, std::min(1.0, t));
-    const double pos = t * (N - 1);
-    const size_t i = std::min<size_t>(static_cast<size_t>(pos), N - 2);
-    const double f = pos - static_cast<double>(i);
-    const Rgb &a = stops[i], &b = stops[i + 1];
-    return toColor({a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f});
-}
-
 std::string fmtValue(double v) {
     char buf[32];
     std::snprintf(buf, sizeof buf, "%.4g", v);
@@ -45,17 +27,6 @@ std::string fmtValue(double v) {
 }
 
 }  // namespace
-
-Color viridis(double t) {
-    static const Rgb stops[] = {{0.267, 0.005, 0.329}, {0.230, 0.322, 0.546}, {0.128, 0.567, 0.551},
-                                {0.369, 0.789, 0.383}, {0.993, 0.906, 0.144}};
-    return interpolate(stops, t);
-}
-
-Color coolwarm(double t) {
-    static const Rgb stops[] = {{0.230, 0.299, 0.754}, {0.865, 0.865, 0.865}, {0.706, 0.016, 0.150}};
-    return interpolate(stops, t);
-}
 
 namespace {
 
@@ -94,7 +65,13 @@ struct GraphModel : PlotModel {
     double _color_min = 0.0, _color_max = 0.0;
     std::vector<double> _edge_width;     // empty => 2 px
     bool _show_labels = false;
-    ColorStrategy _colormap;
+    std::shared_ptr<const colormap::Colormap> _colormap;  // empty => the default of its use
+    std::optional<std::pair<double, double>> _color_range;  // of the signal
+
+    Color signalColor(double t) const { return _colormap ? _colormap->at(t) : colormap::Coolwarm().at(t); }
+    Color channelColor(double t) const { return _colormap ? _colormap->at(t) : colormap::Viridis().at(t); }
+    // one colorbar stop per level of a stepped map, else 24
+    int barStops() const { return _colormap && _colormap->levels() > 0 ? _colormap->levels() : 24; }
     TooltipStrategy _tooltip;
 };
 
@@ -184,7 +161,7 @@ std::optional<Colorbar> GraphModel::computeColorbar() const {
         Colorbar c;
         c.min = _color_min;
         c.max = _color_max;
-        for (int i = 0; i < 24; ++i) c.stops.push_back(_colormap ? _colormap(i / 23.0) : viridis(i / 23.0));
+        for (int i = 0, n = barStops(); i < n; ++i) c.stops.push_back(channelColor(i / (n - 1.0)));
         return c;
     }
     double max = 0;
@@ -196,11 +173,9 @@ std::optional<Colorbar> GraphModel::computeColorbar() const {
     (void)planar;
     if (_signal.empty() || max == 0 || !colored) return std::nullopt;
     Colorbar c;
-    c.max = max;
-    for (int i = 0; i < 24; ++i) {
-        const double t = i / 23.0;
-        c.stops.push_back(_colormap ? _colormap(t) : coolwarm(t));
-    }
+    c.min = _color_range ? _color_range->first : -max;
+    c.max = _color_range ? _color_range->second : max;
+    for (int i = 0, n = barStops(); i < n; ++i) c.stops.push_back(signalColor(i / (n - 1.0)));
     return c;
 }
 
@@ -210,9 +185,17 @@ GraphPlot& GraphPlot::setShowStems(bool on) {
     return *this;
 }
 
-GraphPlot& GraphPlot::setColormap(ColorStrategy f) {
+GraphPlot& GraphPlot::useColormap(std::shared_ptr<const colormap::Colormap> colormap) {
     auto& m = model<GraphModel>();
-    m.mutate([&] { m._colormap = std::move(f); });
+    m.mutate([&] { m._colormap = std::move(colormap); });
+    return *this;
+}
+
+GraphPlot& GraphPlot::setColorRange(double low, double high) {
+    if (!std::isfinite(low) || !std::isfinite(high) || !(low < high))
+        throw std::invalid_argument("GraphPlot::setColorRange: low must be below high.");
+    auto& m = model<GraphModel>();
+    m.mutate([&] { m._color_range = std::make_pair(low, high); });
     return *this;
 }
 
@@ -372,12 +355,14 @@ std::vector<Primitive> GraphModel::computePrimitives() const {
         prim::Point p;
         p.x = _coords[i][0]; p.y = _coords[i][1]; p.z = _coords[i][2];
         if (has_signal && style != SignalStyle::None && std::isfinite(v)) {
-            const double t = max > 0 ? 0.5 + 0.5 * v / max : 0.5;
-            p.tint = _colormap ? _colormap(t) : coolwarm(t);
+            const double t = _color_range ? (v - _color_range->first) / (_color_range->second - _color_range->first)
+                             : max > 0   ? 0.5 + 0.5 * v / max
+                                         : 0.5;
+            p.tint = signalColor(t);
         }
         p.color = colored && p.tint ? *p.tint : Color(0x22, 0xb8, 0xd6);
         if (!_color_at.empty()) {
-            p.tint = _colormap ? _colormap(_color_at[i]) : viridis(_color_at[i]);
+            p.tint = channelColor(_color_at[i]);
             p.color = *p.tint;
         }
         p.size = node_radius(i);

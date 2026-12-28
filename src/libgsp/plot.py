@@ -11,6 +11,18 @@
 """
 from __future__ import annotations
 
-from .graph import Axis, Figure, FigureServer, GraphPlot, LinePlot, Plot, ScatterPlot, StemPlot, serve
+from .graph import (
+    Axis,
+    Figure,
+    FigureServer,
+    GraphPlot,
+    LinePlot,
+    Plot,
+    ScatterPlot,
+    SignalStyle,
+    StemPlot,
+    colormap,
+    serve,
+)
 
-__all__ = ["Axis", "Figure", "FigureServer", "GraphPlot", "LinePlot", "Plot", "ScatterPlot", "StemPlot", "serve"]
+__all__ = ["Axis", "Figure", "FigureServer", "GraphPlot", "LinePlot", "Plot", "ScatterPlot", "SignalStyle", "StemPlot", "colormap", "serve"]

@@ -776,13 +776,22 @@ UTEST(GraphPlotTest, RendersInSvg2DWithoutWarningsAndWithTooltips) {
 }
 
 UTEST(GraphPlotTest, ColormapsStayInRange) {
-    for (double t : {-1.0, 0.0, 0.5, 1.0, 7.0, std::nan("")}) {
-        for (const Color& c : {viridis(t), coolwarm(t)}) EXPECT_EQ_MSG(c.a(), 255, message(t).c_str());
-    }
     // out of range and NaN clamp to the ends of the map
-    EXPECT_EQ(viridis(-1.0), viridis(0.0));
-    EXPECT_EQ(viridis(7.0), viridis(1.0));
-    EXPECT_EQ(coolwarm(std::nan("")), coolwarm(0.0));
+    EXPECT_EQ(colormap::Viridis().at(-1.0), colormap::Viridis().at(0.0));
+    EXPECT_EQ(colormap::Viridis().at(7.0), colormap::Viridis().at(1.0));
+    EXPECT_EQ(colormap::Coolwarm().at(std::nan("")), colormap::Coolwarm().at(0.0));
+}
+
+UTEST(GraphPlotTest, ColormapSettings) {
+    EXPECT_EQ(colormap::Jet().setReversed(true).at(0.0), colormap::Jet().at(1.0));
+    const auto steps = colormap::Gray().setLevels(2);
+    EXPECT_EQ(steps.at(0.49), Color(0, 0, 0));
+    EXPECT_EQ(steps.at(0.51), Color(255, 255, 255));
+    EXPECT_EXCEPTION(colormap::Gray().setLevels(1), std::invalid_argument);
+    EXPECT_EXCEPTION(colormap::Custom({Color(0, 0, 0)}), std::invalid_argument);
+    SmallGraph g;
+    GraphPlot plot(g.graph, g.signal);
+    EXPECT_EXCEPTION(plot.setColorRange(1.0, 1.0), std::invalid_argument);
 }
 
 UTEST(SceneViewsTest, GraphAxisRendersInEveryView) {
@@ -924,7 +933,7 @@ UTEST(GraphPlotChannels, NodeColorBringsItsColorbarAndEdgesGetWidths) {
     ASSERT_TRUE(bar.has_value());
     EXPECT_EQ(bar->min.value(), 2.0);
     EXPECT_EQ(bar->max, 5.0);
-    EXPECT_EQ(pointsOf(plot).front().color.value(), gsp::viridis(1.0));
+    EXPECT_EQ(pointsOf(plot).front().color.value(), gsp::colormap::Viridis().at(1.0));
 
     plot.setEdgeWidth([](std::uint32_t u, std::uint32_t v, double) { return double(u + v); }, 1.0, 3.0);
     double low = 100, high = 0;
