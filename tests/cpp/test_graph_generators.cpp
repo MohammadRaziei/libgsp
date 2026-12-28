@@ -448,8 +448,8 @@ UTEST(GraphGeneratorsTest, CustomGenerator) {
     EXPECT_TRUE(isSimpleUndirected(w));
     EXPECT_EQ(countEdges(w), 2);
     EXPECT_NEAR(w(0, 2), 0.5, ulps(0.5));
-    EXPECT_EXCEPTION((Custom({2, {{0, 2, 1.0}}, {}}).build()), std::invalid_argument);
-    EXPECT_EXCEPTION((Custom({2, {{1, 1, 1.0}}, {}}).build()), std::invalid_argument);
+    EXPECT_EXCEPTION((void)(Custom({2, {{0, 2, 1.0}}, {}}).build()), std::invalid_argument);
+    EXPECT_EXCEPTION((void)(Custom({2, {{1, 1, 1.0}}, {}}).build()), std::invalid_argument);
 }
 
 UTEST(GraphGeneratorsTest, FullyConnected) {
