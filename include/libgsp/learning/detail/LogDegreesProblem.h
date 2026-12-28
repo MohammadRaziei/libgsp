@@ -61,7 +61,7 @@ public:
                       Scalar max_weight, const Vector* prior, Scalar prior_c)
         : edges_(edges), z_(cost), alpha_(alpha), beta_(beta), max_w_(max_weight),
           w0_(prior), c_(prior != nullptr ? prior_c : Scalar(0)), norm_k_(edges.operatorNormBound()) {
-        if (gsp::utils::threads_for(static_cast<double>(edges.size())) > 1) buildIncidence();
+        if (gsp::utils::threads_for(static_cast<double>(edges.size())) > 1) buildRowStarts();
     }
 
     Eigen::Index edges() const { return edges_.size(); }
@@ -71,19 +71,32 @@ public:
     Scalar lipschitzH() const { return 2 * (beta_ + c_); }
     Scalar normK() const { return static_cast<Scalar>(norm_k_); }
 
-    // S w. The serial form scatters each edge into its two nodes; threads would race there, so they gather per
-    // node instead, adding in the same (edge) order: bit for bit the same result.
+    // S w. Threads must not scatter into the same node, so each one owns a range of nodes [lo, hi) and walks the
+    // edges in order, adding only into its own nodes: memory is still read front to back, and every node gets the
+    // same additions in the same order as on one thread, so the result is bit for bit the same.
     void applyK(const Vector& w, Vector& out) const {
-        if (col_edge_.empty()) return edges_.degrees(w, out);
+        if (row_start_.empty()) return edges_.degrees(w, out);
         const Eigen::Index n = nodes();
-        out.resize(n);
+        out.setZero(n);
         const double ns_each = 2.0 * static_cast<double>(edges()) / static_cast<double>(n);
-        forSegments(n, ns_each, [&](Eigen::Index begin, Eigen::Index len) {
-            for (Eigen::Index i = begin; i < begin + len; ++i) {
-                Scalar sum = 0;
-                for (auto p = col_start_[i]; p < col_start_[i + 1]; ++p) sum += w[col_edge_[p]];
-                for (auto e = row_start_[i]; e < row_start_[i + 1]; ++e) sum += w[e];
-                out[i] = sum;
+        forSegments(n, ns_each, [&](Eigen::Index lo, Eigen::Index len) {
+            const Eigen::Index hi = lo + len;
+            for (Eigen::Index i = 0; i < hi; ++i) {
+                Eigen::Index e = row_start_[i];
+                const Eigen::Index end = row_start_[i + 1];
+                if (i >= lo) {                       // own row: its degree and the own columns in it
+                    for (; e < end; ++e) {
+                        out[i] += w[e];
+                        if (edges_.col(e) < hi) out[edges_.col(e)] += w[e];
+                    }
+                    continue;
+                }
+                for (Eigen::Index last = end; e < last;) {   // earlier row: skip to the first column >= lo
+                    const Eigen::Index mid = e + (last - e) / 2;
+                    if (edges_.col(mid) < lo) e = mid + 1;
+                    else last = mid;
+                }
+                for (; e < end && edges_.col(e) < hi; ++e) out[edges_.col(e)] += w[e];
             }
         });
     }
@@ -130,24 +143,14 @@ public:
     }
 
 private:
-    // Per node: the edges where it is the larger end (col_edge_), and the run of edges where it is the smaller one.
-    // ponytail: costs one index per edge, only when threads will be used.
-    void buildIncidence() {
-        const auto n = static_cast<std::size_t>(edges_.nodes());
-        row_start_.assign(n + 1, 0);
-        col_start_.assign(n + 1, 0);
-        for (Eigen::Index e = 0; e < edges_.size(); ++e) {
-            ++row_start_[edges_.row(e) + 1];
-            ++col_start_[edges_.col(e) + 1];
-        }
+    // row_start_[i]: the first edge (i, j). Built only when threads will be used.
+    void buildRowStarts() {
+        row_start_.assign(static_cast<std::size_t>(edges_.nodes()) + 1, 0);
+        for (Eigen::Index e = 0; e < edges_.size(); ++e) ++row_start_[edges_.row(e) + 1];
         std::partial_sum(row_start_.begin(), row_start_.end(), row_start_.begin());
-        std::partial_sum(col_start_.begin(), col_start_.end(), col_start_.begin());
-        std::vector<Eigen::Index> next(col_start_.begin(), col_start_.end() - 1);
-        col_edge_.resize(static_cast<std::size_t>(edges_.size()));
-        for (Eigen::Index e = 0; e < edges_.size(); ++e) col_edge_[next[edges_.col(e)]++] = e;
     }
 
-    std::vector<Eigen::Index> row_start_, col_start_, col_edge_;
+    std::vector<Eigen::Index> row_start_;
     const gsp::EdgeSet& edges_;
     const Vector& z_;
     Scalar alpha_, beta_, max_w_;
