@@ -35,6 +35,8 @@ test = [
     "websockets",   # tests of the live figure server
    #  "numpy"
 ]
+# the browser test of the plots (tests/python/test_svg_parity.py): -DGSP_DEV_EXTRAS="test;browser"
+browser = ["playwright", "pillow"]
 
 
 [project.urls]

@@ -242,14 +242,13 @@ if(DEFINED SKBUILD)
     message(STATUS "The `pip install` is detected")
 elseif(GSP_BUILD_PYTHON)
     set(PYTHON_PROJECT_NAME "${CMAKE_BINARY_DIR}")
-    if(NOT PYTHON_REQUIREMENT_INSTALLED)
-        execute_process(
-                COMMAND "${Python3_EXECUTABLE}" -m pip install
-                    nanobind ninja pytest # build requirements
-                OUTPUT_QUIET
-        )
-        set(PYTHON_REQUIREMENT_INSTALLED TRUE CACHE INTERNAL "Python requirements installed")
+    # install what is missing of [build-system].requires and of these extras of pyproject.toml
+    set(GSP_DEV_EXTRAS "test" CACHE STRING "Extras of pyproject.toml that a development build installs (test;browser)")
+    set(_gsp_post_install)
+    if("browser" IN_LIST GSP_DEV_EXTRAS)
+        set(_gsp_post_install POST_INSTALL playwright install chromium)
     endif()
+    connective_python_setup(PYTHON "${Python3_EXECUTABLE}" EXTRAS ${GSP_DEV_EXTRAS} ${_gsp_post_install})
 
     execute_process(
         COMMAND "${Python3_EXECUTABLE}" -m nanobind --cmake_dir

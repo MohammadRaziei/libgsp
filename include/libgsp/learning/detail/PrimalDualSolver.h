@@ -71,7 +71,10 @@ SolverResult<Problem> solvePrimalDual(const Problem& problem, gsp::EdgeSet::Vect
     // depends on the problem only, so the result is the same for every number of threads.
     const gsp::EdgeSet& edges = problem.edgeSet();
     const Eigen::Index m = edges.size(), n = edges.nodes();
-    const Eigen::Index blocks = std::max<Eigen::Index>(1, std::min<Eigen::Index>(64, m / (8 * std::max<Eigen::Index>(n, 1))));
+    // Dense sets get up to 64 blocks. In a sparse one the node sums cost about as much as the edges, so only a
+    // large set is cut, into 8.
+    const Eigen::Index least = m >= (1 << 19) ? 8 : 1;
+    const Eigen::Index blocks = std::max(least, std::min<Eigen::Index>(64, m / (8 * std::max<Eigen::Index>(n, 1))));
     const Eigen::Index per_block = (m + blocks - 1) / blocks;
     const auto forBlocks = [&](auto&& fn) {
         gsp::utils::parallel_for(static_cast<std::size_t>(blocks), 3.0 * static_cast<double>(per_block),
@@ -110,8 +113,18 @@ SolverResult<Problem> solvePrimalDual(const Problem& problem, gsp::EdgeSet::Vect
                 kp[j] += P;
             }
         });
-        Kw = Kw_part.rowwise().sum();
-        KP = KP_part.rowwise().sum();
+        Kw.resize(n);
+        KP.resize(n);
+        gsp::utils::parallel_for(static_cast<std::size_t>(n), 1.0 * static_cast<double>(blocks), [&](std::size_t b, std::size_t e) {
+            const auto first = static_cast<Eigen::Index>(b), len = static_cast<Eigen::Index>(e - b);
+            // column by column, not rowwise().sum(): that adds in an order that depends on where the segment starts
+            Kw.segment(first, len) = Kw_part.col(0).segment(first, len);
+            KP.segment(first, len) = KP_part.col(0).segment(first, len);
+            for (Eigen::Index k = 1; k < blocks; ++k) {
+                Kw.segment(first, len) += Kw_part.col(k).segment(first, len);
+                KP.segment(first, len) += KP_part.col(k).segment(first, len);
+            }
+        });
         y = v + gamma * Kw;                     // y = v + gamma K w
         problem.proxGStar(y, gamma, p);         // p = prox_{gamma g*}(y)
         q = p + gamma * KP;                     // q = p + gamma K P
