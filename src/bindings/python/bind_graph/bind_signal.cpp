@@ -1,10 +1,10 @@
-// The signals of libgsp for Python, with polybind and without numpy or scipy (the casters of nanobind/eigen are not used: they ask numpy).
+// The signals of libgsp for Python, with connective and without numpy or scipy (the casters of nanobind/eigen are not used: they ask numpy).
 //
 //   - SignalMask       which values of a signal are there (the others are "missing")
 //   - SignalFloat, SignalDouble   a vector of numbers and its mask; `Signal` is SignalDouble. A missing value is None: Signal([1.0, None, 3.0])
 //   - shift, dirichlet_energy, total_variation, interpolate   a signal on the nodes of a graph
 //
-// What the functions of the two signals have in common is registered once (polybind::def_dispatch): a method of each class and a
+// What the functions of the two signals have in common is registered once (connective::def_dispatch): a method of each class and a
 // function of the module, and what makes a new signal gives back one of the same type; `*_inplace` changes the signal and gives it back.
 // Vectors come out as an Array (the buffer protocol, DLPack, .numpy(): graph_kinds.hpp), a copy of the values: a signal that changes
 // later does not change what was given. They go in as a buffer of exactly the type of the signal (float64 for SignalDouble, float32
@@ -157,7 +157,7 @@ nb::class_<gsp::Signal<T>> bind_signal_class(nb::module_& m, const char* name) {
         .def("__imul__", [](S& a, const S& b) -> S& { a *= b; return a; }, nb::is_operator(), nb::rv_policy::none)
         .def("__itruediv__", [](S& a, const S& b) -> S& { a /= b; return a; }, nb::is_operator(), nb::rv_policy::none)
         .def("__repr__", [name](const S& s) {
-            nb::list values = polybind::nanobind_backend::kind<std::vector<std::optional<T>>>::wrap(s.vector());
+            nb::list values = connective::nanobind_backend::kind<std::vector<std::optional<T>>>::wrap(s.vector());
             return std::string(name) + "(" + nb::cast<std::string>(nb::repr(values)) + ")";
         });
     return cls;
@@ -220,17 +220,17 @@ void bind_signals(nb::module_& m) {
     auto sd = bind_signal_class<double>(m, "SignalDouble");
     m.attr("Signal") = sd;
 
-    auto both = [&] { return polybind::in(sf, sd); };
+    auto both = [&] { return connective::in(sf, sd); };
 
     // a signal on the nodes of a graph; the result has the scalar of the signal
     bind_signal_ops<float>(m);
     bind_signal_ops<double>(m);
 
     // the values: a copy as an Array (a masked value is 0), or as a list (a masked value is None)
-    polybind::def_dispatch(m, both(), "values", gsp_py::signal_kinds, [](const auto& s) {
+    connective::def_dispatch(m, both(), "values", gsp_py::signal_kinds, [](const auto& s) {
         return typename std::decay_t<decltype(s)>::VectorT(s.masked().signal());
     }, "s"_a);
-    polybind::def_dispatch(m, both(), "to_list", gsp_py::signal_kinds, [](const auto& s) { return s.vector(); }, "s"_a);
+    connective::def_dispatch(m, both(), "to_list", gsp_py::signal_kinds, [](const auto& s) { return s.vector(); }, "s"_a);
 
     // a copy with another value type. "float32"/"float64", or a numpy dtype; Python's float is float64, as for numpy.
     const auto astype = [](const auto& signal, const nb::object& dtype) -> nb::object {
@@ -247,17 +247,17 @@ void bind_signals(nb::module_& m) {
     sd.def("astype", [astype](const gsp::Signal<double>& x, const nb::object& dtype) { return astype(x, dtype); }, "dtype"_a);
 
     // a new signal, of the same type
-    polybind::def_dispatch(m, both(), "masked", gsp_py::signal_kinds, [](const auto& s) { return s.masked(); }, "s"_a);
-    polybind::def_dispatch(m, both(), "compressed", gsp_py::signal_kinds, [](const auto& s) { return s.compressed(); }, "s"_a);
-    polybind::def_dispatch(m, both(), "add", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a + b; }, "s"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "sub", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a - b; }, "s"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "multiply", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a * b; }, "s"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "divide", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a / b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "masked", gsp_py::signal_kinds, [](const auto& s) { return s.masked(); }, "s"_a);
+    connective::def_dispatch(m, both(), "compressed", gsp_py::signal_kinds, [](const auto& s) { return s.compressed(); }, "s"_a);
+    connective::def_dispatch(m, both(), "add", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a + b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "sub", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a - b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "multiply", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a * b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "divide", gsp_py::signal_kinds, [](const auto& a, const auto& b) { return a / b; }, "s"_a, "other"_a);
 
     // changes the signal and gives it back
-    polybind::def_dispatch(m, both(), "add_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a += b; }, "s"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "sub_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a -= b; }, "s"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "multiply_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a *= b; }, "s"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "divide_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a /= b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "add_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a += b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "sub_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a -= b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "multiply_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a *= b; }, "s"_a, "other"_a);
+    connective::def_dispatch(m, both(), "divide_inplace", gsp_py::signal_kinds, [](auto& a, const auto& b) { a /= b; }, "s"_a, "other"_a);
 
 }

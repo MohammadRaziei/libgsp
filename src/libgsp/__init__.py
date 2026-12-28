@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 # First: on Windows there is no rpath, and this imports httpp, which registers the directory of its DLLs before the extensions
-# need them. The module is written into the wheel by the build (polybind_package() in CMake); a development build has none.
+# need them. The module is written into the wheel by the build (connective_package() in CMake); a development build has none.
 try:
-    from . import polybind_runtime  # noqa: F401
+    from . import connective_runtime  # noqa: F401
 except ImportError:
     pass
 

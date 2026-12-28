@@ -45,23 +45,23 @@ gsp_set_default_optimizations()
 
 
 # ---- native dependency: httpp -------------------------------------------------------------------
-# Declared in pyproject.toml ([tool.polybind.deps.*]) and resolved by polybind. The resolver and the settings are vendored
-# (`polybind vendor --deps --root . cmake/vendor`, run it again after a change of [tool.polybind] or of polybind.lock:
-# `polybind vendor --check --deps --root . cmake/vendor`), so a C++ build needs no Python (polybind.lock is read). Where a dependency comes from:
+# Declared in pyproject.toml ([tool.connective.deps.*]) and resolved by connective. The resolver and the settings are vendored
+# (`connective vendor --deps --root . cmake/vendor`, run it again after a change of [tool.connective] or of connective.lock:
+# `connective vendor --check --deps --root . cmake/vendor`), so a C++ build needs no Python (connective.lock is read). Where a dependency comes from:
 #   python   its wheel (the libgsp wheel depends on the httpp wheel at run time):
 #            headers, libraries and the CMake package from `<package>/sdk`. `auto` tries it first when an interpreter is found.
 #   fetch    git clone of the tag that fits the version range, built here.
-# -DPOLYBIND_DEPS_PROVIDER_HTTPP=fetch|python|uv|pip|system forces one;
+# -DCONNECTIVE_DEPS_PROVIDER_HTTPP=fetch|python|uv|pip|system forces one;
 # -DFETCHCONTENT_SOURCE_DIR_<DEP>=<checkout> makes `fetch` use a local checkout (a change tried together with libgsp);
-# -DPOLYBIND_DEPS_OFFLINE=ON installs and fetches nothing. The tags that passed the tests are recorded in polybind.lock
-# (target polybind_deps_record).
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/polybind/PolybindDeps.cmake")
-# polybind::polybind: the C++ dispatch helpers of polybind (header-only; one Python name for a function on both graph kinds)
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/polybind/polybind-config.cmake")
-polybind_deps_load(ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
-polybind_resolve_dep(httpp)
+# -DCONNECTIVE_DEPS_OFFLINE=ON installs and fetches nothing. The tags that passed the tests are recorded in connective.lock
+# (target connective_deps_record).
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/connective/ConnectiveDeps.cmake")
+# connective::connective: the C++ dispatch helpers of connective (header-only; one Python name for a function on both graph kinds)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vendor/connective/connective-config.cmake")
+connective_deps_load(ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+connective_resolve_dep(httpp)
 if(PROJECT_IS_TOP_LEVEL)
-    polybind_deps_record_target()   # no `polybind_deps_record` target in the parent's build when embedded
+    connective_deps_record_target()   # no `connective_deps_record` target in the parent's build when embedded
 endif()
 
 # One registry per process: httpp (the loggers) must be a shared library, a static copy per module would split them.
@@ -71,7 +71,7 @@ foreach(_gsp_dep_target IN ITEMS httpp::httpp_utils)
         message(FATAL_ERROR "libgsp requires ${_gsp_dep_target} as a shared library, got: ${_gsp_dep_type}")
     endif()
 endforeach()
-message(STATUS "libgsp: httpp ${POLYBIND_DEP_HTTPP_VERSION} (${POLYBIND_DEP_HTTPP_PROVIDER})")
+message(STATUS "libgsp: httpp ${CONNECTIVE_DEP_HTTPP_VERSION} (${CONNECTIVE_DEP_HTTPP_PROVIDER})")
 
 include(GNUInstallDirs)
 if(APPLE)
@@ -208,7 +208,7 @@ if(GSP_INSTALL)
     # below the prefix, so the installed binaries do not point into the environment of the build. system: they stay where they are
     # installed. A wheel (SKBUILD) does not take them along: it depends on their wheels.
     if(NOT SKBUILD)
-        polybind_install_dep(httpp SDK)
+        connective_install_dep(httpp SDK)
     endif()
     set(GSP_INSTALL_CMAKEDIR "${GSP_SDK_CMAKEDIR}" CACHE STRING
         "Where libgspConfig.cmake is installed (relative to the install prefix)")
@@ -315,14 +315,14 @@ if(DEFINED PYTHON_PROJECT_NAME)
             ${NB_MODULE_SOURCES}
         )
 
-        # common/: what the modules share (the kinds of polybind, how buffers and lists are read)
+        # common/: what the modules share (the kinds of connective, how buffers and lists are read)
         target_include_directories(${NB_MODULE} PRIVATE include src/sources src/bindings/python/common)
-        target_link_libraries(${NB_MODULE} PRIVATE libgsp::libgsp polybind::polybind)
+        target_link_libraries(${NB_MODULE} PRIVATE libgsp::libgsp connective::connective)
         target_compile_definitions(${NB_MODULE}  PRIVATE NB_MODULE_NAME=${NB_MODULE})
     endforeach()
 
     # httpp is a shared library that its wheel provides (a dependency of the libgsp wheel), libgsp is the shared library
-    # of this wheel (libgsp/sdk/lib): the modules find both through an rpath, Windows (no rpath) through polybind_runtime, which
+    # of this wheel (libgsp/sdk/lib): the modules find both through an rpath, Windows (no rpath) through connective_runtime, which
     # libgsp/__init__.py imports first. A development build in the build tree finds them where they were linked from.
     set(_gsp_module_rpath "${_gsp_origin}/sdk/lib;${_gsp_origin}/../httpp/sdk/lib")
     foreach(_core IN LISTS PYTHON_BIND_MODULES)
@@ -332,7 +332,7 @@ if(DEFINED PYTHON_PROJECT_NAME)
     endforeach()
 
     if(DEFINED SKBUILD)
-    polybind_package(${PYTHON_PROJECT_NAME})   # libgsp/polybind_runtime/__init__.py (+ bundle.json)
+    connective_package(${PYTHON_PROJECT_NAME})   # libgsp/connective_runtime/__init__.py (+ bundle.json)
     install(TARGETS ${PYTHON_BIND_MODULES}
             CONFIGURATIONS Release
             LIBRARY DESTINATION

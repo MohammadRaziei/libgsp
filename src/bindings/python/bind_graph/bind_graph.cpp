@@ -1,8 +1,8 @@
-// The graphs of libgsp for Python, with polybind (https://github.com/mohammadraziei/polybind) and without numpy or scipy.
+// The graphs of libgsp for Python, with connective (https://github.com/zerocost-dev/connective) and without numpy or scipy.
 //
 //   - Graph            the base of SparseGraph and DenseGraph (isinstance(g, Graph) is true for both)
 //   - SparseGraph      weights kept as a sparse matrix; DenseGraph: as a dense one
-//   - one name for both: the functions that work on a graph are registered once for the two kinds (polybind::def_dispatch),
+//   - one name for both: the functions that work on a graph are registered once for the two kinds (connective::def_dispatch),
 //     as a method of each class and as a function of the module (`laplacian(g)` is `g.laplacian()`); the ones that make a
 //     new graph give back a graph of the same kind, the ones that end with `_inplace` change the graph and give it back
 //   - matrices come out as an Array (dense) or as the COO triple (rows, cols, values) of Arrays (sparse): a view of the result with
@@ -36,9 +36,9 @@
 
 // the results of the algorithms: classes bound by nanobind
 template <>
-struct polybind::nanobind_backend::kind<gsp::algorithms::ShortestPaths> : polybind::class_kind<gsp::algorithms::ShortestPaths> {};
+struct connective::nanobind_backend::kind<gsp::algorithms::ShortestPaths> : connective::class_kind<gsp::algorithms::ShortestPaths> {};
 template <>
-struct polybind::nanobind_backend::kind<gsp::algorithms::PathResult> : polybind::class_kind<gsp::algorithms::PathResult> {};
+struct connective::nanobind_backend::kind<gsp::algorithms::PathResult> : connective::class_kind<gsp::algorithms::PathResult> {};
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -313,52 +313,52 @@ void bind_graphs(nb::module_& m) {
     auto dense = bind_graph_class<gsp::densematrix>(m, "DenseGraph");
 
     // The functions that are the same for the two kinds: once each, a method of each class and a function of the module.
-    auto both = [&] { return polybind::in(sparse, dense); };
+    auto both = [&] { return connective::in(sparse, dense); };
 
     // matrices: copies, in the form of graph_kinds.hpp
-    polybind::def_dispatch(m, both(), "weights", gsp_py::graph_kinds, [](const auto& g) { return g.weights(); }, "g"_a);
-    polybind::def_dispatch(m, both(), "laplacian", gsp_py::graph_kinds, [](const auto& g) { return g.laplacian(); }, "g"_a);
-    polybind::def_dispatch(m, both(), "normalized_laplacian", gsp_py::graph_kinds, [](const auto& g) { return g.normalizedLaplacian(); }, "g"_a);
-    polybind::def_dispatch(m, both(), "normalized_weight", gsp_py::graph_kinds, [](const auto& g) { return g.normalizedWeight(); }, "g"_a);
-    polybind::def_dispatch(m, both(), "asymmetric_normalized_weight", gsp_py::graph_kinds,
+    connective::def_dispatch(m, both(), "weights", gsp_py::graph_kinds, [](const auto& g) { return g.weights(); }, "g"_a);
+    connective::def_dispatch(m, both(), "laplacian", gsp_py::graph_kinds, [](const auto& g) { return g.laplacian(); }, "g"_a);
+    connective::def_dispatch(m, both(), "normalized_laplacian", gsp_py::graph_kinds, [](const auto& g) { return g.normalizedLaplacian(); }, "g"_a);
+    connective::def_dispatch(m, both(), "normalized_weight", gsp_py::graph_kinds, [](const auto& g) { return g.normalizedWeight(); }, "g"_a);
+    connective::def_dispatch(m, both(), "asymmetric_normalized_weight", gsp_py::graph_kinds,
                            [](const auto& g) { return g.asymmetricNormalizedWeight(); }, "g"_a);
-    polybind::def_dispatch(m, both(), "degrees", gsp_py::graph_kinds, [](const auto& g) { return g.degrees(); }, "g"_a);
+    connective::def_dispatch(m, both(), "degrees", gsp_py::graph_kinds, [](const auto& g) { return g.degrees(); }, "g"_a);
 
     // a new graph, of the same kind
-    polybind::def_dispatch(m, both(), "pagerank", gsp_py::graph_kinds, [](const auto& g, double damping) {
+    connective::def_dispatch(m, both(), "pagerank", gsp_py::graph_kinds, [](const auto& g, double damping) {
         using Matrix = std::decay_t<decltype(g.weights())>;
         return gsp::PageRank<Matrix>(g, damping).run();
     }, "g"_a, "damping"_a = 0.85, "PageRank of the nodes (sums to 1).");
-    polybind::def_dispatch(m, both(), "clone", gsp_py::graph_kinds, [](const auto& g) { return g.clone(); }, "g"_a);
-    polybind::def_dispatch(m, both(), "add", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.add(other); }, "g"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "mul", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.mul(other); }, "g"_a, "other"_a);
-    polybind::def_dispatch(m, both(), "kron", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.kron(other); }, "g"_a, "other"_a);
+    connective::def_dispatch(m, both(), "clone", gsp_py::graph_kinds, [](const auto& g) { return g.clone(); }, "g"_a);
+    connective::def_dispatch(m, both(), "add", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.add(other); }, "g"_a, "other"_a);
+    connective::def_dispatch(m, both(), "mul", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.mul(other); }, "g"_a, "other"_a);
+    connective::def_dispatch(m, both(), "kron", gsp_py::graph_kinds, [](const auto& g, const auto& other) { return g.kron(other); }, "g"_a, "other"_a);
 
     // a new graph, of the other kind (or a copy when it is the same)
-    polybind::def_dispatch(m, both(), "to_sparse", gsp_py::graph_kinds, [](const auto& g, double thresh) { return g.toSparse(thresh); }, "g"_a,
+    connective::def_dispatch(m, both(), "to_sparse", gsp_py::graph_kinds, [](const auto& g, double thresh) { return g.toSparse(thresh); }, "g"_a,
                            "thresh"_a = 0.0);
-    polybind::def_dispatch(m, both(), "to_dense", gsp_py::graph_kinds, [](const auto& g, double thresh) { return g.toDense(thresh); }, "g"_a,
+    connective::def_dispatch(m, both(), "to_dense", gsp_py::graph_kinds, [](const auto& g, double thresh) { return g.toDense(thresh); }, "g"_a,
                            "thresh"_a = 0.0);
 
     // changes the graph and gives it back
-    polybind::def_dispatch(m, both(), "add_inplace", gsp_py::graph_kinds, [](auto& g, const auto& other) { g.iadd(other); }, "g"_a, "other"_a);
+    connective::def_dispatch(m, both(), "add_inplace", gsp_py::graph_kinds, [](auto& g, const auto& other) { g.iadd(other); }, "g"_a, "other"_a);
 
     // graph operations (GraphOps.h) and paths (algorithms/Paths.h)
-    polybind::def_dispatch(m, both(), "transform_weights_inplace", gsp_py::graph_kinds, [](auto& g, const nb::callable& f) {
+    connective::def_dispatch(m, both(), "transform_weights_inplace", gsp_py::graph_kinds, [](auto& g, const nb::callable& f) {
         const nb::gil_scoped_acquire gil;  // def_dispatch releases it, and the callback is Python
         gsp::transformWeights(g, [&f](double w) { return nb::cast<double>(f(w)); });
     }, "g"_a, "f"_a);
-    polybind::def_dispatch(m, both(), "filter_edges_inplace", gsp_py::graph_kinds, [](auto& g, const nb::callable& keep) {
+    connective::def_dispatch(m, both(), "filter_edges_inplace", gsp_py::graph_kinds, [](auto& g, const nb::callable& keep) {
         const nb::gil_scoped_acquire gil;  // def_dispatch releases it, and the callback is Python
         gsp::filterEdges(g, [&keep](const gsp::Edge& e) { return nb::cast<bool>(keep(e.detach())); });
     }, "g"_a, "keep"_a);
-    polybind::def_dispatch(m, both(), "induced_subgraph", gsp_py::graph_kinds,
+    connective::def_dispatch(m, both(), "induced_subgraph", gsp_py::graph_kinds,
                            [](const auto& g, const std::vector<uint32_t>& nodes) { return gsp::inducedSubgraph(g, nodes); }, "g"_a, "nodes"_a);
-    polybind::def_dispatch(m, both(), "bfs", gsp_py::graph_kinds,
+    connective::def_dispatch(m, both(), "bfs", gsp_py::graph_kinds,
                            [](const auto& g, uint32_t source) { return gsp::algorithms::bfs(g, source); }, "g"_a, "source"_a);
-    polybind::def_dispatch(m, both(), "dijkstra", gsp_py::graph_kinds,
+    connective::def_dispatch(m, both(), "dijkstra", gsp_py::graph_kinds,
                            [](const auto& g, uint32_t source) { return gsp::algorithms::dijkstra(g, source); }, "g"_a, "source"_a);
-    polybind::def_dispatch(m, both(), "astar", gsp_py::graph_kinds, [](const auto& g, uint32_t source, uint32_t target, const nb::callable& h) {
+    connective::def_dispatch(m, both(), "astar", gsp_py::graph_kinds, [](const auto& g, uint32_t source, uint32_t target, const nb::callable& h) {
         const nb::gil_scoped_acquire gil;  // def_dispatch releases it, and the callback is Python
         return gsp::algorithms::astar(g, source, target, [&h](uint32_t v) { return nb::cast<double>(h(v)); });
     }, "g"_a, "source"_a, "target"_a, "heuristic"_a);

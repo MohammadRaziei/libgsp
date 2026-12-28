@@ -1,10 +1,10 @@
 """`libgsp py ...`: where the C++ SDK of this installation is (headers, libgsp, the CMake package), answered from the location of this file.
 
-`python -m libgsp_cli py --cmake-dir` is what polybind runs to find libgsp when another project depends on it
-([tool.polybind.deps.libgsp]); `python -m libgsp py ...` is the same program.
+`python -m libgsp_cli py --cmake-dir` is what connective runs to find libgsp when another project depends on it
+([tool.connective.deps.libgsp]); `python -m libgsp py ...` is the same program.
 
 This module sits next to the `libgsp` package in site-packages, not inside it, on purpose: a module inside the package would make Python
-import `libgsp/__init__` (the compiled extensions, and httpp with them) before this code runs, and polybind installs every dependency
+import `libgsp/__init__` (the compiled extensions, and httpp with them) before this code runs, and connective installs every dependency
 apart (--no-deps), so httpp is not importable there. Stdlib only. Do not import `libgsp` at the top of this file.
 """
 

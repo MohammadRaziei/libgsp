@@ -2,7 +2,7 @@
 requires = [
     "scikit-build-core>=1.0.0",
     "nanobind>=2.11.0",   # nb::ndarray without a framework (the graphs need no numpy)
-    "polybind>=0.13.0",   # def_dispatch over both graph kinds (polybind::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp) and writes libgsp/polybind_runtime
+    "connective>=0.14.0",   # def_dispatch over both graph kinds (connective::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp) and writes libgsp/connective_runtime
 ]
 build-backend = "scikit_build_core.build"
 
@@ -27,7 +27,7 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
 ]
-dynamic = ["dependencies"]   # from [tool.polybind.deps]: the httpp wheel (logging + HTTP server)
+dynamic = ["dependencies"]   # from [tool.connective.deps]: the httpp wheel (logging + HTTP server)
 
 [project.optional-dependencies]
 test = [
@@ -47,15 +47,15 @@ test = [
 test-command = "pytest {project}/tests/python"
 test-extras = ["test"]
 test-skip = ["*universal2:arm64"]
-before-build = 'pip install "polybind[repair]>=0.13.0"'
-repair-wheel-command = "polybind repair -w {dest_dir} {wheel}"
+before-build = 'pip install "connective[repair]>=0.13.0"'
+repair-wheel-command = "connective repair -w {dest_dir} {wheel}"
 
 
 #build-verbosity = 1
 
-# httpp's libraries come from the httpp wheel: `polybind repair` calls auditwheel, delocate or delvewheel and leaves them
+# httpp's libraries come from the httpp wheel: `connective repair` calls auditwheel, delocate or delvewheel and leaves them
 # out, by the names the build recorded, or every wheel would carry a second logger registry. On Windows, libgsp/__init__.py
-# and libgsp/polybind_runtime make the DLLs findable (a wheel has no rpath there).
+# and libgsp/connective_runtime make the DLLs findable (a wheel has no rpath there).
 
 [tool.scikit-build]
 build.verbose = true
@@ -76,19 +76,19 @@ CMAKE_POSITION_INDEPENDENT_CODE = "ON"
 
 
 [[tool.dynamic-metadata]]
-provider = "polybind.metadata"
+provider = "connective.metadata"
 
-[tool.polybind]
+[tool.connective]
 schema = 1
 
-[tool.polybind.vendor]
+[tool.connective.vendor]
 path = "cmake/vendor"
 deps = true
 
 # httpp: logging (httpp::logging) and the figure server (httpp::server). A shared library: the wheel depends on the httpp wheel
 # (runtime), and the build uses the very same one (buildtime). 0.x: a minor version may break the API, hence the range.
 # `fetch` builds it from git when there is no wheel.
-[tool.polybind.deps.httpp]
+[tool.connective.deps.httpp]
 description  = "logging and HTTP server (shared library)"
 version-spec = "~=0.12.0"
 targets      = ["httpp::httpp_core", "httpp::httpp_utils", "httpp::urlparser"]   # the shared libraries themselves: httpp::core / httpp::utils are INTERFACE wrappers around them

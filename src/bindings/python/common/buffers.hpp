@@ -2,7 +2,7 @@
 
 // How the bindings read what Python gives: a buffer of exactly the expected type (any strides), or a list/tuple of numbers. Nothing is
 // converted behind the user's back (a float32 buffer is not a float64 one; a numpy array is not a list), and nothing here needs numpy:
-// a buffer is whatever has the buffer protocol or DLPack (a memoryview, array.array seen as 2-D, a polybind Array, numpy when installed).
+// a buffer is whatever has the buffer protocol or DLPack (a memoryview, array.array seen as 2-D, a connective Array, numpy when installed).
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>

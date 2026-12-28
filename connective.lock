@@ -1,16 +1,16 @@
-# polybind.lock: written by polybind (`sync`, `upgrade`, `deps record`). Do not edit by hand.
+# connective.lock: written by connective (`sync`, `upgrade`, `deps record`). Do not edit by hand.
 
 schema = 1
 
-[polybind]
+[connective]
 version = "0.13.0"
 settings = "pyproject.toml"
 
 [vendor.files]
-"PolybindDeps.cmake" = "sha256:75a801ed85a4fbc9b7bb0fde2e152629a9e6c12184c933bef6e359a673ee7fab"
-"dispatch.hpp" = "sha256:76141a84891da422c269490e20fe93640930576393ec775ebafc6f791e6b2aff"
-"nanobind.hpp" = "sha256:d1ab8fe4ec055bfa87d0fcd82cc5878b27f6534fb15708af6c6e06f91b55f4e7"
-"polybind-config.cmake" = "sha256:51ea8bd249ad41380ae09bd74bbeaa407f1473c1c252b775e50b015f2af2f1e2"
+"ConnectiveDeps.cmake" = "sha256:5a6da9a06d05ceff80d06029dd3147cf9d950c293bd96fe1e6ec921b4314d7d7"
+"dispatch.hpp" = "sha256:ed69b499d6ccd15fa9d87bd9db20cab78683569d49a4f77f14376f03e7e69a13"
+"nanobind.hpp" = "sha256:be7a08ef791042fb774f748eab60c9484b52ed2ce3e31494bb0a8b463cf0f16b"
+"connective-config.cmake" = "sha256:fed46eeeedb203afa2cb7956fa5cd05da5e93dd02f72485bca88f757e51f8dba"
 
 [deps.httpp]
 tag      = "v0.12.0"

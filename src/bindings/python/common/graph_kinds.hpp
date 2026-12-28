@@ -1,8 +1,8 @@
 #pragma once
 
-// The kinds of data the graph functions of Python work on (polybind): the two graphs, and the matrices they give back.
+// The kinds of data the graph functions of Python work on (connective): the two graphs, and the matrices they give back.
 //
-// Nothing here needs numpy (or scipy, or torch): a matrix is given to Python as a polybind `Array`, a view of the memory of the
+// Nothing here needs numpy (or scipy, or torch): a matrix is given to Python as a connective `Array`, a view of the memory of the
 // result (no copy) with
 //   - the buffer protocol: memoryview(x), and numpy.asarray(x) without a copy when the user has numpy;
 //   - DLPack: x.__dlpack__(): torch.from_dlpack(x), numpy.from_dlpack(x), ...;
@@ -20,25 +20,25 @@
 #include <Eigen/SparseCore>
 #include <cstddef>
 #include <cstdint>
-#include <polybind/dispatch.hpp>
-#include <polybind/nanobind.hpp>
+#include <connective/dispatch.hpp>
+#include <connective/nanobind.hpp>
 #include <vector>
 
 #include "libgsp/Graph.h"
 
 // the graphs: a class bound by nanobind, move-only
 template <>
-struct polybind::nanobind_backend::kind<gsp::SparseGraph> : polybind::class_kind<gsp::SparseGraph> {};
+struct connective::nanobind_backend::kind<gsp::SparseGraph> : connective::class_kind<gsp::SparseGraph> {};
 template <>
-struct polybind::nanobind_backend::kind<gsp::DenseGraph> : polybind::class_kind<gsp::DenseGraph> {};
+struct connective::nanobind_backend::kind<gsp::DenseGraph> : connective::class_kind<gsp::DenseGraph> {};
 
 namespace gsp_py {
-inline constexpr polybind::kinds<gsp::SparseGraph, gsp::DenseGraph> graph_kinds{};
+inline constexpr connective::kinds<gsp::SparseGraph, gsp::DenseGraph> graph_kinds{};
 }
 
 // a dense matrix or vector, as an Array over the matrix itself (moved to the heap, kept alive by the Array)
 template <class S, int R, int C, int O, int MR, int MC>
-struct polybind::nanobind_backend::kind<Eigen::Matrix<S, R, C, O, MR, MC>> {
+struct connective::nanobind_backend::kind<Eigen::Matrix<S, R, C, O, MR, MC>> {
     using matrix = Eigen::Matrix<S, R, C, O, MR, MC>;
     using new_ret = nanobind::object;
     static constexpr auto new_policy = nanobind::rv_policy::automatic;
@@ -49,19 +49,19 @@ struct polybind::nanobind_backend::kind<Eigen::Matrix<S, R, C, O, MR, MC>> {
         const std::size_t cols = static_cast<std::size_t>(owned->cols());
         if constexpr (C == 1) {
             const std::size_t shape[1] = {rows};
-            return polybind::make_array<S>(owned->data(), 1, shape, owner);
+            return connective::make_array<S>(owned->data(), 1, shape, owner);
         } else {
             const std::size_t shape[2] = {rows, cols};
             // strides in elements, as Eigen stores it
             const std::int64_t strides[2] = {(O & Eigen::RowMajor) ? std::int64_t(cols) : 1, (O & Eigen::RowMajor) ? 1 : std::int64_t(rows)};
-            return polybind::make_array<S>(owned->data(), 2, shape, owner, strides);
+            return connective::make_array<S>(owned->data(), 2, shape, owner, strides);
         }
     }
 };
 
 // a sparse matrix, as the triple (rows, cols, values) of its entries
 template <class S, int O, class I>
-struct polybind::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> {
+struct connective::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> {
     using matrix = Eigen::SparseMatrix<S, O, I>;
     using new_ret = nanobind::tuple;
     static constexpr auto new_policy = nanobind::rv_policy::automatic;
@@ -71,7 +71,7 @@ struct polybind::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> {
         auto* owned = new std::vector<T>(std::move(v));
         nanobind::capsule owner(owned, [](void* p) noexcept { delete static_cast<std::vector<T>*>(p); });
         const std::size_t shape[1] = {owned->size()};
-        return polybind::make_array<T>(owned->data(), 1, shape, owner);
+        return connective::make_array<T>(owned->data(), 1, shape, owner);
     }
 
     static new_ret wrap(matrix&& m) {
@@ -95,7 +95,7 @@ namespace gsp_py {
 // builds its results by hand (with the GIL held).
 template <class M>
 nanobind::object to_array(M&& m) {
-    using K = polybind::nanobind_backend::kind<std::decay_t<M>>;
+    using K = connective::nanobind_backend::kind<std::decay_t<M>>;
     return nanobind::object(K::wrap(std::decay_t<M>(std::forward<M>(m))));
 }
 }  // namespace gsp_py

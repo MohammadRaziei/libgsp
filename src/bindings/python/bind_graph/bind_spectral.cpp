@@ -1,4 +1,4 @@
-// The graph Fourier transforms of libgsp for Python, with polybind and without numpy. They are part of the one extension module
+// The graph Fourier transforms of libgsp for Python, with connective and without numpy. They are part of the one extension module
 // `libgsp.graph` (one copy of libgsp in the process, and the graphs, signals and Arrays they speak of are right there); `libgsp.spectral`
 // is a Python file that gives the same names a place of their own.
 //

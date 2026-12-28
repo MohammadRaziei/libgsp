@@ -3,7 +3,7 @@
 namespace nb = nanobind;
 
 // The module `libgsp.graph` (the CMake target bind_graph builds graph.abi3.so). It needs no numpy: nothing here includes the casters of
-// nanobind/eigen (they ask numpy); the arrays come out as polybind Arrays (graph_kinds.hpp) and go in as buffers or lists.
+// nanobind/eigen (they ask numpy); the arrays come out as connective Arrays (graph_kinds.hpp) and go in as buffers or lists.
 //   bind_graph.cpp    Coord, Edge, Node, VertexGraph, Graph, SparseGraph, DenseGraph, the edge generators
 //   bind_signal.cpp   SignalMask, SignalFloat, SignalDouble (Signal), the operations on a signal of a graph
 //   bind_spectral.cpp ShiftType, FourierMethod, GraphFourierTransform, DenseGraphFourier, SparseGraphFourier (libgsp/spectral.py names them)
