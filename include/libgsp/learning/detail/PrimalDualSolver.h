@@ -11,7 +11,7 @@
 // optional observer, called as observer(IterationInfo).
 
 #include "libgsp/EdgeSet.h"
-#include "libgsp/learning/detail/Segments.h"
+#include "libgsp/utils/Parallel.h"
 
 #include <Eigen/Dense>
 
@@ -36,24 +36,6 @@ struct IterationInfo {
     double rel_primal = 0.0;
     double rel_dual = 0.0;
 };
-
-// ||a - b|| (||a|| if b is null) over fixed-size blocks, so the sum, and with it the iteration at which the
-// solver stops, is the same for every number of threads.
-template <class Vector>
-typename Vector::Scalar blockNorm(const Vector& a, const Vector* b = nullptr) {
-    using Scalar = typename Vector::Scalar;
-    constexpr Eigen::Index block = 4096;
-    std::vector<Scalar> sums(static_cast<std::size_t>((a.size() + block - 1) / block));
-    gsp::utils::parallel_for(sums.size(), 0.5 * block, [&](std::size_t first, std::size_t last) {
-        for (std::size_t k = first; k < last; ++k) {
-            const Eigen::Index i = static_cast<Eigen::Index>(k) * block, n = std::min(block, a.size() - i);
-            sums[k] = b ? (a.segment(i, n) - b->segment(i, n)).squaredNorm() : a.segment(i, n).squaredNorm();
-        }
-    });
-    Scalar total = 0;
-    for (const Scalar s : sums) total += s;
-    return std::sqrt(total);
-}
 
 struct NoObserver {
     void operator()(const IterationInfo&) const {}
@@ -82,43 +64,83 @@ SolverResult<Problem> solvePrimalDual(const Problem& problem, gsp::EdgeSet::Vect
     const Scalar mu = problem.lipschitzH() + problem.normK();
     const Scalar gamma = static_cast<Scalar>(options.step_size) / mu;
 
+    // Every iteration reads the edges twice and stores nothing per edge but w itself: Y, P and Q are cheap to
+    // recompute, and moving them through RAM is what limited the speed and the scaling over threads.
+    //
+    // The edges are cut into blocks, each with its own node sums, added up in block order. The number of blocks
+    // depends on the problem only, so the result is the same for every number of threads.
+    const gsp::EdgeSet& edges = problem.edgeSet();
+    const Eigen::Index m = edges.size(), n = edges.nodes();
+    const Eigen::Index blocks = std::max<Eigen::Index>(1, std::min<Eigen::Index>(64, m / (8 * std::max<Eigen::Index>(n, 1))));
+    const Eigen::Index per_block = (m + blocks - 1) / blocks;
+    const auto forBlocks = [&](auto&& fn) {
+        gsp::utils::parallel_for(static_cast<std::size_t>(blocks), 3.0 * static_cast<double>(per_block),
+                                 [&](std::size_t first, std::size_t last) {
+            for (auto k = static_cast<Eigen::Index>(first); k < static_cast<Eigen::Index>(last); ++k) {
+                fn(k, std::min(m, k * per_block), std::min(m, (k + 1) * per_block));
+            }
+        });
+    };
+
     SolverResult<Problem> result;
-    Vector v, Y, P, Q, tmp;                     // per-edge workspace, allocated once
-    Vector y, p, q, Kw, KP;                     // per-node workspace
-    problem.applyK(w, v);                       // dual variable starts at the degrees of w
+    Vector v, y, p, q, Kw, KP;                  // per node
+    edges.degrees(w, v);                        // dual variable starts at the degrees of w
+    Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic> Kw_part(n, blocks), KP_part(n, blocks);
+    std::vector<Scalar> diff2(static_cast<std::size_t>(blocks)), norm2(static_cast<std::size_t>(blocks));
 
     if (options.record_objective) {
         result.history.reserve(static_cast<size_t>(std::min(options.max_iterations, 4096)));
     }
 
     for (int iter = 0; iter < options.max_iterations; ++iter) {
-        // primal-dual step at w, v
-        problem.gradH(w, tmp);
-        problem.applyKt(v, Y);
-        forSegments(Y.size(), 0.5, [&](Eigen::Index b, Eigen::Index n) {   // Y = w - gamma (grad h(w) + K' v)
-            Y.segment(b, n) = w.segment(b, n) - gamma * (tmp.segment(b, n) + Y.segment(b, n));
+        // primal-dual step at w, v: Y = w - gamma (grad h(w) + K' v), P = prox_{gamma f}(Y)
+        forBlocks([&](Eigen::Index k, Eigen::Index begin, Eigen::Index end) {
+            auto kw = Kw_part.col(k);
+            auto kp = KP_part.col(k);
+            kw.setZero();
+            kp.setZero();
+            for (Eigen::Index e = begin; e < end; ++e) {
+                const auto i = edges.row(e);
+                const auto j = edges.col(e);
+                const Scalar we = w[e];
+                const Scalar P = problem.proxF(we - gamma * (problem.gradH(we, e) + (v[i] + v[j])), e, gamma);
+                kw[i] += we;
+                kw[j] += we;
+                kp[i] += P;
+                kp[j] += P;
+            }
         });
-        problem.applyK(w, Kw);
+        Kw = Kw_part.rowwise().sum();
+        KP = KP_part.rowwise().sum();
         y = v + gamma * Kw;                     // y = v + gamma K w
-
-        problem.proxF(Y, gamma, P);             // P = prox_{gamma f}(Y)
         problem.proxGStar(y, gamma, p);         // p = prox_{gamma g*}(y)
-
-        // correction step at P, p
-        problem.gradH(P, tmp);
-        problem.applyKt(p, Q);
-        forSegments(Q.size(), 0.5, [&](Eigen::Index b, Eigen::Index n) {   // Q = P - gamma (grad h(P) + K' p)
-            Q.segment(b, n) = P.segment(b, n) - gamma * (tmp.segment(b, n) + Q.segment(b, n));
-        });
-        problem.applyK(P, KP);
         q = p + gamma * KP;                     // q = p + gamma K P
-
-        const double rel_primal = static_cast<double>(blockNorm(Q, &Y) / (blockNorm(w) + Scalar(1e-10)));
-        const double rel_dual = static_cast<double>((q - y).norm() / (v.norm() + Scalar(1e-10)));
-
         if (options.record_objective) result.history.push_back(problem.evaluate(w, Kw));
 
-        forSegments(w.size(), 0.5, [&](Eigen::Index b, Eigen::Index n) { w.segment(b, n) += Q.segment(b, n) - Y.segment(b, n); });
+        // correction step: Q = P - gamma (grad h(P) + K' p), w += Q - Y
+        forBlocks([&](Eigen::Index k, Eigen::Index begin, Eigen::Index end) {
+            Scalar d2 = 0, w2 = 0;
+            for (Eigen::Index e = begin; e < end; ++e) {
+                const auto i = edges.row(e);
+                const auto j = edges.col(e);
+                const Scalar we = w[e];
+                const Scalar Y = we - gamma * (problem.gradH(we, e) + (v[i] + v[j]));
+                const Scalar P = problem.proxF(Y, e, gamma);
+                const Scalar d = P - gamma * (problem.gradH(P, e) + (p[i] + p[j])) - Y;
+                d2 += d * d;
+                w2 += we * we;
+                w[e] = we + d;
+            }
+            diff2[static_cast<std::size_t>(k)] = d2;
+            norm2[static_cast<std::size_t>(k)] = w2;
+        });
+        Scalar d2 = 0, w2 = 0;
+        for (const Scalar s : diff2) d2 += s;
+        for (const Scalar s : norm2) w2 += s;
+
+        const double rel_primal = static_cast<double>(std::sqrt(d2) / (std::sqrt(w2) + Scalar(1e-10)));
+        const double rel_dual = static_cast<double>((q - y).norm() / (v.norm() + Scalar(1e-10)));
+
         v += q - y;
         result.iterations = iter + 1;
         observer(IterationInfo{iter, rel_primal, rel_dual});
