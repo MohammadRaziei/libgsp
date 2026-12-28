@@ -95,9 +95,15 @@
   // Zooming moves the camera towards the pivot, so everything grows and the perspective gets stronger. The camera stops
   // before it would enter the graph (MAX_DOLLY); zooming further only magnifies.
   var MAX_DOLLY = 2.8;
+  // Used by both the JavaScript code and the GLSL source below: change them here only.
+  var NEAR = 0.25;                  // nearest depth, as a fraction of the camera distance
+  var LIGHT = [-0.5, 0.6, 0.62];    // direction of the light on the arrow heads
+  var SHADOW = 0.55, SHINE = 0.45, SHINE_FROM = 0.7, SHINE_POWER = 6;
+  var HAZE_MIN = 0.7, HAZE_SLOPE = 2;  // far items fade
+  function glsl(x) { return Array.isArray(x) ? 'vec3(' + x.map(glsl).join() + ')' : x.toFixed(4); }  // a GLSL float
   function persp(q, cam) {
     var z = cam.zoom || 1, D = cam.dist / Math.min(z, MAX_DOLLY);
-    return z * D / Math.max(D - q[2], 0.25 * D);
+    return z * D / Math.max(D - q[2], NEAR * D);
   }
 
   /* The scene as a flat, far-to-near list of 2D shapes: both backends draw this list. */
@@ -141,9 +147,9 @@
       function face(a, b, c, normal) {
         if (world) { faces.push({ z: 0, s: [{ k: 'face', p: [a, b, c], n: unit(normal), c: colour, a: alpha }] }); return; }
         var pa = map(a), pb = map(b), pc = map(c), n = unit(rotate(normal, cam.az, cam.el));
-        var lit = Math.max(0, -0.5 * n[0] + 0.6 * n[1] + 0.62 * n[2]), p = [pa, pb, pc, pa];
-        var s = [{ k: 'poly', p: p, c: colour, a: alpha }, { k: 'poly', p: p, c: '#000000', a: 0.55 * (1 - Math.min(1, lit)) * alpha }];
-        if (lit > 0.7) s.push({ k: 'poly', p: p, c: '#ffffff', a: 0.45 * Math.pow(lit, 6) * alpha });
+        var lit = Math.max(0, LIGHT[0] * n[0] + LIGHT[1] * n[1] + LIGHT[2] * n[2]), p = [pa, pb, pc, pa];
+        var s = [{ k: 'poly', p: p, c: colour, a: alpha }, { k: 'poly', p: p, c: '#000000', a: SHADOW * (1 - Math.min(1, lit)) * alpha }];
+        if (lit > SHINE_FROM) s.push({ k: 'poly', p: p, c: '#ffffff', a: SHINE * Math.pow(lit, SHINE_POWER) * alpha });
         faces.push({ z: (pa[2] + pb[2] + pc[2]) / 3, s: s });
       }
       for (var i = 0; i < N; i++) {
@@ -226,7 +232,7 @@
       addEdge(e, line);
     });
     function fade(i) { return f == null || near[i] ? 1 : 0.15; }
-    function haze(s) { return world ? 1 : Math.max(0.7, Math.min(1, 1 - (1 - s) * 2)); }
+    function haze(s) { return world ? 1 : Math.max(HAZE_MIN, Math.min(1, 1 - (1 - s) * HAZE_SLOPE)); }
     var stemAt = new Set(d.stems.map(function (t) { return String(t.p); }));
     var nearAt = new Set(Object.keys(near).map(function (i) { return String(d.nodes[i].p); }));
     d.nodes.forEach(function (n, id) {
@@ -292,13 +298,13 @@
     'attribute vec3 p,q,n;attribute vec2 o,lift;attribute vec4 c;attribute float m,hz;',
     'uniform vec2 a,e;uniform float D,z,k,w;varying vec2 v;varying vec4 col;varying float t;',
     'vec3 turn(vec3 p){float x=a.x*p.x-a.y*p.y,y=a.y*p.x+a.x*p.y;return vec3(x,y*e.y+p.z*e.x,p.z*e.y-y*e.x);}',
-    'vec3 proj(vec3 p,float l){vec3 r=turn(p);float s=z*D/max(D-r.z,.25*D);return vec3(w+r.x*s*k,250.-(r.y*k+l)*s,s);}',
+    'vec3 proj(vec3 p,float l){vec3 r=turn(p);float s=z*D/max(D-r.z,'+glsl(NEAR)+'*D);return vec3(w+r.x*s*k,250.-(r.y*k+l)*s,s);}',
     'void main(){t=m;col=c;v=sign(o);if(m>4.5){gl_Position=vec4(p.x/400.-1.,1.-p.y/250.,0,1);return;}',
     'vec3 A=proj(p,lift.x);vec2 at=A.xy;float depth=-turn(p).z/(2.*D);',
     'if(m>.5&&m<1.5){vec3 B=proj(q,lift.y);vec2 u=B.xy-A.xy;u/=max(length(u),1e-6);at+=vec2(-u.y,u.x)*o.x*(A.z+B.z)/2.;depth+=1e-4;v=vec2(0);}',
     'if(m>1.5&&m<3.5)at+=o*A.z;',
-    'if(m>3.5){vec3 N=turn(n);float lit=max(0.,dot(N,vec3(-.5,.6,.62)));col.rgb*=1.-.55*(1.-min(1.,lit));if(lit>.7)col.rgb=mix(col.rgb,vec3(1),.45*pow(lit,6.));}',
-    'if(hz>.5)col.a*=clamp(1.-(1.-A.z/z)*2.,.7,1.);',
+    'if(m>3.5){vec3 N=turn(n);float lit=max(0.,dot(N,'+glsl(LIGHT)+'));col.rgb*=1.-'+glsl(SHADOW)+'*(1.-min(1.,lit));if(lit>'+glsl(SHINE_FROM)+')col.rgb=mix(col.rgb,vec3(1),'+glsl(SHINE)+'*pow(lit,'+glsl(SHINE_POWER)+'));}',
+    'if(hz>.5)col.a*=clamp(1.-(1.-A.z/z)*'+glsl(HAZE_SLOPE)+','+glsl(HAZE_MIN)+',1.);',
     'gl_Position=vec4(at.x/400.-1.,1.-at.y/250.,depth,1);}'].join('');
   var FS = [
     'precision mediump float;uniform float cut,pass;varying vec2 v;varying vec4 col;varying float t;',
@@ -713,7 +719,7 @@
         if (!s.screen) {
           var a = screenOf(s.p), f = a[3], x = a[0], y = a[1];
           if (s.node != null && s.node * f < 7) return;
-          if (s.node != null || s.haze) alpha *= Math.max(0.7, Math.min(1, 1 - (1 - f / cam.zoom) * 2));
+          if (s.node != null || s.haze) alpha *= Math.max(HAZE_MIN, Math.min(1, 1 - (1 - f / cam.zoom) * HAZE_SLOPE));
           if (s.stem) {
             var t = s.stem, h = upright(t), b = h == null ? screenOf(t.q) : [x, y - h * cam.k * f];
             var len = Math.hypot(b[0] - x, b[1] - y), reach = Math.max(len, t.r * f) + 14 * f;
