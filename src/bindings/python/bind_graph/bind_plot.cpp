@@ -43,7 +43,8 @@ std::string notebook_html(const gsp::Figure& figure) {
         else if (c == '"') page += "&quot;";
         else page += c;
     }
-    const auto height = 460 * figure.rows();
+    // the figure title and margins, then one titled card per row; a smaller frame cuts the bottom off
+    const auto height = 76 + 460 * figure.rows();
     return "<iframe style=\"width:100%;border:0;height:" + std::to_string(height) + "px\" srcdoc=\"" + page + "\"></iframe>";
 }
 
