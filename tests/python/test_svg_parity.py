@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 
 import pytest
 from libgsp.graph import DenseGraph
@@ -26,7 +27,8 @@ FILL_PAGE = """() => {
 def browser():
     with sync_api.sync_playwright() as p:
         try:
-            chromium = p.chromium.launch()
+            # GSP_CHROMIUM: path of an installed Chrome/Chromium, where Playwright cannot download its own
+            chromium = p.chromium.launch(executable_path=os.environ.get("GSP_CHROMIUM"))
         except sync_api.Error as error:
             pytest.skip(f"chromium is not available: {error}")
         yield chromium
