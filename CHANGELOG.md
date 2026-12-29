@@ -1,0 +1,29 @@
+# Changelog
+
+## [0.1.0] - 2026-12-29
+
+First release of libGSP. The only earlier upload, `0.0.0.dev0`, was a development placeholder.
+The API is not frozen: before 1.0, a minor release may break it.
+
+### Graphs and signals (C++17 and Python)
+- Dense, sparse, edge-list and vertex graphs, directed or undirected, with coordinates and node names.
+- Graph generators and layouts.
+- Signals and signal sets, with saving and loading of graphs and signals.
+
+### Analysis
+- Graph Fourier transform (dense and sparse), spectral operators and PageRank.
+- Graph learning from data, including log-degrees, L2-degrees and TCER.
+- Geometry of point sets: bounding box, convex hull and Delaunay.
+
+### C++ only for now
+- Graph filters, signal reconstruction (including total variation), paths (BFS, Dijkstra, A*).
+- Graph reduction: Kron reduction, spectral sparsification and graph pyramid.
+
+### Plotting
+- Figures with subplots: graphs, stems, lines and scatter plots.
+- Interactive web viewer (SVG and WebGL) with rotate, zoom, node dragging and a hand tool that locks the nodes.
+- One WebGL drawing path for small and large graphs, with the scene kept on the GPU while the camera moves.
+- Self-contained HTML export, static SVG export, live-updating served figures and Jupyter display.
+
+### Packaging
+- Python 3.9 or newer. Matlab support is planned.
