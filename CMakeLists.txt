@@ -266,6 +266,10 @@ endif()
 if(DEFINED PYTHON_PROJECT_NAME)
     # Try to import all Python components potentially needed by nanobind
     #set(Python3_FIND_STRATEGY LOCATION)
+    # the interpreter found above (where the requirements were installed), not another one on the PATH
+    if(NOT DEFINED Python_EXECUTABLE)
+        set(Python_EXECUTABLE "${Python3_EXECUTABLE}")
+    endif()
     find_package(Python 3.8
             REQUIRED COMPONENTS Interpreter Development.Module
             OPTIONAL_COMPONENTS Development.SABIModule)
