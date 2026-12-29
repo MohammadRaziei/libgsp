@@ -4,12 +4,12 @@
 schema = 1
 
 [connective]
-version = "0.15.0"
+version = "0.15.1"
 settings = "pyproject.toml"
 declared = "11930b8402db15b1c4bcc87bd389c619b81ddc10e87731ba4543798fa497e2ef"
 
 [vendor.files]
-"ConnectiveDeps.cmake" = "sha256:5aea3fecfc6cfa7a14490940f11b21c398d61a077ec56d2d55fbf4f4028e93b3"
+"ConnectiveDeps.cmake" = "sha256:83b0fef17693ce86e9fd80c8147d05db0ea387f753dc8f4dcb7f044f971df7f5"
 "connective-config.cmake" = "sha256:f072d356c623691ecb7fd9bec35a9b5318d4c30f3dcf39f0c00766b11756722c"
 "dispatch.hpp" = "sha256:33e707b8c96b979ca429e7a9c29311c3063f9a6898f53066977ee71701fa8ba0"
 "nanobind.hpp" = "sha256:4456eb39c0a32b023d7334bec959e0b9d9cccf5e8dc7a7ab765dad2694eedc62"
