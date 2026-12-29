@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from libgsp import graph, learning, spectral
+from libgsp import generators, graph, learning, spectral
 
 rng = random.Random(1)
 POINTS = [[rng.random(), rng.random()] for _ in range(60)]
@@ -56,3 +56,11 @@ def test_tcer_of_a_learned_graph():
     f = spectral.DenseGraphFourier(g.to_sparse())
     f.init()
     assert 0.0 <= learning.tcer(f.basis, POINTS) < 1.0  # the two coordinates as signals
+
+
+def test_tcer_of_a_sparse_transform_matches_the_dense_basis():
+    g = generators.Path(64).build()  # a path: no repeated eigenvalues
+    x = [[rng.random(), rng.random()] for _ in range(64)]
+    dense = spectral.DenseGraphFourier(g)
+    dense.init()
+    assert learning.tcer(spectral.SparseGraphFourier(g), x) == pytest.approx(learning.tcer(dense.basis, x), abs=1e-8)

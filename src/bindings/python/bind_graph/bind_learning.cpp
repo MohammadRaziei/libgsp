@@ -37,6 +37,12 @@ void bind_learning(nb::module_& m) {
     m.def("learn_graph", [](const nb::object& points, int k, int knn, double threshold, int max_iterations, double tolerance, double l2_a) {
         return learn(gsp_py::matrix_of_lists<double>(points), k, knn, threshold, max_iterations, tolerance, l2_a);
     }, "points"_a, "k"_a = 5, "knn"_a = 0, "threshold"_a = 1e-4, "max_iterations"_a = 1000, "tolerance"_a = 1e-5, "l2_a"_a = 0.0, doc);
+    // before the basis overload, which takes any object
+    m.def("tcer", [](gsp::GraphFourierTransform& transform, const nb::object& x, bool sort) {
+        const Eigen::MatrixXd X = matrix_from(x);
+        nb::gil_scoped_release release;
+        return gsp::learning::tcer(transform, X, sort);
+    }, "transform"_a, "x"_a, "sort"_a = false, "tcer of an exact, complete graph Fourier transform; no dense basis is formed.");
     m.def("tcer", [](const nb::object& basis, const nb::object& x, bool sort) {
         const Eigen::MatrixXd U = matrix_from(basis), X = matrix_from(x);
         nb::gil_scoped_release release;
