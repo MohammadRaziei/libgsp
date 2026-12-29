@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from libgsp import graph, learning
+from libgsp import graph, learning, spectral
 
 rng = random.Random(1)
 POINTS = [[rng.random(), rng.random()] for _ in range(60)]
@@ -42,3 +42,17 @@ def test_l2_degrees(knn):
     rows, _, weights = triple(g)
     assert len(rows) > 0
     assert sum(weights) == pytest.approx(len(POINTS), rel=0.02)  # 2 sum(w) = n, both directions listed
+
+
+def test_tcer_of_a_known_basis():
+    identity = [[float(i == j) for j in range(3)] for i in range(3)]
+    last = [[0.0], [0.0], [1.0]]  # all the energy in the last column: found after 3 of 3
+    assert learning.tcer(identity, last) == pytest.approx(1 - 1 / 3)
+    assert learning.tcer(identity, last, sort=True) == pytest.approx(0.0)
+
+
+def test_tcer_of_a_learned_graph():
+    g = learning.learn_graph(POINTS, k=4)
+    f = spectral.DenseGraphFourier(g.to_sparse())
+    f.init()
+    assert 0.0 <= learning.tcer(f.basis, POINTS) < 1.0  # the two coordinates as signals
