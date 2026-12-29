@@ -34,3 +34,11 @@ def test_numpy_and_lists_give_the_same_graph():
 def test_bad_input_raises(points, kwargs):
     with pytest.raises(ValueError):
         learning.learn_graph(points, **kwargs)
+
+
+@pytest.mark.parametrize("knn", [0, 10])
+def test_l2_degrees(knn):
+    g = learning.learn_graph(POINTS, knn=knn, l2_a=1.0)
+    rows, _, weights = triple(g)
+    assert len(rows) > 0
+    assert sum(weights) == pytest.approx(len(POINTS), rel=0.02)  # 2 sum(w) = n, both directions listed

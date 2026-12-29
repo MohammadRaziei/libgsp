@@ -3,7 +3,7 @@
 
 #pragma once
 
-// GraphLearner: points -> learned gsp::EdgeGraph (log-degrees model of Kalofolias).
+// GraphLearner: points -> learned gsp::EdgeGraph (log-degrees model of Kalofolias, or l2-degrees: setL2Degrees).
 //
 //   gsp::GraphLearner learner;
 //   learner.setK(5).setKnn(10);
@@ -22,6 +22,7 @@
 #include "libgsp/EdgeGraph.h"
 #include "libgsp/learning/Distance.h"
 #include "libgsp/learning/GraphLearningUtils.h"
+#include "libgsp/learning/L2Degrees.h"
 #include "libgsp/learning/ThetaSelection.h"
 #include "libgsp/learning/detail/CostEdges.h"
 #include "libgsp/learning/detail/LogDegreesProblem.h"
@@ -32,6 +33,7 @@
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -84,6 +86,13 @@ public:
         knn_ = knn;
         return *this;
     }
+    // a > 0: learn the l2-degrees model with this a (see L2Degrees.h) on the plain squared distances; k and theta
+    // are not used. 0 (default): the log-degrees model.
+    GraphLearner& setL2Degrees(double a) {
+        if (!(a >= 0.0) || !std::isfinite(a)) throw std::invalid_argument("GraphLearner: l2 a must be a finite number >= 0");
+        l2_a_ = a;
+        return *this;
+    }
     // Learned weights below this are removed (0 keeps every strictly positive weight).
     GraphLearner& setThreshold(double threshold) {
         if (!(threshold >= 0.0) || !std::isfinite(threshold)) {
@@ -125,14 +134,16 @@ public:
         // 1. the edges and the cost of each: squared distance times theta
         Vector cost;
         gsp::EdgeSet edges;
-        double theta = 0.0;
+        double theta = 1.0;  // l2-degrees: the cost is not scaled
         if (knn_ == 0) {
             const Eigen::MatrixXd Z = detail::squaredDistances(points);
             for (Eigen::Index i = 0; i < n; ++i)
                 for (Eigen::Index j = i + 1; j < n; ++j)
                     if (Z(i, j) <= 0.0) throw std::invalid_argument("GraphLearner: duplicate points");
-            theta = learning::selectTheta(Z, k_);
-            checkTheta(theta);
+            if (l2_a_ == 0.0) {
+                theta = learning::selectTheta(Z, k_);
+                checkTheta(theta);
+            }
             edges = ld::edgesFromCost(Z, cost);
         } else {
             NanoflannAnnDistance<double> ann;
@@ -145,28 +156,46 @@ public:
                     }
             SparseD Zdir = D.cwiseProduct(D);   // squared distances
             Zdir.prune([](int i, int j, double) { return i != j; });
-            theta = learning::selectTheta(Zdir, k_);   // rows of the directed kNN matrix
-            checkTheta(theta);
+            if (l2_a_ == 0.0) {
+                theta = learning::selectTheta(Zdir, k_);   // rows of the directed kNN matrix
+                checkTheta(theta);
+            }
             edges = ld::edgesFromCost(symmetrize(Zdir, SymmetrizeMode::Full), cost);
         }
         cost *= theta;
 
-        // 2. solve (alpha = beta = 1: theta is derived for them)
+        // 2. solve
         gsp::logging::Logger logger = gsp::logging::getLogger("GraphLearner");
-        const ld::LogDegreesProblem<double> problem(edges, cost, 1.0, 1.0, std::numeric_limits<double>::infinity(), nullptr, 0.0);
         ld::SolverOptions options;
         options.max_iterations = max_iterations_;
         options.tolerance = tolerance_;
-        auto result = ld::solvePrimalDual(problem, Vector(Vector::Zero(edges.size())), options, [&](const ld::IterationInfo& it) {
-            if (verbosity_ > 1) {
-                GSP_LOG(logger, info) << "Iter " << it.iteration << ": Primal "
-                                      << httpp::logging::sformat("%.6e", it.rel_primal) << ", Dual "
-                                      << httpp::logging::sformat("%.6e", it.rel_dual);
-            }
-        });
+        Vector w;
+        int iterations = 0;
+        bool converged = false;
+        const auto start = std::chrono::steady_clock::now();
+        if (l2_a_ > 0.0) {
+            auto result = learning::learnL2Degrees<double>(edges, cost, l2_a_, options);
+            w = std::move(result.w);
+            iterations = result.iterations;
+            converged = result.converged;
+        } else {
+            // alpha = beta = 1: theta is derived for them
+            const ld::LogDegreesProblem<double> problem(edges, cost, 1.0, 1.0, std::numeric_limits<double>::infinity(), nullptr, 0.0);
+            auto result = ld::solvePrimalDual(problem, Vector(Vector::Zero(edges.size())), options, [&](const ld::IterationInfo& it) {
+                if (verbosity_ > 1) {
+                    GSP_LOG(logger, info) << "Iter " << it.iteration << ": Primal "
+                                          << httpp::logging::sformat("%.6e", it.rel_primal) << ", Dual "
+                                          << httpp::logging::sformat("%.6e", it.rel_dual);
+                }
+            });
+            w = std::move(result.w);
+            iterations = result.iterations;
+            converged = result.converged;
+        }
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         if (verbosity_ > 0) {
-            if (result.converged) GSP_LOG(logger, info) << "Converged at iteration " << (result.iterations - 1);
-            GSP_LOG(logger, info) << "Finished. Time: " << httpp::logging::sformat("%.3f", result.seconds) << "s";
+            if (converged) GSP_LOG(logger, info) << "Converged at iteration " << (iterations - 1);
+            GSP_LOG(logger, info) << "Finished. Time: " << httpp::logging::sformat("%.3f", seconds) << "s";
         }
 
         // 3. keep the edges of weight >= thr. An edge joins i < j, so there are no self-loops, and the weights are
@@ -174,10 +203,10 @@ public:
         std::vector<int> rows, cols;
         std::vector<double> weights;
         for (Eigen::Index e = 0; e < edges.size(); ++e) {
-            if (!(result.w[e] >= thr)) continue;
+            if (!(w[e] >= thr)) continue;
             rows.push_back(edges.row(e));
             cols.push_back(edges.col(e));
-            weights.push_back(result.w[e]);
+            weights.push_back(w[e]);
         }
         const std::size_t kept = weights.size();
         gsp::EdgeGraph graph(gsp::EdgeSet(n, std::move(rows), std::move(cols)), std::move(weights));
@@ -189,8 +218,8 @@ public:
         }
         if (info != nullptr) {
             info->theta = theta;
-            info->iterations = result.iterations;
-            info->seconds = result.seconds;
+            info->iterations = iterations;
+            info->seconds = seconds;
             info->average_degree = 2.0 * static_cast<double>(kept) / static_cast<double>(n);
         }
         return graph;
@@ -202,10 +231,11 @@ private:
         if (n < 3) throw std::invalid_argument("GraphLearner: at least 3 points are needed");
         if (points.cols() < 1) throw std::invalid_argument("GraphLearner: points must have at least one column");
         if (!points.allFinite()) throw std::invalid_argument("GraphLearner: points contain NaN or Inf");
+        const bool uses_k = l2_a_ == 0.0;
         if (knn_ == 0) {
-            if (k_ > n - 2) throw std::invalid_argument("GraphLearner: k must be <= n - 2");
+            if (uses_k && k_ > n - 2) throw std::invalid_argument("GraphLearner: k must be <= n - 2");
         } else {
-            if (knn_ < k_ + 1) throw std::invalid_argument("GraphLearner: knn must be >= k + 1");
+            if (uses_k && knn_ < k_ + 1) throw std::invalid_argument("GraphLearner: knn must be >= k + 1");
             if (knn_ > n - 1) throw std::invalid_argument("GraphLearner: knn must be <= n - 1");
         }
     }
@@ -216,6 +246,7 @@ private:
         }
     }
 
+    double l2_a_ = 0.0;
     int k_ = 5;
     int knn_ = 0;
     double threshold_ = 1e-4;
