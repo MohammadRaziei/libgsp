@@ -76,16 +76,15 @@ pip install git+https://github.com/MohammadRaziei/libgsp.git
 ## ⚡ Quick Start
 
 ```python
-from libgsp import plot, spectral
-from libgsp.graph import SparseGraph
+import libgsp as gsp
 
-g = SparseGraph(6)
+g = gsp.graph.SparseGraph(6)
 g.set_edges([(i, (i + 1) % 6, 1.0) for i in range(6)] + [(0, 3, 1.0)])
 
-fig = plot.Figure("PageRank")
+fig = gsp.plot.Figure("PageRank")
 ax = fig.subplot(0).set_view("webgl")
 gp = ax.graph(g)
-gp.set_node_size(spectral.pagerank(g))
+gp.set_node_size(gsp.spectral.pagerank(g))
 
 fig.save_html("graph.html")   # a self-contained interactive page
 ax.save_svg("graph.svg")      # a static picture, no browser needed
@@ -142,17 +141,17 @@ Graphs are saved as `.graphml` (exchange with other tools) or `.gsp` (binary), c
 Named signals are saved along with a graph, or alone in a `.gsp` file.
 
 ```python
-from libgsp.graph import SparseGraph, Signal, save_signals, load_signals
+import libgsp as gsp
 
-g = SparseGraph(6)
+g = gsp.graph.SparseGraph(6)
 g.set_edges([(i, (i + 1) % 6, 1.0) for i in range(6)])
-x = Signal([1.0] * 6)
-y = Signal([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+x = gsp.graph.Signal([1.0] * 6)
+y = gsp.graph.Signal([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
 
 g.save("a.gsp", signals={"noisy": x, "clean": y})
-g = SparseGraph.load("a.gsp")
-save_signals("s.gsp", [x, y])      # signals without a graph
-signals = load_signals("a.gsp")    # signals[0], signals["clean"]
+g = gsp.graph.SparseGraph.load("a.gsp")
+gsp.graph.save_signals("s.gsp", [x, y])      # signals without a graph
+signals = gsp.graph.load_signals("a.gsp")    # signals[0], signals["clean"]
 ```
 
 ```cpp
@@ -168,19 +167,18 @@ A served page follows later changes of its figure; the camera of a graph view is
 
 ```python
 import time
-from libgsp import plot
-from libgsp.graph import SparseGraph, Signal
+import libgsp as gsp
 
-g = SparseGraph(6)
+g = gsp.graph.SparseGraph(6)
 g.set_edges([(i, (i + 1) % 6, 1.0) for i in range(6)])
 
-fig = plot.Figure("Live")
+fig = gsp.plot.Figure("Live")
 gp = fig.subplot(0).graph(g)
 
-with plot.serve([fig], block=False) as server:
+with gsp.plot.serve([fig], block=False) as server:
     print(server.url)                 # open it in a browser
     for k in range(100):
-        gp.set_signal(Signal([float((i + k) % 6) for i in range(6)]))
+        gp.set_signal(gsp.graph.Signal([float((i + k) % 6) for i in range(6)]))
         time.sleep(0.1)               # the open page updates
     server.wait()                     # until Ctrl+C
 ```

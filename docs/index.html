@@ -249,18 +249,16 @@
             <div class="overflow-x-auto">
                     <pre class="font-mono text-sm"><code class="language-python">import libgsp as gsp
 
-# Create a random graph
-G = gsp.graphs.Ring(N=50)
+# Create a ring graph
+g = gsp.generators.Ring(50).build()
 
-# Generate a smooth signal on the graph
-signal = gsp.filters.harmonic(G, k=5)
-
-# Compute Graph Fourier Transform
-GFT = gsp.filters.Gft(G)
-spectrum = GFT.filter(signal)
+# A signal on the graph
+x = gsp.graph.Signal([float(i % 5) for i in range(50)])
 
 # Visualize the result
-gsp.plotting.plot_signal(G, signal)</code></pre>
+fig = gsp.plot.Figure("Ring")
+fig.subplot(0).graph(g).set_signal(x)
+fig.save_html("ring.html")</code></pre>
             </div>
         </div>
     </div>

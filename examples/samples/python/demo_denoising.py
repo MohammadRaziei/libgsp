@@ -9,10 +9,9 @@ import cairosvg
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from libgsp import plot
-from libgsp.graph import Sensor, Signal, SignalStyle
+import libgsp as gsp
 
-g = Sensor(220).set_seed(7).build()
+g = gsp.generators.Sensor(220).set_seed(7).build()
 rows, cols, values = (np.asarray(a) for a in g.laplacian())
 L = np.zeros((g.num_nodes, g.num_nodes))
 L[rows, cols] = values
@@ -23,12 +22,12 @@ noisy = clean + np.random.default_rng(1).normal(0, 0.45, len(clean))
 
 
 def frame(x, title):
-    fig = plot.Figure("demo")
+    fig = gsp.plot.Figure("demo")
     ax = fig.subplot(0)
     gp = ax.graph(g)
-    gp.set_signal(Signal(x.tolist())).set_signal_style(SignalStyle.COLOR)
+    gp.set_signal(gsp.graph.Signal(x.tolist())).set_signal_style(gsp.plot.SignalStyle.COLOR)
     gp.set_node_scale(1.8)
-    gp.set_colormap(plot.colormap.Coolwarm())
+    gp.set_colormap(gsp.plot.colormap.Coolwarm())
     gp.set_color_range(-1.2, 1.2)
     ax.save_svg("frame.svg")
     svg = open("frame.svg", encoding="utf-8").read()

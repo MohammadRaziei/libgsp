@@ -1,9 +1,9 @@
 """Graph learning.
 
-    from libgsp import learning
-    g = learning.learn_graph(points, k=5, knn=10)
-    f = spectral.SparseGraphFourier(g.to_sparse())
-    score = learning.tcer(f, signals)                # signals: num_nodes x num_signals
+    import libgsp as gsp
+    g = gsp.learning.learn_graph(points, k=5, knn=10)
+    f = gsp.spectral.SparseGraphFourier(g.to_sparse())
+    score = gsp.learning.tcer(f, signals)                # signals: num_nodes x num_signals
 """
 from __future__ import annotations
 

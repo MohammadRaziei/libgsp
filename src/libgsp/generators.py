@@ -1,7 +1,7 @@
 """Graph generators.
 
-    from libgsp import generators, layout
-    g = generators.BarabasiAlbert(300, 2).set_seed(1).set_layout(layout.Auto().set_dim(2)).build()
+    import libgsp as gsp
+    g = gsp.generators.BarabasiAlbert(300, 2).set_seed(1).set_layout(gsp.layout.Auto().set_dim(2)).build()
 """
 from __future__ import annotations
 

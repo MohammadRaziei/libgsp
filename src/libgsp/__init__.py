@@ -7,6 +7,7 @@ try:
 except ImportError:
     pass
 
+import importlib as _importlib
 import os as _os
 
 import httpp
@@ -43,3 +44,17 @@ httpp.bridge_logger("gsp")
 __all__ = [
     "__doc__", "__version__", "get_include_dir", "get_lib_dir", "get_cmake_dir"
 ]
+
+
+_SUBMODULES = ("generators", "geometry", "graph", "layout", "learning", "plot", "spectral")
+
+
+def __getattr__(name: str):
+    """Load a submodule on first use, so ``import libgsp as gsp`` is enough for ``gsp.plot`` and the rest."""
+    if name in _SUBMODULES:
+        return _importlib.import_module(f".{name}", __name__)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted([*globals(), *_SUBMODULES])

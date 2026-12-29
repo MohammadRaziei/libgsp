@@ -1,7 +1,7 @@
 """Node layouts.
 
-    from libgsp import layout
-    xyz = layout.Auto().set_dim(2).compute(graph)   # n x 3 Array
+    import libgsp as gsp
+    xyz = gsp.layout.Auto().set_dim(2).compute(g)   # n x 3 Array
 """
 from __future__ import annotations
 
