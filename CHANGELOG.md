@@ -3,10 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- Graph learning metrics: `stationarityRatio` next to `tcer`.
 - A theme button (Auto / Light / Dark) on figure pages and the figure index; the choice is kept in the browser.
 - A panel around figures (menu row, tool row, status bar with the values of a clicked node, edge or point); `set_navbar` turns it off.
 - Figure pages stack their axes on narrow screens.
 - `set_theme` for figures and axes and `serve(..., theme=)` in Python; a theme argument for `gsp::serve` and `FigureServer`.
+
+### Changed
+- `libgsp/learning/Tcer.h` is now `libgsp/learning/Metrics.h`.
 
 ### Fixed
 - `GraphPlot.set_node_size` accepts an integer number of pixels.

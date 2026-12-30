@@ -50,6 +50,7 @@ def test_tcer_does_not_depend_on_the_basis():
     x = [[rng.random(), rng.random()] for _ in range(64)]
     dense, sparse = spectral.DenseGraphFourier(g), spectral.SparseGraphFourier(g)
     assert learning.tcer(sparse, x) == pytest.approx(learning.tcer(dense, x), abs=1e-8)
+    assert learning.stationarity_ratio(sparse, x) == pytest.approx(learning.stationarity_ratio(dense, x), abs=1e-8)
 
 
 def test_tcer_of_a_learned_graph():

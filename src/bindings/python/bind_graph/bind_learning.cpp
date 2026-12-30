@@ -5,7 +5,7 @@
 
 #include "buffers.hpp"
 #include "libgsp/learning/GraphLearner.h"
-#include "libgsp/learning/Tcer.h"
+#include "libgsp/learning/Metrics.h"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -44,4 +44,9 @@ void bind_learning(nb::module_& m) {
     }, "transform"_a, "x"_a, "sort"_a = false,
           "Total cumulative energy residual of an exact graph Fourier transform on signals x (one per column): "
           "0 is as good as the SVD.");
+    m.def("stationarity_ratio", [](gsp::GraphFourierTransform& transform, const nb::object& x) {
+        const Eigen::MatrixXd X = matrix_from(x);
+        nb::gil_scoped_release release;
+        return gsp::learning::stationarityRatio(transform, X);
+    }, "transform"_a, "x"_a, "How close U' X X' U is to diagonal for signals x (one per column): 1 is best.");
 }

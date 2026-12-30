@@ -137,11 +137,11 @@ UTEST(Layout, InvalidArgumentsThrow) {
     EXPECT_EXCEPTION(gl::Spring().setDim(2).setScale(0.0), std::invalid_argument);
     EXPECT_EXCEPTION(gl::Spring().setDim(2).setThreshold(-1.0), std::invalid_argument);
     EXPECT_EXCEPTION(gl::Circular().setDim(2).setRadius(-1.0), std::invalid_argument);
-    EXPECT_EXCEPTION(gl::Spring().setDim(2).compute(3, {{0, 5, 1.0}}), std::invalid_argument);
-    EXPECT_EXCEPTION(gl::Spring().setDim(2).setFixed({0}).compute(3, {}), std::invalid_argument);            // no start positions
-    EXPECT_EXCEPTION(gl::Spring().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
+    EXPECT_EXCEPTION((void)gl::Spring().setDim(2).compute(3, {{0, 5, 1.0}}), std::invalid_argument);
+    EXPECT_EXCEPTION((void)gl::Spring().setDim(2).setFixed({0}).compute(3, {}), std::invalid_argument);            // no start positions
+    EXPECT_EXCEPTION((void)gl::Spring().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
     Eigen::MatrixXd start = Eigen::MatrixXd::Zero(3, 2);
-    EXPECT_EXCEPTION(gl::Spring().setDim(2).setInitial(start).setFixed({3}).compute(3, {}), std::invalid_argument);
+    EXPECT_EXCEPTION((void)gl::Spring().setDim(2).setInitial(start).setFixed({3}).compute(3, {}), std::invalid_argument);
 }
 
 UTEST(Layout, ComputeOnAGraphMatchesComputeOnItsEdges) {
@@ -312,7 +312,7 @@ UTEST(LayoutRadial, ThreeDimensionalRingsAreSpheres) {
 }
 
 UTEST(LayoutRadial, ARootOutsideTheGraphThrows) {
-    EXPECT_EXCEPTION(gl::Radial().setDim(2).setRoot(9).compute(5, pathEdges(5)), std::invalid_argument);
+    EXPECT_EXCEPTION((void)gl::Radial().setDim(2).setRoot(9).compute(5, pathEdges(5)), std::invalid_argument);
     EXPECT_EXCEPTION(gl::Radial().setDim(2).setRadius(0.0), std::invalid_argument);
     EXPECT_EXCEPTION(gl::Shell().setDim(2).setShells(-1), std::invalid_argument);
     EXPECT_EXCEPTION(gl::Shell().setDim(2).setRadius(-1.0), std::invalid_argument);
@@ -357,7 +357,7 @@ UTEST(LayoutStress, IsDeterministicAndHonoursItsOptions) {
     EXPECT_EXCEPTION(gl::Stress().setDim(2).setIterations(-1), std::invalid_argument);
     EXPECT_EXCEPTION(gl::Stress().setDim(2).setTolerance(-1.0), std::invalid_argument);
     EXPECT_EXCEPTION(gl::Stress().setDim(2).setScale(0.0), std::invalid_argument);
-    EXPECT_EXCEPTION(gl::Stress().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
+    EXPECT_EXCEPTION((void)gl::Stress().setDim(2).setInitial(Eigen::MatrixXd::Zero(2, 2)).compute(3, {}), std::invalid_argument);
 }
 
 // --- ForceAtlas2 -----------------------------------------------------------------------------------------------
