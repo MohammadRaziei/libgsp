@@ -1,0 +1,20 @@
+---
+id: quickstart
+title: Quickstart
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Build a graph, compute PageRank and draw it with node sizes following the rank.
+
+<Lang name="quickstart" />
+
+## What it produces
+
+<Compare size={320} items={[{src: 'img/examples/quickstart/graph.svg', label: 'graph.svg'}]} />
+
+## API at a glance
+
+<Differ rows={[["Sparse graph", "`gsp.graph.SparseGraph(n)`", "`gsp::SparseGraph g(n)`"], ["PageRank", "`gsp.spectral.pagerank(g)`", "`gsp::PageRank(g).run()`"], ["Figure", "`gsp.plot.Figure(title)`", "`gsp::Figure fig(title)`"], ["Save SVG", "`ax.save_svg(path)`", "`ax.saveSvg(path)`"]]} />

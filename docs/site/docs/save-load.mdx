@@ -1,0 +1,15 @@
+---
+id: save-load
+title: Saving and loading
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+
+The format follows the extension: `.graphml` or `.gsp`.
+
+<Lang name="save_load" />
+
+## API at a glance
+
+<Differ rows={[["Save", "`g.save(path)`", "`gsp::io::save(g, path)`"], ["Load", "`gsp.graph.SparseGraph.load(path)`", "`gsp::io::load<gsp::SparseGraph>(path)`"]]} />

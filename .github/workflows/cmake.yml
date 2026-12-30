@@ -53,3 +53,39 @@ jobs:
 
     - name: Run tests
       run: ctest --test-dir build -C Release --output-on-failure
+
+  # The documentation site (docs/site): the examples run and match, type check, static build. Deployed by the orchestrator (deploy-pages).
+  build-docs:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        submodules: recursive
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 22
+    - name: Examples inventory
+      run: python3 docs/site/scripts/prepare.py check
+    - name: Build and install libgsp
+      run: pip install . pytest
+    - name: Test the examples
+      run: python -m pytest tests/python/test_examples.py -q
+    - name: Snippets, pictures and printed output
+      run: |
+        python3 docs/site/scripts/prepare.py snippets
+        python3 docs/site/scripts/prepare.py figures
+    - name: Build the site
+      working-directory: docs/site
+      run: |
+        export DOCS_URL="https://${GITHUB_REPOSITORY_OWNER,,}.github.io" DOCS_BASE_URL="/${GITHUB_REPOSITORY#*/}/"
+        npm ci
+        npm run typecheck
+        npx docusaurus build
+    - uses: actions/upload-artifact@v7
+      with:
+        name: cmake-documentation
+        path: docs/site/build

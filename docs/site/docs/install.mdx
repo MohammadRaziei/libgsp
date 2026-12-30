@@ -1,0 +1,28 @@
+---
+id: install
+title: Install
+---
+
+## Python
+
+```bash
+pip install libgsp
+```
+
+## C++
+
+The installed Python package carries the C++ SDK in `libgsp/sdk`. Point CMake at it:
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(example LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(libgsp CONFIG REQUIRED)
+add_executable(example main.cpp)
+target_link_libraries(example PRIVATE libgsp::libgsp)
+```
+
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$(python -c 'import os, libgsp; print(os.path.dirname(libgsp.__file__))')/sdk"
+cmake --build build
+```

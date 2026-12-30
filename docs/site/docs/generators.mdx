@@ -1,0 +1,20 @@
+---
+id: generators
+title: Graph generators
+---
+
+import Lang from '@site/src/components/Lang';
+import Differ from '@site/src/components/Differ';
+import Compare from '@site/src/components/Compare';
+
+Generators are builders: create one, then call `build()`.
+
+<Lang name="generators" />
+
+## What it produces
+
+<Compare size={320} items={[{src: 'img/examples/generators/ring.svg', label: 'ring.svg'}]} />
+
+## API at a glance
+
+<Differ rows={[["Ring", "`gsp.generators.Ring(n).build()`", "`gsp::graphs::Ring(n).build()`"]]} />

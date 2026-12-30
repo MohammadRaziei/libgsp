@@ -100,10 +100,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-    - uses: actions/checkout@v6
-
-    - name: Collect the site
-      run: mkdir pages && cp -r docs/index.html docs/images pages/
+    - name: Download documentation artifact
+      uses: actions/download-artifact@v8
+      with:
+        name: cmake-documentation
+        path: pages
 
     - uses: actions/configure-pages@v5
 
