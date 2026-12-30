@@ -506,6 +506,9 @@
     return e;
   }
 
+  function selected(root, detail) { root.dispatchEvent(new CustomEvent('gsp:select', { bubbles: true, detail: detail })); }
+  function short(v) { return String(parseFloat((+v).toPrecision(4))); }
+
   function mount2d(root, d) {
     var stage = root.querySelector('.gsp-stage'), svg = stage.querySelector('svg');
     var meta = svg && JSON.parse(svg.getAttribute('data-gsp-plot2d') || 'null');
@@ -565,11 +568,48 @@
       var ay = span(home.y) / span(cur.y), by = (MT + PH) * (1 - ay) - PH * (home.y[0] - cur.y[0]) / span(cur.y);
       var tr = 'matrix(' + ax + ' 0 0 ' + ay + ' ' + bx + ' ' + by + ')';
       segs.forEach(function (p) { p.setAttribute('transform', tr); });
+      if (mark) { mark.el.setAttribute('cx', ax * mark.x + bx); mark.el.setAttribute('cy', ay * mark.y + by); }
       dots.forEach(function (o) { o.el.setAttribute('cx', ax * o.x + bx); o.el.setAttribute('cy', ay * o.y + by); });
       texts.forEach(function (o) { o.el.setAttribute('x', ax * o.x + bx); o.el.setAttribute('y', ay * o.y + by); });
       drawAxes();
     }
 
+    var mark = null;  // ring around the clicked point, in the coordinates of the first draw
+    function unmark() { if (mark) mark.el.remove(); mark = null; }
+    function vertices(layer) {
+      var out = [];
+      [].forEach.call(layer.querySelectorAll('path.gsp-seg'), function (p) {
+        var n = (p.getAttribute('d').match(/-?\d*\.?\d+/g) || []).map(Number);
+        for (var i = 0; i + 1 < n.length; i += 2) out.push([n[i], n[i + 1]]);
+      });
+      return out;
+    }
+    function value(a, home, f) { var v = home[0] + f * span(home); return a.log ? Math.pow(10, v) : v; }
+    function pickPoint(ev) {
+      var q = at(ev), ax = span(home.x) / span(cur.x), ay = span(home.y) / span(cur.y);
+      var bx = ML * (1 - ax) + (home.x[0] - cur.x[0]) / span(cur.x) * PW;
+      var by = (MT + PH) * (1 - ay) - PH * (home.y[0] - cur.y[0]) / span(cur.y);
+      var best = null;
+      [].forEach.call(svg.querySelectorAll('.gsp-layer'), function (layer) {
+        if (layer.style.display === 'none') return;
+        var own = [].map.call(layer.querySelectorAll('circle.gsp-pt'), function (c) {
+          var o = dots.filter(function (d) { return d.el === c; })[0];
+          return o ? [o.x, o.y] : null;
+        }).filter(Boolean);
+        (own.length ? own : vertices(layer)).forEach(function (p) {
+          var dist = Math.hypot(ax * p[0] + bx - q.x, ay * p[1] + by - q.y);
+          if (dist < 14 && (!best || dist < best.dist)) best = { dist: dist, p: p, i: +layer.getAttribute('data-i'), at: [ax * p[0] + bx, ay * p[1] + by] };
+        });
+      });
+      unmark();
+      if (!best) { selected(root, null); return; }
+      mark = { x: best.p[0], y: best.p[1], el: svgEl('circle', { cx: best.at[0], cy: best.at[1], r: 7, fill: 'none', stroke: '#f97316', 'stroke-width': 2 }) };
+      svg.appendChild(mark.el);
+      var entry = (ui.entries || []).filter(function (e) { return e.i === best.i; })[0];
+      selected(root, { title: entry ? entry.label : 'point', rows: [
+        ['x', short(value(meta.x, home.x, (best.p[0] - ML) / PW))],
+        ['y', short(value(meta.y, home.y, (MT + PH - best.p[1]) / PH))]] });
+    }
     function clamp(v) { return Math.max(0, Math.min(1, v)); }
     function at(ev) {
       var pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
@@ -602,7 +642,7 @@
     var drag = null;
     svg.addEventListener('pointerdown', function (e) {
       var q = at(e);
-      drag = { x: q.x, y: q.y, lx: cur.x.slice(), ly: cur.y.slice() };
+      drag = { x: q.x, y: q.y, lx: cur.x.slice(), ly: cur.y.slice(), cx: e.clientX, cy: e.clientY };
       svg.setPointerCapture(e.pointerId); svg.style.cursor = 'grabbing';
     });
     svg.addEventListener('pointermove', function (e) {
@@ -612,7 +652,11 @@
       cur.y = [drag.ly[0] + dy * span(drag.ly), drag.ly[1] + dy * span(drag.ly)];
       apply();
     });
-    function end() { drag = null; svg.style.cursor = 'grab'; }
+    function end(e) {
+      if (drag && e.type === 'pointerup' && Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) < 4) pickPoint(e);
+      drag = null; svg.style.cursor = 'grab';
+    }
+    onWindow(root, 'keydown', function (e) { if (e.key === 'Escape') { unmark(); selected(root, null); } });
     svg.addEventListener('pointerup', end);
     svg.addEventListener('pointercancel', end);
     svg.addEventListener('dblclick', reset);
@@ -643,6 +687,7 @@
 
     if (ui.toolbar !== 'off') {
       var bar = document.createElement('div');
+      bar.className = 'gsp-bar';
       bar.style.cssText = 'display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
       [
         { icon: 'zoomin', title: 'Zoom in', run: function () { zoomAt(0.5, 0.5, 1.25); } },
@@ -780,6 +825,7 @@
     var save = null;
     if (ui.toolbar !== 'off') {
       var bar = document.createElement('div');
+      bar.className = 'gsp-bar';
       bar.style.cssText = 'display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
       tools.forEach(function (t) {
         if (!caps[t.cap]) return;
@@ -850,6 +896,31 @@
       render();
     }
 
+    function pickEdge(p) {
+      var best = null, near = 6;
+      d.edges.forEach(function (e) {
+        if (d.hidden && d.hidden[e[2]]) return;
+        var a = screenOf(e[0]), b = screenOf(e[1]), vx = b[0] - a[0], vy = b[1] - a[1], len = vx * vx + vy * vy;
+        var t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / len)) : 0;
+        var dist = Math.hypot(a[0] + t * vx - p[0], a[1] + t * vy - p[1]);
+        if (dist < near) { near = dist; best = e; }
+      });
+      return best;
+    }
+    function nodeName(id) { return d.nodes[id] ? d.nodes[id].tip || 'node ' + id : '?'; }
+    function describe(id, edge) {
+      if (id != null) {
+        var n = d.nodes[id], out = 0, into = 0, directed = false;
+        d.edges.forEach(function (e) { if (e[2] !== n.l) return; if (e[5]) directed = true; if (e[3] === id) out++; if (e[4] === id) into++; });
+        var rows = [['x', short(n.at[0])], ['y', short(n.at[1])]];
+        if (!d.planar) rows.push(['z', short(n.at[2])]);
+        if (directed) rows.push(['out-degree', out], ['in-degree', into]); else rows.push(['degree', out + into]);
+        return { title: n.tip || 'node ' + id, rows: rows };
+      }
+      if (edge) return { title: 'edge', rows: [[edge[5] ? 'from' : 'between', nodeName(edge[3])], [edge[5] ? 'to' : 'and', nodeName(edge[4])]] };
+      return null;
+    }
+
     var drag = null;
     stage.style.cursor = 'grab'; stage.style.touchAction = 'none';
     stage.addEventListener('pointerdown', function (e) {
@@ -863,6 +934,7 @@
       if (drag && !drag.moved && !locked) {  // a click: pin the node, or release the pinned one
         d.pinned = drag.node === d.pinned ? null : drag.node;
         d.hover = null; changed(); render();
+        selected(root, describe(d.pinned, d.pinned == null && drag.node == null ? pickEdge(drag.p) : null));
       }
       drag = null;
     });
@@ -881,7 +953,7 @@
       cam.el = Math.max(0, Math.min(90, cam.el + (e.clientY - drag.y) * 0.4));
       drag.x = e.clientX; drag.y = e.clientY; fit(d, cam, true); render();
     });
-    onWindow(root, 'keydown', function (e) { if (e.key === 'Escape' && d.pinned != null) { d.pinned = null; changed(); render(); } });
+    onWindow(root, 'keydown', function (e) { if (e.key !== 'Escape') return; selected(root, null); if (d.pinned != null) { d.pinned = null; changed(); render(); } });
     stage.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
 
     use(mode === 'webgl' ? 'webgl' : 'svg');

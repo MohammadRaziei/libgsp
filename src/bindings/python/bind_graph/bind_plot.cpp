@@ -37,6 +37,7 @@ using Range = std::optional<std::pair<double, double>>;
 std::string notebook_html(const gsp::Figure& figure) {
     gsp::RenderContext context;
     context.assetMode = gsp::AssetMode::Inline;
+    context.navbar = false;  // a notebook cell has no room for the panel
     std::string page;
     for (const char c : figure.render(context)) {
         if (c == '&') page += "&amp;";
@@ -141,6 +142,8 @@ void bind_plots(nb::module_& m) {
             return set_colormap<cm::Coolwarm, cm::Viridis, cm::Jet, cm::Hot, cm::Gray, cm::Cool, cm::Custom>(p, map);
         }, "colormap"_a, nb::rv_policy::reference)
         .def("set_color_range", &GraphPlot::setColorRange, "low"_a, "high"_a, nb::rv_policy::reference)
+        .def("set_node_size", [](GraphPlot& p, int px) -> GraphPlot& { return p.setNodeSize(static_cast<double>(px)); }, "px"_a,
+             nb::rv_policy::reference)
         .def("set_node_size", [](GraphPlot& p, double px) -> GraphPlot& { return p.setNodeSize(px); }, "px"_a,
              nb::rv_policy::reference)
         .def("set_signal", [](GraphPlot& p, const nb::object& v) -> GraphPlot& {
@@ -204,6 +207,7 @@ void bind_plots(nb::module_& m) {
         .def("set_title", &gsp::Figure::setTitle, "title"_a, nb::rv_policy::reference)
         .def("set_theme", [](gsp::Figure& f, const std::string& theme) -> gsp::Figure& { return f.setTheme(theme_of(theme)); },
              "theme"_a, nb::rv_policy::reference, "'auto' (the browser's), 'light' or 'dark'.")
+        .def("set_navbar", &gsp::Figure::setNavbar, "enabled"_a = true, "menu"_a = true, nb::rv_policy::reference)
         .def("set_subplot", &gsp::Figure::setSubplot, "rows"_a, "cols"_a, nb::rv_policy::reference)
         .def("_repr_html_", &notebook_html)
         .def("render", [](const gsp::Figure& f) { return f.render(); })

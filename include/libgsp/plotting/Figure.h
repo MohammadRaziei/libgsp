@@ -45,6 +45,9 @@ class GSP_API Figure {
     // theme if there is one, else the browser's.
     Figure& setTheme(Theme t);
     Theme theme() const;
+    // The panel around the figure (on by default): a menu row, a tool row for the selected axis and a status bar
+    // for what was clicked. menu = false keeps only the tool row and the status bar.
+    Figure& setNavbar(bool enabled, bool menu = true);
     std::string title() const;
 
     // --- Grid setup ---

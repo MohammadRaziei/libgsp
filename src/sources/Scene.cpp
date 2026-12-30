@@ -25,7 +25,7 @@ Vec3 unit(const Vec3& a) {
     return l > 0 ? Vec3{a[0] / l, a[1] / l, a[2] / l} : Vec3{0, 0, 1};
 }
 
-struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; int layer = 0; double opacity = -1; };
+struct Node { Vec3 p; Color color, tint; std::string tip, text; double r; int layer = 0; double opacity = -1; Vec3 at{}; };  // at: the coordinates as given, before the view turns them
 struct Edge { Vec3 a, b; int layer = 0; int source = -1, target = -1; bool directed = false; double width = 2; };
 struct Stem { Vec3 p, q; Color color; std::string label; double r; int layer = 0; };
 
@@ -52,6 +52,7 @@ Scene build(const AxisModel& m) {
                 const Color c = n->color.value_or(Color(0x22, 0xb8, 0xd6));
                 s.nodes.push_back({{n->x, n->y, n->z}, c, n->tint.value_or(c), n->label, n->text,
                                    n->size > 0 ? n->size : l.style.size, layer, n->opacity});
+                s.nodes.back().at = {n->x, n->y, n->z};
             } else if (const auto* e = std::get_if<prim::Segment>(&p)) {
                 s.edges.push_back({{e->x0, e->y0, e->z0}, {e->x1, e->y1, e->z1}, layer,
                                    e->source < 0 ? -1 : first + e->source, e->target < 0 ? -1 : first + e->target, e->directed, e->width > 0 ? e->width : 2.0});
@@ -249,7 +250,7 @@ std::string json(const AxisModel& model) {
     for (size_t i = 0; i < s.nodes.size(); ++i) {
         const auto& n = s.nodes[i];
         o << (i ? "," : "") << "{\"p\":" << vec(n.p) << ",\"c\":" << quote(n.color.toHex()) << ",\"t\":" << quote(n.tint.toHex())
-          << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << ",\"l\":" << n.layer << ",\"op\":" << num(n.opacity) << '}';
+          << ",\"tip\":" << quote(n.tip) << ",\"s\":" << quote(n.text) << ",\"r\":" << num(n.r) << ",\"l\":" << n.layer << ",\"op\":" << num(n.opacity) << ",\"at\":" << vec(n.at) << '}';
     }
     o << "],\"edges\":[";
     for (size_t i = 0; i < s.edges.size(); ++i) o << (i ? "," : "") << '[' << vec(s.edges[i].a) << ',' << vec(s.edges[i].b) << ',' << s.edges[i].layer

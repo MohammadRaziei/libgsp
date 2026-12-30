@@ -194,6 +194,8 @@ struct RenderContext {
     Isolation isolation = Isolation::Module;
     const RenderPipeline* pipeline = nullptr;  // applied to each axis fragment by Figure::render()
     const AssetRegistry* assets = nullptr;     // resolves Asset::data for Inline mode
+    bool navbar = true;                        // false: no panel, whatever the figure says
+    std::string home;                          // link from the figure page back to the index; empty: none
 };
 
 struct RendererCaps {

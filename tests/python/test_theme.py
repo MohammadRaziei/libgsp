@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from libgsp import plot
+from libgsp import graph, plot
 
 
 def test_set_theme():
@@ -27,3 +27,10 @@ def test_unknown_theme():
 def test_serve_theme():
     with plot.serve([plot.Figure()], port=0, block=False, theme="dark") as server:
         assert server.url.startswith("http")
+
+
+def test_navbar_and_integer_node_size():
+    figure = plot.Figure()
+    figure.subplot(0).graph(graph.Ring(5).build()).set_node_size(6)
+    assert 'id="gsp-nav"' in figure.render()
+    assert 'id="gsp-nav"' not in figure.set_navbar(enabled=False).render()

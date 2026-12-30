@@ -1072,3 +1072,13 @@ UTEST(Figure, PageHasThemeButtonAndKeepsItsTheme) {
     EXPECT_TRUE(contains(html, "data-theme=\"dark\""));
     EXPECT_TRUE(contains(html, "gsp-theme-btn"));
 }
+
+UTEST(Figure, NavbarCanBeTurnedOff) {
+    Figure fig;
+    fig.subplot(0).scatter({0, 1}, {0, 1});
+    EXPECT_TRUE(contains(fig.render(), "id=\"gsp-nav\" data-menu=\"1\""));
+    fig.setNavbar(true, false);
+    EXPECT_TRUE(contains(fig.render(), "id=\"gsp-nav\" data-menu=\"\""));
+    fig.setNavbar(false);
+    EXPECT_FALSE(contains(fig.render(), "id=\"gsp-nav\""));
+}

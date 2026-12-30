@@ -21,6 +21,7 @@
 #include "libgsp/utils/GspInfo.h"
 #include "templates/figure_mustache_html.h"
 #include "templates/theme_js.h"
+#include "templates/navbar_js.h"
 
 namespace fs = std::filesystem;
 using namespace kainjow;
@@ -41,6 +42,7 @@ struct Figure::Impl {
     const uint64_t uid = g_next_uid.fetch_add(1);
     std::string title;
     Theme theme = Theme::Auto;
+    bool navbar = true, menu = true;
     FigureLayout layout;
     std::vector<std::shared_ptr<Axis>> axes;
     gsp::logging::Logger logger = gsp::logging::getLogger("Figure");
@@ -87,6 +89,7 @@ uint64_t Figure::version() const {
     uint64_t h = std::hash<std::string>{}(title + '\n' + layout.css_class + '\n' + std::to_string(layout.gap_px));
     const auto mix = [&h](uint64_t v) { h = h * 1000003u ^ v; };
     mix(static_cast<uint64_t>(theme));
+    mix(static_cast<uint64_t>(_impl->navbar) * 2 + static_cast<uint64_t>(_impl->menu));
     mix(layout.rows);
     mix(layout.cols);
     for (const auto& axis : axes) mix(axis->version());
@@ -97,6 +100,15 @@ uint64_t Figure::version() const {
 Figure& Figure::setTheme(Theme t) {
     std::lock_guard<std::mutex> g(_impl->mtx);
     _impl->theme = t;
+    return *this;
+}
+
+Figure& Figure::setNavbar(bool enabled, bool menu) {
+    {
+        std::lock_guard<std::mutex> g(_impl->mtx);
+        _impl->navbar = enabled;
+        _impl->menu = menu;
+    }
     return *this;
 }
 
@@ -288,6 +300,18 @@ std::string Figure::render(const RenderContext& base) const {
     }
     view["assets_html"] = assets_html;
     view["theme_js"] = std::string(templates::theme_js);
+    bool navbar, menu;
+    {
+        std::lock_guard<std::mutex> g(_impl->mtx);
+        navbar = _impl->navbar && base.navbar;
+        menu = _impl->menu;
+    }
+    if (navbar) {
+        view["navbar"] = mustache::data(true);
+        view["navbar_js"] = std::string(templates::navbar_js);
+        view["menu"] = menu ? "1" : "";
+        view["home"] = base.home;
+    }
     view["init_html"] = init_html;
 
     // Add GspInfo meta tags

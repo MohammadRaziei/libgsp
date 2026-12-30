@@ -44,6 +44,13 @@ using namespace kainjow;
 /**
  * Renders the index page listing all figures using 'index.mustache.html'.
  */
+// How a page sent by the server is rendered.
+gsp::RenderContext served() {
+    gsp::RenderContext ctx;
+    ctx.home = "/";
+    return ctx;
+}
+
 struct IndexLinks {
     bool is_server = true;
     std::string prefix = "/figure/";  // href of figure N = prefix + N + suffix
@@ -236,7 +243,7 @@ private:
                     if (client.sent == version) continue;
                     auto page = pages.find(client.figure);
                     if (page == pages.end())
-                        page = pages.emplace(client.figure, std::make_pair(version, _mgr->renderFigure(client.figure))).first;
+                        page = pages.emplace(client.figure, std::make_pair(version, _mgr->renderFigure(client.figure, served()))).first;
                     // a full queue: try again next time
                     if (client.socket.send_text(page->second.second) == httpp::websocket::status::ok)
                         client.sent = page->second.first;
@@ -291,7 +298,7 @@ private:
             reply(res, 404, "Figure not found", "text/plain; charset=utf-8");
             return;
         }
-        std::string page = _mgr->renderFigure(idx1 - 1);
+        std::string page = _mgr->renderFigure(idx1 - 1, served());
         const size_t end = page.rfind("</body>");
         page.insert(end == std::string::npos ? page.size() : end, kLiveScript);
         reply(res, 200, std::move(page), "text/html; charset=utf-8");
@@ -473,6 +480,7 @@ void FigureManager::writeSite(const std::string& dir, const std::string& index_n
     for (size_t i = 0; i < n; ++i) {
         RenderContext ctx;
         ctx.assetMode = AssetMode::Inline;
+        ctx.home = index_name;
         const std::string html = renderFigure(i, ctx);
         const fs::path file = fs::path(dir) / (figure_prefix + std::to_string(i + 1) + ".html");
         std::ofstream ofs(file, std::ios::binary);

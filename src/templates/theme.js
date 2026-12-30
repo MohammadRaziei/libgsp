@@ -33,7 +33,7 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  function addButton() {
     var slot = document.querySelector('[data-gsp-theme-slot]');
     button = document.createElement('button');
     button.type = 'button';
@@ -49,5 +49,7 @@
     };
     label();
     (slot || document.body).appendChild(button);
-  });
+  }
+  // after the other DOMContentLoaded handlers: one of them may make the place for the button
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(addButton); });
 })();
