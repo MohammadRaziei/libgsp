@@ -1,6 +1,6 @@
 # Everything needed to build and test from a checkout (used by CI)
 nanobind>=2.11.0
-connective>=0.16.1
+connective>=0.17.0
 httpp~=0.12.0
 ninja
 pytest
