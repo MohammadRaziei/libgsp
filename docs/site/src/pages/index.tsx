@@ -5,6 +5,8 @@ import {Highlight, themes} from 'prism-react-renderer';
 import languages from '@site/languages.json';
 import snippets from '@site/src/generated/snippets.json';
 import {useLang} from '@site/src/components/LangContext';
+import GraphParticles from '@site/src/components/GraphParticles';
+import Demo from '@site/src/components/Demo';
 import styles from './index.module.css';
 
 type Entry = {code: string; path: string; url: string};
@@ -64,37 +66,42 @@ function CodeWindow() {
   );
 }
 
-const facts = [
-  {title: 'Sparse and dense graphs', text: 'Built on Eigen, with operators for both matrix kinds.', to: '/docs/graphs', cta: 'Build a graph'},
-  {title: 'Python and C++, one library', text: 'The same C++17 core behind both APIs.', to: '/docs/quickstart', cta: 'Quickstart'},
-  {title: 'Graph generators', text: 'Deterministic, random and point-cloud graphs through builder classes.', to: '/docs/generators', cta: 'Generate a graph'},
-  {title: 'See your graphs', text: 'Static SVG pictures and interactive WebGL pages.', to: '/docs/quickstart', cta: 'Draw one'},
-];
-
+const ring = Array.from({length: 12}, (_, i) => [60 + 45 * Math.cos((i * Math.PI) / 6), 60 + 45 * Math.sin((i * Math.PI) / 6)]);
+const grid = Array.from({length: 16}, (_, i) => [18 + 28 * (i % 4), 18 + 28 * Math.floor(i / 4)]);
+const sensor = [[14, 30], [38, 12], [70, 22], [104, 16], [26, 60], [56, 48], [88, 52], [108, 78], [16, 98], [48, 86], [76, 100], [96, 108]];
+const near = (pts: number[][], r: number) => pts.flatMap((a, i) => pts.flatMap((b, j) => (j > i && Math.hypot(a[0] - b[0], a[1] - b[1]) < r ? [[i, j]] : [])));
 export default function Home() {
   return (
     <Layout title="Graph signal processing for Python and C++" description="Graphs, spectral analysis, learning and visualization from Python and C++.">
-      <header className={styles.hero}>
-        <div className={styles.heroText}>
+      <header className={styles.field}>
+        <GraphParticles className={styles.canvas} />
+        <div className={styles.lead}>
           <h1>Signals on graphs, from Python and C++.</h1>
           <p>libgsp builds graphs, analyses signals on them and draws the result, with a C++17 core and Python bindings.</p>
           <div className={styles.actions}>
             <Link className={styles.primary} to="/docs/install">Get started</Link>
-            <Link className={styles.secondary} to="/docs/">Read the docs</Link>
+            <Link className={styles.ghost} to="/docs/">Read the docs</Link>
           </div>
           <Install />
         </div>
-        <CodeWindow />
+        <p className={styles.hint}>Move the pointer to pull the graph, click to add nodes.</p>
       </header>
 
-      <main className={styles.facts}>
-        {facts.map((f) => (
-          <section key={f.title} className={styles.fact}>
-            <h2>{f.title}</h2>
-            <p>{f.text}</p>
-            <Link to={f.to}>{f.cta}</Link>
-          </section>
-        ))}
+      <main>
+        <section className={styles.show}>
+          <div>
+            <h2>From edges to a picture</h2>
+            <p>Build a graph, rank its nodes with PageRank and save a drawing where node size follows the rank.</p>
+            <Link to="/docs/quickstart">Open the quickstart</Link>
+          </div>
+          <CodeWindow />
+        </section>
+
+        <section className={styles.live}>
+          <h2>Try a figure made by libgsp</h2>
+          <p>A sensor graph with its PageRank as a signal. <Link to="/docs/demos">See the Python and C++ code</Link>.</p>
+          <Demo src="img/examples/demos/demo.html" title="PageRank on a sensor graph" />
+        </section>
       </main>
 
       <footer className={styles.close}>

@@ -39,7 +39,7 @@ def collect():
 
 
 DATA = REPO / "data"
-PICTURES = {".png", ".jpg", ".jpeg", ".svg"}
+PICTURES = {".png", ".jpg", ".jpeg", ".svg", ".html"}
 
 
 def readme(topic):
