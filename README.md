@@ -104,7 +104,7 @@ Heat diffusion removes noise from a signal on a 220-node sensor graph. The RMSE 
   <img src="https://github.com/MohammadRaziei/libgsp/raw/master/docs/images/demo-denoising.gif" width="720" alt="A noisy signal on a sensor graph becoming smooth under heat diffusion" />
 </p>
 
-The graph is drawn by libGSP; the filter is a few lines of NumPy. Source: [`demo_denoising.py`](examples/samples/python/demo_denoising.py).
+The graph is drawn and filtered by libGSP (`gsp.filters.Heat`). Source: [`demo_denoising.py`](examples/samples/python/demo_denoising.py).
 
 ---
 

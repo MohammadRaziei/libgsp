@@ -46,7 +46,7 @@ __all__ = [
 ]
 
 
-_SUBMODULES = ("generators", "geometry", "graph", "layout", "learning", "plot", "spectral")
+_SUBMODULES = ("filters", "generators", "geometry", "graph", "layout", "learning", "plot", "spectral")
 
 
 def __getattr__(name: str):

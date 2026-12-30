@@ -12,10 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 import libgsp as gsp
 
 g = gsp.generators.Sensor(220).set_seed(7).build()
-coo = g.laplacian().tocoo()
-rows, cols, values = (np.asarray(a) for a in (coo.rows, coo.cols, coo.data))
-L = np.zeros((g.num_nodes, g.num_nodes))
-L[rows, cols] = values
+L = g.to_dense().laplacian().numpy()
 lam, U = np.linalg.eigh(L)
 
 clean = U[:, 1] / np.abs(U[:, 1]).max()                 # a smooth signal on this graph
@@ -45,7 +42,7 @@ def frame(x, title):
 times = np.concatenate([[0], np.geomspace(0.02, 1.5, 24)])
 frames = []
 for t in times:
-    x = U @ (np.exp(-t * lam) * (U.T @ noisy))           # heat kernel low-pass filter
+    x = gsp.filters.GraphFilter(g.laplacian(), gsp.filters.Heat(t))(noisy).numpy()
     error = np.sqrt(np.mean((x - clean) ** 2))
     frames.append(frame(x, f"Heat diffusion  t = {t:.2f}   RMSE = {error:.3f}"))
     print(round(float(t), 2), round(float(error), 3))
