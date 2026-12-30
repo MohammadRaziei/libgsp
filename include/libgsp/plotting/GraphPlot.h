@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include <Eigen/Core>
+
 #include "libgsp/plotting/Channel.h"
 #include "libgsp/plotting/Colormap.h"
 #include "libgsp/plotting/Plot.h"
@@ -37,6 +39,12 @@ class GSP_API GraphPlot : public PlotHandle<GraphPlot> {
 
     // Signal values per node; size must equal the number of nodes (std::invalid_argument otherwise).
     GraphPlot& setSignal(const std::vector<double>& values);
+    // Any Eigen vector or expression (e.g. the result of PageRank), one value per node.
+    template <class Derived>
+    GraphPlot& setSignal(const Eigen::DenseBase<Derived>& values) {
+        const Eigen::VectorXd v = values.template cast<double>();
+        return setSignal(std::vector<double>(v.data(), v.data() + v.size()));
+    }
     GraphPlot& clearSignal();
     GraphPlot& setSignalStyle(SignalStyle style);
     GraphPlot& setStemDirection(double x, double y, double z);  // default: normal of the graph plane, else +z

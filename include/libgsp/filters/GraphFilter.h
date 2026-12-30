@@ -100,6 +100,12 @@ public:
     /// Same as analysis().
     std::vector<gsp::densematrix> operator()(const gsp::densematrix& x) const { return analysis(x); }
 
+    /// h(L) x as a plain vector, for a bank of one kernel and one signal.
+    Eigen::VectorXd apply(const Eigen::VectorXd& x) const {
+        if (numKernels() != 1) throw std::invalid_argument("GraphFilter::apply: the bank has several kernels, use analysis().");
+        return apply(coefficients_[0], gsp::densematrix(x)).col(0);
+    }
+
     /// h_i(L) x for every kernel i.
     std::vector<gsp::densematrix> analysis(const gsp::densematrix& x) const {
         std::vector<gsp::densematrix> out;

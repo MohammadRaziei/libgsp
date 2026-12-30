@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include <Eigen/Core>
+
 #include "libgsp/plotting/AxisSpec.h"
 #include "libgsp/plotting/Plot.h"
 #include "libgsp/plotting/Registry.h"
@@ -34,6 +36,12 @@ template <typename T>
 class Signal;
 
 class GSP_API Axis {
+    template <class Derived>
+    static std::vector<double> toStd(const Eigen::DenseBase<Derived>& values) {
+        const Eigen::VectorXd v = values.template cast<double>();
+        return std::vector<double>(v.data(), v.data() + v.size());
+    }
+
    public:
     // default: width = "100%", height = "400px"
     explicit Axis(const std::string& width = "100%", const std::string& height = "400px");
@@ -69,6 +77,19 @@ class GSP_API Axis {
     LinePlot line(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
     ScatterPlot scatter(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
     StemPlot stem(std::vector<double> x, std::vector<double> y, std::vector<double> z = {});
+    // The same three from Eigen vectors or expressions.
+    template <class X, class Y>
+    LinePlot line(const Eigen::DenseBase<X>& x, const Eigen::DenseBase<Y>& y) {
+        return line(toStd(x), toStd(y));
+    }
+    template <class X, class Y>
+    ScatterPlot scatter(const Eigen::DenseBase<X>& x, const Eigen::DenseBase<Y>& y) {
+        return scatter(toStd(x), toStd(y));
+    }
+    template <class X, class Y>
+    StemPlot stem(const Eigen::DenseBase<X>& x, const Eigen::DenseBase<Y>& y) {
+        return stem(toStd(x), toStd(y));
+    }
     GraphPlot graph(const BaseGraph& graph);
     GraphPlot graph(const BaseGraph& graph, const Signal<double>& signal);
     // A plot by its PlotRegistry name.

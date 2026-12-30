@@ -18,9 +18,7 @@ int main() {
     auto& pages = gsp::FigureManager::instance("demos");
 
     const auto sensor = gsp::graphs::Sensor(100).build();
-    const auto pr = gsp::PageRank(sensor).run();
-    std::vector<double> rank(pr.data(), pr.data() + pr.size());
-    for (auto& v : rank) v -= 0.01;  // PageRank minus its mean
+    const Eigen::VectorXd rank = gsp::PageRank(sensor).run().array() - 0.01;  // PageRank minus its mean
     for (const auto& [title, style] : {std::pair{"Signal as stems", gsp::SignalStyle::Stem},
                                        std::pair{"Signal as node colors", gsp::SignalStyle::Color}}) {
         auto fig = pages.figure(title);
@@ -38,26 +36,24 @@ int main() {
     // Low-pass filtering with a heat kernel (Chebyshev approximation, no eigendecomposition)
     const int n = 64;
     const auto ring = gsp::graphs::Ring(n).build();
-    std::vector<double> nodes(n);
+    const Eigen::VectorXd nodes = Eigen::VectorXd::LinSpaced(n, 0, n - 1);
     Eigen::VectorXd clean(n), noisy(n);
     for (int i = 0; i < n; ++i) {
-        nodes[i] = i;
         clean[i] = std::sin(2 * std::acos(-1.0) * i / n);
         noisy[i] = clean[i] + 0.4 * std::sin(23.0 * i);
     }
     const gsp::filters::GraphFilter heat(ring.laplacian(), gsp::filters::Heat(5.0));
-    const Eigen::VectorXd smooth = heat(noisy)[0].col(0);
+    const Eigen::VectorXd smooth = heat.apply(noisy);
     auto gft = gsp::DenseGraphFourier::fromGraph(ring.toDense());
     const Eigen::VectorXd spectrum = gft.forward(noisy);
     std::printf("error before: %.3f\n", (noisy - clean).norm() / std::sqrt(n));
     std::printf("error after: %.3f\n", (smooth - clean).norm() / std::sqrt(n));
 
-    const auto list = [](const Eigen::VectorXd& v) { return std::vector<double>(v.data(), v.data() + v.size()); };
     auto filtering = pages.figure("Filtering a noisy signal");
-    filtering.subplot(0).line(nodes, list(noisy));
-    filtering.subplot(0).line(nodes, list(smooth));
+    filtering.subplot(0).line(nodes, noisy);
+    filtering.subplot(0).line(nodes, smooth);
     auto spec = pages.figure("Graph spectrum");
-    spec.subplot(0).stem(list(gft.theta()), list(spectrum.cwiseAbs()));
+    spec.subplot(0).stem(gft.theta(), spectrum.cwiseAbs());
 
     pages.saveDir("out");
     std::printf("figures: %d\n", static_cast<int>(pages.count()));
