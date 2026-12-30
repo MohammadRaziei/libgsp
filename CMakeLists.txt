@@ -394,6 +394,15 @@ if(GSP_BUILD_EXAMPLES)
         gsp_copy_runtime_dlls(${SAMPLE_NAME})
     endforeach()
 
+    # `cmake --build <dir> --target demo_figures` serves the Python sample with the modules of this build
+    if(GSP_BUILD_PYTHON AND TARGET graph)
+        add_custom_target(demo_figures
+                COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_BINARY_DIR}
+                        ${Python_EXECUTABLE} ${PROJECT_SOURCE_DIR}/examples/samples/python/demo_figures.py
+                DEPENDS graph
+                USES_TERMINAL VERBATIM)
+    endif()
+
 endif()
 
 if(GSP_BUILD_TESTS)
