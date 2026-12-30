@@ -3,64 +3,58 @@
 
 #pragma once
 
-// Total Cumulative Energy Residual (GSPBox's gsp_learn_tcer): how well a graph's Fourier basis U fits data X
-// (one signal per column). It compares the energy the first k columns of U capture, summed over k, with what the
-// best possible basis (the SVD of X) captures: 0 is as good as the SVD, larger is worse.
+// TCER, Total Cumulative Energy Residual (GSPBox's gsp_learn_tcer): how well a graph's Fourier basis packs the
+// energy of the data X (one signal per column) into its low frequencies, compared with the best possible basis
+// (the SVD of X). 0 is as good as the SVD, larger is worse.
+//
+// Columns of one repeated eigenvalue share their energy equally: how it splits among them depends on which basis
+// the eigensolver happened to return. So the value does not depend on the transform used; on graphs without
+// repeated eigenvalues it is GSPBox's.
 
 #include "libgsp/spectral/GraphFourierTransform.h"
 
 #include <Eigen/Dense>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <stdexcept>
 
 namespace gsp {
 namespace learning {
 
-namespace detail {
-
-// energy[i]: what column i of the basis captures of X
-inline double tcerOfEnergy(Eigen::VectorXd energy, const Eigen::MatrixXd& X, bool sort) {
-    const Eigen::Index n = energy.size();
-    // sum_k cumsum(e)_k = sum_i (n - i) e_i
-    const Eigen::VectorXd weight = Eigen::VectorXd::LinSpaced(n, static_cast<double>(n), 1.0);
-    if (sort) std::sort(energy.data(), energy.data() + n, std::greater<double>());
-
-    const Eigen::VectorXd s = X.bdcSvd().singularValues();  // min(n, samples) of them, the rest are 0
-    const double best = weight.head(s.size()).dot(s.cwiseAbs2());
-    return 1.0 - weight.dot(energy) / best;
-}
-
-inline void checkTcerData(Eigen::Index n, const Eigen::MatrixXd& X) {
+// `transform`: exact and complete (dense, or sparse that did not fall back to a band frame).
+// `sort`: take the frequencies in order of the energy they capture, not ascending.
+inline double tcer(GraphFourierTransform& transform, const Eigen::MatrixXd& X, bool sort = false) {
+    const Eigen::Index n = transform.size();
     if (n == 0 || X.rows() != n || !X.allFinite() || !(X.squaredNorm() > 0)) {
         throw std::invalid_argument("tcer: needs finite, non-zero data X with one row per node");
     }
-}
-
-} // namespace detail
-
-// `sort`: take the columns of U in order of the energy they capture, not in the given (frequency) order.
-inline double tcer(const Eigen::MatrixXd& U, const Eigen::MatrixXd& X, bool sort = false) {
-    detail::checkTcerData(U.rows(), X);
-    if (U.cols() != U.rows() || !U.allFinite()) throw std::invalid_argument("tcer: the basis U must be finite and n x n");
-    return detail::tcerOfEnergy((U.transpose() * X).rowwise().squaredNorm(), X, sort);
-}
-
-// The same without forming U, e.g. with SparseGraphFourier. The transform must be exact and complete: a band
-// frame has no frequencies to order by. (Within a repeated eigenvalue the value depends on the basis chosen.)
-inline double tcer(GraphFourierTransform& transform, const Eigen::MatrixXd& X, bool sort = false) {
-    const Eigen::Index n = transform.size();
-    detail::checkTcerData(n, X);
     transform.init();
     if (!transform.complete() || transform.coefficientCount() != n || transform.theta().size() != n) {
         throw std::invalid_argument("tcer: needs an exact, complete transform (not a band frame)");
     }
+
+    // energy per coefficient, in ascending frequency
     const Eigen::VectorXd by_coefficient = transform.forward(X).rowwise().squaredNorm();
-    const auto order = transform.spectralOrder();  // coefficients are not promised to be in frequency order
-    Eigen::VectorXd energy(n);
-    for (Eigen::Index i = 0; i < n; ++i) energy[i] = by_coefficient[order[static_cast<std::size_t>(i)]];
-    return detail::tcerOfEnergy(std::move(energy), X, sort);
+    const auto order = transform.spectralOrder();
+    Eigen::VectorXd theta(n), energy(n);
+    for (Eigen::Index i = 0; i < n; ++i) {
+        theta[i] = transform.theta()[order[static_cast<std::size_t>(i)]];
+        energy[i] = by_coefficient[order[static_cast<std::size_t>(i)]];
+    }
+
+    const double same = 1e-8 * std::max(1.0, std::abs(theta[n - 1]));  // eigenvalues this close are one
+    for (Eigen::Index first = 0, last = 1; first < n; first = last++) {
+        while (last < n && theta[last] - theta[last - 1] <= same) ++last;
+        energy.segment(first, last - first).setConstant(energy.segment(first, last - first).mean());
+    }
+    if (sort) std::sort(energy.data(), energy.data() + n, std::greater<double>());
+
+    // sum_k cumsum(e)_k = sum_i (n - i) e_i
+    const Eigen::VectorXd weight = Eigen::VectorXd::LinSpaced(n, static_cast<double>(n), 1.0);
+    const Eigen::VectorXd s = X.bdcSvd().singularValues();  // min(n, signals) of them, the rest are 0
+    return 1.0 - weight.dot(energy) / weight.head(s.size()).dot(s.cwiseAbs2());
 }
 
 } // namespace learning

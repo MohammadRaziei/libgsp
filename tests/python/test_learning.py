@@ -45,23 +45,15 @@ def test_l2_degrees(knn):
     assert sum(weights) == pytest.approx(len(POINTS), rel=0.02)  # 2 sum(w) = n, both directions listed
 
 
-def test_tcer_of_a_known_basis():
-    identity = [[float(i == j) for j in range(3)] for i in range(3)]
-    last = [[0.0], [0.0], [1.0]]  # all the energy in the last column: found after 3 of 3
-    assert learning.tcer(identity, last) == pytest.approx(1 - 1 / 3)
-    assert learning.tcer(identity, last, sort=True) == pytest.approx(0.0)
+def test_tcer_does_not_depend_on_the_basis():
+    g = generators.Ring(64).build()  # a ring: eigenvalues come in pairs
+    x = [[rng.random(), rng.random()] for _ in range(64)]
+    dense, sparse = spectral.DenseGraphFourier(g), spectral.SparseGraphFourier(g)
+    assert learning.tcer(sparse, x) == pytest.approx(learning.tcer(dense, x), abs=1e-8)
 
 
 def test_tcer_of_a_learned_graph():
     g = learning.learn_graph(POINTS, k=4)
     f = spectral.DenseGraphFourier(g.to_sparse())
-    f.init()
-    assert 0.0 <= learning.tcer(f.basis, POINTS) < 1.0  # the two coordinates as signals
+    assert 0.0 <= learning.tcer(f, POINTS) < 1.0  # the two coordinates as signals
 
-
-def test_tcer_of_a_sparse_transform_matches_the_dense_basis():
-    g = generators.Path(64).build()  # a path: no repeated eigenvalues
-    x = [[rng.random(), rng.random()] for _ in range(64)]
-    dense = spectral.DenseGraphFourier(g)
-    dense.init()
-    assert learning.tcer(spectral.SparseGraphFourier(g), x) == pytest.approx(learning.tcer(dense.basis, x), abs=1e-8)
