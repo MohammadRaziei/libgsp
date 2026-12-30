@@ -229,6 +229,16 @@ void bind_plots(nb::module_& m) {
         .def("__enter__", [](gsp::FigureServer& server) -> gsp::FigureServer& { return server; }, nb::rv_policy::reference)
         .def("__exit__", [](gsp::FigureServer& server, nb::args) { server.stop(); });
 
+    // Named registry of figures, saved as an index page plus one page per figure. The C++ side owns the instances.
+    nb::class_<gsp::FigureManager>(m, "FigureManager")
+        .def_static("instance", [](const std::string& name) -> gsp::FigureManager& { return gsp::FigureManager::instance(name); },
+                    "name"_a = "default", nb::rv_policy::reference)
+        .def("figure", &gsp::FigureManager::figure, "title"_a = "")
+        .def("add", &gsp::FigureManager::add, "figure"_a)
+        .def("count", &gsp::FigureManager::count)
+        .def("save", &gsp::FigureManager::save, "path"_a)
+        .def("save_dir", &gsp::FigureManager::saveDir, "dir"_a);
+
     m.def("serve", [](const std::vector<gsp::Figure>& figures, int port, const std::string& host, bool block,
                    const std::string& theme) -> nb::object {
         const gsp::Theme t = theme_of(theme);

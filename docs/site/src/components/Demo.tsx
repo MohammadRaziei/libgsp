@@ -1,19 +1,34 @@
 import React, {useState} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 
-/** A button that opens a page saved by libgsp (Figure.save_html) in an iframe. The page loads only when asked for. */
-export default function Demo({src, title}: {src: string; title: string}) {
-  const [open, setOpen] = useState(false);
-  const url = useBaseUrl(src);
+/** The pages gsp.plot.FigureManager saved (examples/demos): the index and each figure, opened in an iframe on request. */
+const pages = [
+  ['index', 'Figure manager'],
+  ['figure-1', 'Stem signal'],
+  ['figure-2', 'Node colors'],
+  ['figure-3', 'Undirected'],
+  ['figure-4', 'Directed'],
+  ['figure-5', 'Filtering'],
+  ['figure-6', 'Spectrum'],
+];
+
+export default function Demo() {
+  const [page, setPage] = useState<string | null>(null);
+  const base = useBaseUrl('img/examples/demos/');
   return (
     <div className="demo">
-      <button type="button" className="button button--primary button--lg" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? 'Close the demo' : 'Open the demo'}
-      </button>
-      {open && (
+      <div className="demo__tabs">
+        {pages.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={page === id} onClick={() => setPage(page === id ? null : id)}
+            className={`button button--sm button--primary ${page === id ? '' : 'button--outline'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {page && (
         <>
-          <iframe src={url} title={title} className="demo__frame" />
-          <a href={url} target="_blank" rel="noopener noreferrer">Open in a new tab</a>
+          <iframe key={page} src={`${base}${page}.html`} title={pages.find(([id]) => id === page)?.[1]} className="demo__frame" />
+          <a href={`${base}${page}.html`} target="_blank" rel="noopener noreferrer">Open in a new tab</a>
         </>
       )}
     </div>

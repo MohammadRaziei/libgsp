@@ -98,9 +98,9 @@ export default function Home() {
         </section>
 
         <section className={styles.live}>
-          <h2>Try a figure made by libgsp</h2>
-          <p>A sensor graph with its PageRank as a signal. <Link to="/docs/demos">See the Python and C++ code</Link>.</p>
-          <Demo src="img/examples/demos/demo.html" title="PageRank on a sensor graph" />
+          <h2>Analyse, filter and draw</h2>
+          <p>Signals on graphs, a low-pass filter and the graph spectrum, all saved by libgsp. <Link to="/docs/demos">See the Python and C++ code</Link>.</p>
+          <Demo />
         </section>
       </main>
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 from .graph import (
     Axis,
     Figure,
+    FigureManager,
     FigureServer,
     GraphPlot,
     LinePlot,
@@ -25,4 +26,4 @@ from .graph import (
     serve,
 )
 
-__all__ = ["Axis", "Figure", "FigureServer", "GraphPlot", "LinePlot", "Plot", "ScatterPlot", "SignalStyle", "StemPlot", "colormap", "serve"]
+__all__ = ["Axis", "Figure", "FigureManager", "FigureServer", "GraphPlot", "LinePlot", "Plot", "ScatterPlot", "SignalStyle", "StemPlot", "colormap", "serve"]
