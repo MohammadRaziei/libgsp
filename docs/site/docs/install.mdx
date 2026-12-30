@@ -3,13 +3,17 @@ id: install
 title: Install
 ---
 
-## Python
+import Only from '@site/src/components/Only';
+
+<Only lang="python">
 
 ```bash
 pip install libgsp
 ```
 
-## C++
+</Only>
+
+<Only lang="cpp">
 
 The installed Python package carries the C++ SDK in `libgsp/sdk`. Point CMake at it:
 
@@ -26,3 +30,7 @@ target_link_libraries(example PRIVATE libgsp::libgsp)
 cmake -S . -B build -DCMAKE_PREFIX_PATH="$(python -c 'import os, libgsp; print(os.path.dirname(libgsp.__file__))')/sdk"
 cmake --build build
 ```
+
+</Only>
+
+The switch in the top bar changes the language of every page.

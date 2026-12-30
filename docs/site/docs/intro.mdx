@@ -4,7 +4,21 @@ slug: /
 title: libgsp
 ---
 
-libgsp is a library for graph signal processing, with a C++17 core and Python bindings. In Python, `import libgsp as gsp` is all you need: `gsp.graph`, `gsp.generators`, `gsp.spectral`, `gsp.layout`, `gsp.learning` and `gsp.plot` load on first use.
+import Only from '@site/src/components/Only';
+
+libgsp is a library for graph signal processing, with a C++17 core and Python bindings.
+
+<Only lang="python">
+
+`import libgsp as gsp` is all you need: `gsp.graph`, `gsp.generators`, `gsp.spectral`, `gsp.layout`, `gsp.learning` and `gsp.plot` load on first use.
+
+</Only>
+
+<Only lang="cpp">
+
+Link `libgsp::libgsp` with CMake and include the headers you use, such as `libgsp/Graph.h`. Everything is in the `gsp` namespace.
+
+</Only>
 
 - [Install](./install)
 - [Quickstart](./quickstart)
