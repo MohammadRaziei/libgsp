@@ -75,6 +75,13 @@ struct EigenSparseTraits {
     template <class T> static T* values(matrix<T>& m) { return m.valuePtr(); }
     template <class T> static I* indices(matrix<T>& m) { return m.innerIndexPtr(); }
     template <class T> static I* indptr(matrix<T>& m) { return m.outerIndexPtr(); }
+    // y = m x, x and y of k columns, stored by columns
+    template <class T>
+    static void matmul(const matrix<T>& m, const T* x, std::size_t k, T* y) {
+        using Dense = Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>;
+        Eigen::Map<Dense>(y, m.rows(), static_cast<Eigen::Index>(k)) =
+            m * Eigen::Map<const Dense>(x, m.cols(), static_cast<Eigen::Index>(k));
+    }
     // from triplets: the indices of an argument need not be sorted, and Eigen wants them sorted
     template <class T>
     static matrix<T> view(std::size_t nrows, std::size_t ncols, std::size_t count, const T* v, const I* ind, const I* ptr) {

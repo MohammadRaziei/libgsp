@@ -44,3 +44,11 @@ def test_colormap_class_or_instance():
     p.set_colormap(plot.colormap.Jet).set_colormap(plot.colormap.Jet())
     with pytest.raises(TypeError):
         p.set_colormap("jet")
+
+
+def test_matmul_with_a_dense_vector_and_matrix():
+    np = pytest.importorskip("numpy")
+    m = path().laplacian()
+    assert (m @ np.array([1.0, 2.0, 3.0])).tolist() == [-1.5, -1.0, 2.5]
+    x = np.arange(6.0).reshape(3, 2)
+    assert (m @ x).tolist() == [[-3.0, -3.0], [-2.0, -2.0], [5.0, 5.0]]

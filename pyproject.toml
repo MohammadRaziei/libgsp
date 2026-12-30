@@ -2,7 +2,7 @@
 requires = [
     "scikit-build-core>=1.0.0",
     "nanobind>=2.11.0",   # nb::ndarray without a framework (the graphs need no numpy)
-    "connective>=0.15.2",   # def_dispatch over both graph kinds (connective::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp) and writes libgsp/connective_runtime
+    "connective>=0.16.1",   # def_dispatch over both graph kinds (connective::in, class_kind, own_array: Array with DLPack and .numpy()); resolves the native dependencies below (httpp) and writes libgsp/connective_runtime
 ]
 build-backend = "scikit_build_core.build"
 
@@ -49,7 +49,7 @@ browser = ["playwright", "pillow"]
 test-command = "pytest {project}/tests/python"
 test-extras = ["test"]
 test-skip = ["*universal2:arm64"]
-before-build = 'pip install "connective[repair]>=0.15.2"'
+before-build = 'pip install "connective[repair]>=0.16.1"'
 repair-wheel-command = "connective repair -w {dest_dir} {wheel}"
 
 

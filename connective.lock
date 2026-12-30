@@ -4,15 +4,15 @@
 schema = 1
 
 [connective]
-version = "0.15.2"
+version = "0.16.1"
 settings = "pyproject.toml"
 declared = "11930b8402db15b1c4bcc87bd389c619b81ddc10e87731ba4543798fa497e2ef"
 
 [vendor.files]
-"ConnectiveDeps.cmake" = "sha256:83b0fef17693ce86e9fd80c8147d05db0ea387f753dc8f4dcb7f044f971df7f5"
+"ConnectiveDeps.cmake" = "sha256:49614d7f2b345e3cbe8dcbf1063d4698dd01c80a9639c30de7f0530d81c117e2"
 "connective-config.cmake" = "sha256:f072d356c623691ecb7fd9bec35a9b5318d4c30f3dcf39f0c00766b11756722c"
 "dispatch.hpp" = "sha256:33e707b8c96b979ca429e7a9c29311c3063f9a6898f53066977ee71701fa8ba0"
-"nanobind.hpp" = "sha256:d5cdbe5131a40d37681e21c06ab64608540267f1296e893000b247bf16dc9085"
+"nanobind.hpp" = "sha256:bc4c1d36c252628ef00fd3fcc2c1162ccf6a090fc4431dc21acf0e811dbeb1a7"
 
 [deps.httpp]
 tag      = "v0.12.0"
