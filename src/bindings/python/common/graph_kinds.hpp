@@ -11,7 +11,8 @@
 // What is given:
 //   - a dense matrix is a 2-D Array (float64) and a vector a 1-D one; they are stored the way Eigen stores them (by columns),
 //     with the strides that say so: nothing is copied or transposed, and numpy sees a Fortran-ordered array;
-//   - a sparse matrix is its COO triple `(rows, cols, values)`: three 1-D Arrays (int64, int64, float64), sorted by row.
+//   - a sparse matrix is a connective `SparseArray`: CSR or CSC (the way Eigen stores it) with data, indices, indptr (views, no
+//     copy), shape and nnz; .tocoo() gives rows, cols, data, and .to_scipy() imports scipy only when called.
 // Both are the result of the call, not a view of the graph: a graph that changes later does not change what was given.
 
 #include <nanobind/nanobind.h>
@@ -59,39 +60,45 @@ struct connective::nanobind_backend::kind<Eigen::Matrix<S, R, C, O, MR, MC>> {
     }
 };
 
-// a sparse matrix, as the triple (rows, cols, values) of its entries
-template <class S, int O, class I>
-struct connective::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> {
-    using matrix = Eigen::SparseMatrix<S, O, I>;
-    using new_ret = nanobind::tuple;
-    static constexpr auto new_policy = nanobind::rv_policy::automatic;
-
+namespace gsp_py {
+// Eigen's compressed storage, for connective::sparse_kind
+template <int O, class I>
+struct EigenSparseTraits {
     template <class T>
-    static nanobind::object array_of(std::vector<T>&& v) {
-        auto* owned = new std::vector<T>(std::move(v));
-        nanobind::capsule owner(owned, [](void* p) noexcept { delete static_cast<std::vector<T>*>(p); });
-        const std::size_t shape[1] = {owned->size()};
-        return connective::make_array<T>(owned->data(), 1, shape, owner);
-    }
-
-    static new_ret wrap(matrix&& m) {
-        std::vector<std::int64_t> rows, cols;
-        std::vector<S> values;
-        rows.reserve(static_cast<std::size_t>(m.nonZeros()));
-        cols.reserve(rows.capacity());
-        values.reserve(rows.capacity());
-        for (int k = 0; k < m.outerSize(); ++k)
-            for (typename matrix::InnerIterator it(m, k); it; ++it) {
-                rows.push_back(it.row());
-                cols.push_back(it.col());
-                values.push_back(it.value());
+    using matrix = Eigen::SparseMatrix<T, O, I>;
+    using index = I;
+    static constexpr const char* format = (O & Eigen::RowMajor) ? "csr" : "csc";
+    template <class T> static void compress(matrix<T>& m) { m.makeCompressed(); }
+    template <class T> static std::size_t rows(const matrix<T>& m) { return static_cast<std::size_t>(m.rows()); }
+    template <class T> static std::size_t cols(const matrix<T>& m) { return static_cast<std::size_t>(m.cols()); }
+    template <class T> static std::size_t nnz(const matrix<T>& m) { return static_cast<std::size_t>(m.nonZeros()); }
+    template <class T> static T* values(matrix<T>& m) { return m.valuePtr(); }
+    template <class T> static I* indices(matrix<T>& m) { return m.innerIndexPtr(); }
+    template <class T> static I* indptr(matrix<T>& m) { return m.outerIndexPtr(); }
+    // from triplets: the indices of an argument need not be sorted, and Eigen wants them sorted
+    template <class T>
+    static matrix<T> view(std::size_t nrows, std::size_t ncols, std::size_t count, const T* v, const I* ind, const I* ptr) {
+        std::vector<Eigen::Triplet<T, I>> entries;
+        entries.reserve(count);
+        const std::size_t major = (O & Eigen::RowMajor) ? nrows : ncols;
+        for (std::size_t k = 0; k < major; ++k)
+            for (I at = ptr[k]; at < ptr[k + 1]; ++at) {
+                const I outer = static_cast<I>(k), inner = ind[at];
+                entries.emplace_back((O & Eigen::RowMajor) ? outer : inner, (O & Eigen::RowMajor) ? inner : outer, v[at]);
             }
-        return nanobind::make_tuple(array_of(std::move(rows)), array_of(std::move(cols)), array_of(std::move(values)));
+        matrix<T> m(static_cast<Eigen::Index>(nrows), static_cast<Eigen::Index>(ncols));
+        m.setFromTriplets(entries.begin(), entries.end());
+        return m;
     }
 };
+}  // namespace gsp_py
+
+// a sparse matrix, as a connective SparseArray
+template <class S, int O, class I>
+struct connective::nanobind_backend::kind<Eigen::SparseMatrix<S, O, I>> : connective::sparse_kind<gsp_py::EigenSparseTraits<O, I>, S> {};
 
 namespace gsp_py {
-// An Eigen vector, matrix or sparse matrix as the Python object its kind makes (an Array, or the COO triple), for a binding that
+// An Eigen vector, matrix or sparse matrix as the Python object its kind makes (an Array, or a SparseArray), for a binding that
 // builds its results by hand (with the GIL held).
 template <class M>
 nanobind::object to_array(M&& m) {

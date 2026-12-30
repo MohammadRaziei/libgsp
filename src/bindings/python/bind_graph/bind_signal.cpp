@@ -92,6 +92,18 @@ using shape_t = std::optional<std::tuple<std::size_t, std::size_t>>;
 template <class T>
 using coo_t = std::tuple<index_view, index_view, vec_view<T>>;
 
+// the matrix of a SparseArray or of a scipy.sparse matrix (csr or csc); its values must have the signal's dtype
+template <class T>
+using sparse_t = connective::sparse_input<T, int>;
+
+template <class T>
+Eigen::SparseMatrix<T> matrix_of(const sparse_t<T>& a) {
+    using Rows = connective::sparse_kind<gsp_py::EigenSparseTraits<Eigen::RowMajor, int>, T>;
+    using Cols = connective::sparse_kind<gsp_py::EigenSparseTraits<Eigen::ColMajor, int>, T>;
+    if (a.format == "csr") return Eigen::SparseMatrix<T>(Rows::make_view(a));
+    return Cols::make_view(a);
+}
+
 // Python indexes: negative ones count from the end; one that is out of range becomes -1, which the signal (or the mask) refuses
 // with an IndexError (it is never narrowed into a valid index)
 int index_of(std::int64_t i, std::size_t size) {
@@ -139,6 +151,10 @@ nb::class_<gsp::Signal<T>> bind_signal_class(nb::module_& m, const char* name) {
         .def("mul", [](const S& s, const coo_t<T>& coo, const shape_t& shape) {
             return s.mul(coo_of<T>(std::get<0>(coo), std::get<1>(coo), std::get<2>(coo), s.size(), shape));
         }, nb::arg("coo").noconvert(), "shape"_a = nb::none())
+        // a SparseArray (or a scipy.sparse matrix) carries its own shape
+        .def("mul", [](const S& s, const sparse_t<T>& a) {
+            return s.mul(matrix_of<T>(a));
+        }, "matrix"_a)
         .def("mul", [](const S& s, nb::object rows) { return s.mul(matrix_of_lists<T>(rows)); }, "matrix"_a)
         .def("mul_inplace", [](S& s, const mat_view<T>& matrix) -> S& { s.imul(matrix_of<T>(matrix)); return s; }, nb::arg("matrix").noconvert(),
              nb::rv_policy::reference)
@@ -146,6 +162,10 @@ nb::class_<gsp::Signal<T>> bind_signal_class(nb::module_& m, const char* name) {
             s.imul(coo_of<T>(std::get<0>(coo), std::get<1>(coo), std::get<2>(coo), s.size(), shape));
             return s;
         }, nb::arg("coo").noconvert(), "shape"_a = nb::none(), nb::rv_policy::reference)
+        .def("mul_inplace", [](S& s, const sparse_t<T>& a) -> S& {
+            s.imul(matrix_of<T>(a));
+            return s;
+        }, "matrix"_a, nb::rv_policy::reference)
         .def("mul_inplace", [](S& s, nb::object rows) -> S& { s.imul(matrix_of_lists<T>(rows)); return s; }, "matrix"_a, nb::rv_policy::reference)
         // element-wise, with the masks combined (a missing value stays missing)
         .def("__add__", [](const S& a, const S& b) { return a + b; }, nb::is_operator())

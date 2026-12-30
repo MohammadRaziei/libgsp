@@ -36,8 +36,9 @@ def test_a_dense_matrix_is_neither_copied_nor_transposed():
     assert np.from_dlpack(laplacian).tolist() == LAPLACIAN
 
 
-def test_a_sparse_matrix_is_three_arrays_that_numpy_can_scatter():
-    rows, cols, values = (a.numpy() for a in path(graph.SparseGraph).laplacian())
+def test_a_sparse_matrix_has_coo_arrays_that_numpy_can_scatter():
+    coo = path(graph.SparseGraph).laplacian().tocoo()
+    rows, cols, values = (a.numpy() for a in (coo.rows, coo.cols, coo.data))
     assert [a.dtype.name for a in (rows, cols, values)] == ["int64", "int64", "float64"]
     m = np.zeros((3, 3))
     m[rows, cols] = values

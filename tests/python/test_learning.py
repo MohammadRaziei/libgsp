@@ -13,7 +13,8 @@ POINTS = [[rng.random(), rng.random()] for _ in range(60)]
 
 def triple(g):
     """The weight matrix as (rows, cols, values) lists."""
-    return [array.tolist() for array in g.to_sparse().weights()]
+    coo = g.to_sparse().weights().tocoo()
+    return [array.tolist() for array in (coo.rows, coo.cols, coo.data)]
 
 
 @pytest.mark.parametrize("knn", [0, 10])

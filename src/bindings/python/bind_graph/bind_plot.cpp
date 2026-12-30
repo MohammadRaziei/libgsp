@@ -84,9 +84,11 @@ nb::class_<C, gsp::colormap::Colormap> bind_colormap(nb::module_& m, const char*
 
 // GraphPlot keeps a copy of the concrete class, so find which one this is.
 template <class... Maps>
-gsp::GraphPlot& set_colormap(gsp::GraphPlot& plot, const nb::object& map) {
+gsp::GraphPlot& set_colormap(gsp::GraphPlot& plot, const nb::object& given) {
+    // accept the class (colormap.Jet) as well as an instance (colormap.Jet())
+    const nb::object map = PyType_Check(given.ptr()) ? nb::object(given()) : given;
     const bool found = ((nb::isinstance<Maps>(map) && (plot.setColormap(nb::cast<const Maps&>(map)), true)) || ...);
-    if (!found) throw nb::type_error("colormap is one of libgsp.plot.colormap");
+    if (!found) throw nb::type_error("colormap is one of libgsp.plot.colormap, e.g. colormap.Jet()");
     return plot;
 }
 

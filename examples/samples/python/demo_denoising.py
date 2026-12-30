@@ -12,7 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 import libgsp as gsp
 
 g = gsp.generators.Sensor(220).set_seed(7).build()
-rows, cols, values = (np.asarray(a) for a in g.laplacian())
+coo = g.laplacian().tocoo()
+rows, cols, values = (np.asarray(a) for a in (coo.rows, coo.cols, coo.data))
 L = np.zeros((g.num_nodes, g.num_nodes))
 L[rows, cols] = values
 lam, U = np.linalg.eigh(L)

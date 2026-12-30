@@ -5,7 +5,7 @@
 //   - one name for both: the functions that work on a graph are registered once for the two kinds (connective::def_dispatch),
 //     as a method of each class and as a function of the module (`laplacian(g)` is `g.laplacian()`); the ones that make a
 //     new graph give back a graph of the same kind, the ones that end with `_inplace` change the graph and give it back
-//   - matrices come out as an Array (dense) or as the COO triple (rows, cols, values) of Arrays (sparse): a view of the result with
+//   - matrices come out as an Array (dense) or as a SparseArray (sparse): a view of the result with
 //     the buffer protocol, DLPack and .numpy(), no numpy needed (graph_kinds.hpp); they go in as any buffer of float64 (a memoryview, array.array seen as 2-D, a numpy array when the
 //     user has it) or as nested lists, without a silent conversion of another type
 
@@ -26,6 +26,7 @@
 #include <tuple>
 #include <vector>
 
+#include "buffers.hpp"
 #include "graph_kinds.hpp"
 #include "libgsp/GraphOps.h"
 #include "libgsp/algorithms/Paths.h"
@@ -125,6 +126,13 @@ gsp::io::StoredSignal stored_signal(std::string name, nb::handle signal) {
     throw nb::type_error("a signal is a SignalFloat or a SignalDouble");
 }
 
+// save() also takes 1-D float64 buffers (a numpy array) where it takes a Signal
+nb::object as_signal(nb::handle value) {
+    gsp_py::vec_view<double> view;
+    if (nb::try_cast(value, view, /*convert=*/false)) return nb::cast(gsp::Signal<double>(gsp_py::vector_of<double>(view)));
+    return nb::borrow(value);
+}
+
 std::vector<gsp::io::StoredSignal> stored_signals(const nb::object& signals) {
     std::vector<gsp::io::StoredSignal> out;
     if (signals.is_none()) return out;
@@ -132,10 +140,10 @@ std::vector<gsp::io::StoredSignal> stored_signals(const nb::object& signals) {
         const auto& set = nb::cast<const PySignals&>(signals);
         for (std::size_t i = 0; i < set.names.size(); ++i) out.push_back(stored_signal(set.names[i], set.signals[i]));
     } else if (nb::isinstance<nb::dict>(signals)) {
-        for (auto [name, signal] : nb::cast<nb::dict>(signals)) out.push_back(stored_signal(nb::cast<std::string>(name), signal));
+        for (auto [name, signal] : nb::cast<nb::dict>(signals)) out.push_back(stored_signal(nb::cast<std::string>(name), as_signal(signal)));
     } else if (nb::isinstance<nb::list>(signals) || nb::isinstance<nb::tuple>(signals)) {
         std::size_t i = 0;
-        for (nb::handle signal : signals) out.push_back(stored_signal("s" + std::to_string(i++), signal));
+        for (nb::handle signal : signals) out.push_back(stored_signal("s" + std::to_string(i++), as_signal(signal)));
     } else {
         throw nb::type_error("signals are a list, a dict or a SignalSet");
     }

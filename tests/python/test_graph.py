@@ -27,9 +27,10 @@ def path(kind):
 
 
 def as_rows(matrix, n=3):
-    """A matrix of a graph as nested lists: a dense one is an Array, a sparse one is the COO triple (rows, cols, values)."""
-    if isinstance(matrix, tuple):
-        rows, cols, values = (m.tolist() for m in matrix)
+    """A matrix of a graph as nested lists: a dense one is an Array, a sparse one is a SparseArray."""
+    if hasattr(matrix, "tocoo"):
+        coo = matrix.tocoo()
+        rows, cols, values = (m.tolist() for m in (coo.rows, coo.cols, coo.data))
         out = [[0.0] * n for _ in range(n)]
         for i, j, v in zip(rows, cols, values):
             out[i][j] = v
@@ -67,9 +68,10 @@ def test_degrees_and_laplacian_are_copies_in_the_form_of_the_kind(kind):
         # stored by columns, as Eigen has it, and said so by the strides (bytes): not copied into rows, not transposed
         assert list(laplacian.strides) == [8, 24]
     else:
-        rows, cols, values = g.laplacian()
-        assert [m.dtype for m in (rows, cols, values)] == ["int64", "int64", "float64"]
-        assert rows.tolist() == sorted(rows.tolist())  # by row
+        m = g.laplacian()
+        assert [a.dtype for a in (m.data, m.indices, m.indptr)] == ["float64", "int32", "int32"]
+        rows = m.tocoo().rows.tolist()
+        assert sorted(zip(rows, m.tocoo().cols.tolist())) == sorted(set(zip(rows, m.tocoo().cols.tolist())))  # one entry per cell
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -243,4 +245,5 @@ def test_an_empty_graph_gives_empty_arrays(kind):
     if kind is graph.DenseGraph:
         assert list(g.laplacian().shape) == [0, 0]
     else:
-        assert [m.size for m in g.laplacian()] == [0, 0, 0]
+        m = g.laplacian()
+        assert [a.size for a in (m.data, m.indices, m.indptr)] == [0, 0, 1]
