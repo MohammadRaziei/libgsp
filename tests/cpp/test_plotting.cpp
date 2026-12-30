@@ -1063,3 +1063,12 @@ UTEST(SceneViewsTest, ZoomScalesTheSavedPicture) {
     EXPECT_TRUE(plain == saved());
     EXPECT_EXCEPTION(ax.setZoom(0.0), std::invalid_argument);
 }
+
+UTEST(Figure, PageHasThemeButtonAndKeepsItsTheme) {
+    Figure fig;
+    fig.setTheme(Theme::Dark);
+    fig.subplot(0).scatter({0, 1}, {0, 1});
+    const std::string html = fig.render();
+    EXPECT_TRUE(contains(html, "data-theme=\"dark\""));
+    EXPECT_TRUE(contains(html, "gsp-theme-btn"));
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- A theme button (Auto / Light / Dark) on figure pages and the figure index; the choice is kept in the browser.
+- `set_theme` for figures and axes and `serve(..., theme=)` in Python; a theme argument for `gsp::serve` and `FigureServer`.
+
 ## [0.1.0] - 2026-12-29
 
 First release of libGSP. The only earlier upload, `0.0.0.dev0`, was a development placeholder.

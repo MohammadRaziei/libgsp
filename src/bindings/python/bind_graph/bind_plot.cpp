@@ -94,6 +94,12 @@ gsp::GraphPlot& set_colormap(gsp::GraphPlot& plot, const nb::object& given) {
 
 }  // namespace
 
+static gsp::Theme theme_of(const std::string& name) {
+    for (gsp::Theme t : {gsp::Theme::Auto, gsp::Theme::Light, gsp::Theme::Dark})
+        if (name == gsp::toString(t)) return t;
+    throw std::invalid_argument("theme must be 'auto', 'light' or 'dark', not '" + name + "'");
+}
+
 void bind_plots(nb::module_& m) {
     using gsp::GraphPlot;
     nb::class_<gsp::Plot>(m, "Plot")
@@ -162,6 +168,8 @@ void bind_plots(nb::module_& m) {
             a.setView(view);
             return a;
         }, "view"_a, nb::rv_policy::reference)
+        .def("set_theme", [](gsp::Axis& a, const std::string& theme) -> gsp::Axis& { return a.setTheme(theme_of(theme)); },
+             "theme"_a, nb::rv_policy::reference, "'auto' (the figure's), 'light' or 'dark'.")
         .def("set_camera", &gsp::Axis::setCamera, "azimuth"_a, "elevation"_a, nb::rv_policy::reference)
         .def("set_zoom", &gsp::Axis::setZoom, "factor"_a, nb::rv_policy::reference)
         .def("save_svg", &gsp::Axis::saveSvg, "path"_a)
@@ -194,6 +202,8 @@ void bind_plots(nb::module_& m) {
         .def("subplot", [](gsp::Figure& f, std::uint32_t r, std::uint32_t c) -> gsp::Axis& { return f.subplot(r, c); },
              "row"_a, "col"_a, nb::rv_policy::reference_internal)
         .def("set_title", &gsp::Figure::setTitle, "title"_a, nb::rv_policy::reference)
+        .def("set_theme", [](gsp::Figure& f, const std::string& theme) -> gsp::Figure& { return f.setTheme(theme_of(theme)); },
+             "theme"_a, nb::rv_policy::reference, "'auto' (the browser's), 'light' or 'dark'.")
         .def("set_subplot", &gsp::Figure::setSubplot, "rows"_a, "cols"_a, nb::rv_policy::reference)
         .def("_repr_html_", &notebook_html)
         .def("render", [](const gsp::Figure& f) { return f.render(); })
@@ -215,13 +225,15 @@ void bind_plots(nb::module_& m) {
         .def("__enter__", [](gsp::FigureServer& server) -> gsp::FigureServer& { return server; }, nb::rv_policy::reference)
         .def("__exit__", [](gsp::FigureServer& server, nb::args) { server.stop(); });
 
-    m.def("serve", [](const std::vector<gsp::Figure>& figures, int port, const std::string& host, bool block) -> nb::object {
+    m.def("serve", [](const std::vector<gsp::Figure>& figures, int port, const std::string& host, bool block,
+                   const std::string& theme) -> nb::object {
+        const gsp::Theme t = theme_of(theme);
         if (block) {
             nb::gil_scoped_release release;
-            gsp::serve(figures, port, host);
+            gsp::serve(figures, port, host, t);
             return nb::none();
         }
-        return nb::cast(new gsp::FigureServer(figures, port, host), nb::rv_policy::take_ownership);
-    }, "figures"_a, "port"_a = 8080, "host"_a = "127.0.0.1", "block"_a = true,
+        return nb::cast(new gsp::FigureServer(figures, port, host, t), nb::rv_policy::take_ownership);
+    }, "figures"_a, "port"_a = 8080, "host"_a = "127.0.0.1", "block"_a = true, "theme"_a = "auto",
        "Serve the figures; open pages follow their changes. block=True waits for Ctrl+C, else a FigureServer is returned.");
 }

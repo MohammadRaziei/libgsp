@@ -20,6 +20,7 @@
 #include "libgsp/plotting/Render.h"
 #include "libgsp/utils/GspInfo.h"
 #include "templates/figure_mustache_html.h"
+#include "templates/theme_js.h"
 
 namespace fs = std::filesystem;
 using namespace kainjow;
@@ -286,6 +287,7 @@ std::string Figure::render(const RenderContext& base) const {
         view["css_class"] = layout.css_class;
     }
     view["assets_html"] = assets_html;
+    view["theme_js"] = std::string(templates::theme_js);
     view["init_html"] = init_html;
 
     // Add GspInfo meta tags

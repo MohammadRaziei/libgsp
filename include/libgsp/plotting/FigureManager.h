@@ -21,13 +21,15 @@
 namespace gsp {
 
 // Serve `figures` and block until Ctrl+C (SIGINT/SIGTERM), without touching any named manager.
-GSP_API void serve(const std::vector<Figure>& figures, int port = 8080, const std::string& host = "127.0.0.1");
+GSP_API void serve(const std::vector<Figure>& figures, int port = 8080, const std::string& host = "127.0.0.1",
+                   Theme theme = Theme::Auto);
 
 // A server that runs in the background, so the program can go on changing the figures: open pages follow the
 // changes by themselves (over a WebSocket). port 0 takes a free one. The destructor stops it.
 class GSP_API FigureServer {
    public:
-    explicit FigureServer(const std::vector<Figure>& figures, int port = 8080, const std::string& host = "127.0.0.1");
+    explicit FigureServer(const std::vector<Figure>& figures, int port = 8080, const std::string& host = "127.0.0.1",
+                          Theme theme = Theme::Auto);
     ~FigureServer();
     FigureServer(const FigureServer&) = delete;
     FigureServer& operator=(const FigureServer&) = delete;
@@ -85,7 +87,7 @@ class GSP_API FigureManager {
 
    private:
     friend class FigureServer;
-    friend GSP_API void serve(const std::vector<Figure>&, int, const std::string&);
+    friend GSP_API void serve(const std::vector<Figure>&, int, const std::string&, Theme);
 
     explicit FigureManager(const std::string& name);
     void writeSite(const std::string& dir, const std::string& index_name, const std::string& figure_prefix);

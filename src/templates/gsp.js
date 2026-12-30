@@ -709,6 +709,7 @@
       gl.draw(d, cam);
       text();
     }
+    root.addEventListener('gsp:themechange', function () { if (current !== 'svg') render(); });
     function screenOf(p) {
       var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
       return [cam.w + q[0] * s * cam.k, H / 2 - q[1] * s * cam.k, q[2], s];

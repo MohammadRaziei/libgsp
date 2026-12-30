@@ -28,6 +28,7 @@
 
 #include "templates/assets/libgsp_logo_svg.h"
 #include "templates/gsp_js.h"
+#include "templates/theme_js.h"
 #include "templates/index_mustache_html.h"
 #include "templates/assets/libgsp_ascii_txt.h"
 #include "templates/assets/libgsp_logo_ascii_txt.h"
@@ -65,6 +66,7 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr, const IndexLinks& lin
     ctx.set("figuremanager_name", name);
 
     ctx.set("logo_svg", templates::assets::libgsp_logo_svg);
+    ctx.set("theme_js", std::string(templates::theme_js));
 
     ctx.set("initial_comments", templates::getInitialComments());
 
@@ -390,8 +392,9 @@ std::string FigureManager::renderFigure(size_t i, RenderContext ctx) const {
     return fig.render(ctx);
 }
 
-void serve(const std::vector<Figure>& figures, int port, const std::string& host) {
+void serve(const std::vector<Figure>& figures, int port, const std::string& host, Theme theme) {
     FigureManager manager("serve");
+    manager.setTheme(theme);
     for (const Figure& figure : figures) manager.add(figure);
     manager.serve(port, host);
 }
@@ -408,8 +411,10 @@ struct FigureServer::Impl {
     bool stopped = false;
 };
 
-FigureServer::FigureServer(const std::vector<Figure>& figures, int port, const std::string& host) : _impl(std::make_unique<Impl>()) {
+FigureServer::FigureServer(const std::vector<Figure>& figures, int port, const std::string& host, Theme theme)
+    : _impl(std::make_unique<Impl>()) {
     _impl->manager.reset(new FigureManager("serve"));
+    _impl->manager->setTheme(theme);
     for (const Figure& figure : figures) _impl->manager->add(figure);
     _impl->server = std::make_unique<FigureManagerServer>(_impl->manager.get());
     auto& http = _impl->server->server();
