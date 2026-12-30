@@ -150,7 +150,12 @@ RendererCaps sceneCaps() {
 }  // namespace
 
 Fragment SvgRenderer::render(const AxisModel& model, const RenderContext& ctx) const {
-    if (scene::isScene(model)) return viewer(model, ctx, "svg", svg(model, ctx, false), scene::json(model));
+    if (scene::isScene(model)) {  // a graph in SVG is a still picture: no script (WebGL is the interactive view)
+        Fragment still;
+        still.html = svg(model, ctx, false);
+        still.html.insert(still.html.rfind("</svg>"), scene::legendSvg(model));  // as save_svg does
+        return still;
+    }
     // A 2D plot gets the toolbar (zoom, pan, save) unless it was switched off; the plot itself is still plain SVG.
     if (model.spec.toolbar.value_or(true)) {
         return viewer(model, ctx, "svg2d", svg(model, ctx, false), "{\"kind\":\"plot2d\",\"ui\":" + uiJson(model) + "}",

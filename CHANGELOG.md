@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- Graphs are drawn with WebGL unless `set_view("svg")` is called. A browser without WebGL draws them on a 2D canvas, with
+  the same rotate, zoom and node dragging.
+- `set_view("svg")` on a graph is now a still picture (the SVG that C++ writes), without script or toolbar.
+- The save button of an interactive graph gives a PNG; `save_svg` gives the vector picture.
+
 ### Added
 - Graph learning metrics: `stationarityRatio` next to `tcer`.
 - A theme button (Auto / Light / Dark) on figure pages and the figure index; the choice is kept in the browser.

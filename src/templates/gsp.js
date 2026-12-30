@@ -273,27 +273,47 @@
     return out;
   }
 
-  var balls = 0;
-  function toSvg(list, el) {
-    var ids = {}, defs = '';
-    function ball(c) {
-      if (!ids[c]) {
-        ids[c] = 'gsp-ball-' + (++balls);
-        var v = rgba(c, el);
-        function tone(m, a) { return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(255 * Math.min(1, v[i] * m + a)); }).join(',') + ')'; }
-        var g = style.ball;
-        defs += '<radialGradient id="' + ids[c] + '" cx="' + g.cx + '" cy="' + g.cy + '" r="' + g.r + '">' + g.stops.map(function (t) { return '<stop offset="' + t[0] + '" stop-color="' + tone(t[1], t[2]) + '"/>'; }).join('') + '</radialGradient>';
-      }
-      return 'url(#' + ids[c] + ')';
+  /* The same shapes on a 2D canvas, for a browser without WebGL: drawn by the CPU, as interactive as the WebGL view. */
+  function paint(g, list, el) {
+    var tones = {}, names = {};
+    function css(c) {
+      var m = /^var\((--[\w-]+)/.exec(c);
+      return m ? names[c] || (names[c] = cssVar(el, m[1])) : c;
     }
-    var body = list.map(function (s) {
-      var op = s.o != null && s.o < 1 ? ' opacity="' + s.o + '"' : '';
-      if (s.k === 'line') return '<line' + op + ' x1="' + s.a[0] + '" y1="' + s.a[1] + '" x2="' + s.b[0] + '" y2="' + s.b[1] + '" stroke-linecap="round" stroke-width="' + s.w + '" style="stroke:' + esc(s.c) + '"/>';
-      if (s.k === 'poly') return '<polygon points="' + s.p.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '" style="fill:' + esc(s.c) + ';fill-opacity:' + s.a + '"/>';
-      if (s.k === 'dot') return '<circle' + op + ' cx="' + s.p[0] + '" cy="' + s.p[1] + '" r="' + s.r + '"' + ' style="fill:' + ball(s.c) + '">' + (s.tip ? '<title>' + esc(s.tip) + '</title>' : '') + '</circle>' + (s.cut != null && s.cut < 0.999 ? '<path' + op + ' d="M' + (s.p[0] - s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r * s.cut + ' 0 0 0 ' + (s.p[0] + s.r) + ' ' + s.p[1] + 'A' + s.r + ' ' + s.r + ' 0 0 1 ' + (s.p[0] - s.r) + ' ' + s.p[1] + 'Z" style="fill:var(--gsp-bg);fill-opacity:' + style.veil + ';pointer-events:none"/>' : '');
-      return '<text' + op + ' x="' + s.p[0] + '" y="' + s.p[1] + '" dy="0.35em" text-anchor="middle" style="fill:' + (s.f ? ink(s.f, el) : esc(s.c)) + ';font-size:' + s.size + 'px;pointer-events:none">' + esc(s.s) + '</text>';
-    }).join('');
-    return '<defs>' + defs + '</defs>' + body;
+    function frac(v) { return parseFloat(v) / (String(v).indexOf('%') < 0 ? 1 : 100); }
+    function ball(c, x, y, r) {  // the radial gradient of a node, placed in its bounding box as SVG does
+      var b = style.ball, v = tones[c] || (tones[c] = rgba(c, el));
+      var cx = x + r * (2 * frac(b.cx) - 1), cy = y + r * (2 * frac(b.cy) - 1);
+      var grad = g.createRadialGradient(cx, cy, 0, cx, cy, 2 * r * frac(b.r));
+      b.stops.forEach(function (t) {
+        grad.addColorStop(frac(t[0]), 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(255 * Math.min(1, v[i] * t[1] + t[2])); }).join(',') + ')');
+      });
+      return grad;
+    }
+    g.clearRect(0, 0, W, H); g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    list.forEach(function (s) {
+      var alpha = s.o != null ? s.o : 1;
+      g.globalAlpha = alpha;
+      if (s.k === 'line') {
+        g.strokeStyle = css(s.c); g.lineWidth = s.w;
+        g.beginPath(); g.moveTo(s.a[0], s.a[1]); g.lineTo(s.b[0], s.b[1]); g.stroke();
+      } else if (s.k === 'poly') {
+        g.globalAlpha = s.a; g.fillStyle = css(s.c); g.beginPath();
+        s.p.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+        g.fill();
+      } else if (s.k === 'dot') {
+        g.fillStyle = ball(s.c, s.p[0], s.p[1], s.r); g.beginPath(); g.arc(s.p[0], s.p[1], s.r, 0, 2 * Math.PI); g.fill();
+        if (s.cut != null && s.cut < 0.999) {  // dim the half below the graph plane
+          g.globalAlpha = alpha * style.veil; g.fillStyle = cssVar(el, '--gsp-bg'); g.beginPath();
+          g.ellipse(s.p[0], s.p[1], s.r, s.r * Math.max(0, s.cut), 0, Math.PI, 0, true);
+          g.arc(s.p[0], s.p[1], s.r, 0, Math.PI); g.fill();
+        }
+      } else {
+        g.font = s.size + 'px system-ui, sans-serif'; g.fillStyle = s.f ? ink(s.f, el) : css(s.c);
+        g.fillText(s.s, s.p[0], s.p[1]);
+      }
+    });
+    g.globalAlpha = 1;
   }
 
   /* WebGL: the world-space shapes go to the GPU once; rotating and zooming only change uniforms. */
@@ -707,7 +727,7 @@
     root.gspMounted = true;
     var d = JSON.parse(root.querySelector('script[type="application/json"]').textContent);
     if (d.kind === 'plot2d') { mount2d(root, d); return; }
-    var mode = root.getAttribute('data-mode'), stage = root.querySelector('.gsp-stage');
+    var stage = root.querySelector('.gsp-stage');
     var cam = { az: d.az, el: d.el };
     root.gspCam = cam;  // a live update carries it over to the new element
     var home = JSON.stringify([d.nodes, d.edges, d.stems]);
@@ -716,38 +736,32 @@
     fit(d, cam);
     if (root.gspKeep) { cam.az = root.gspKeep.az; cam.el = root.gspKeep.el; fit(d, cam); cam.zoom = root.gspKeep.zoom; }
 
-    var svg = stage.querySelector('svg');
-    if (!svg) {
-      svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('viewBox', '0 0 800 500');
-      svg.setAttribute('style', 'width:100%;height:100%;display:none;font-family:system-ui,sans-serif');
-      stage.appendChild(svg);
-    }
-    var layer = svg.querySelector('g.gsp-scene-g') || svg.appendChild(document.createElementNS(NS, 'g'));
-    layer.setAttribute('class', 'gsp-scene-g');
-
-    var box = null, gl = null, over = null, draw2d = null, current = 'svg', list = [];
-    function makeGl() {
+    var box = null, gl = null, over = null, draw2d = null, list = [];
+    function makeBox(layers) {  // `layers` canvases on top of each other
       box = document.createElement('div');
       box.style.cssText = 'position:relative;width:100%;height:100%';
       var ratio = Math.max(window.devicePixelRatio || 1, 2);
-      var cs = [0, 1].map(function () {
+      var cs = layers.map(function () {
         var c = document.createElement('canvas');
         c.width = W * ratio; c.height = H * ratio;
         c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain';
         box.appendChild(c); return c;
       });
-      gl = glView(cs[0]); over = cs[1];
-      if (!gl) { box = null; return false; }
+      over = cs[cs.length - 1];
       draw2d = over.getContext('2d'); draw2d.setTransform(ratio, 0, 0, ratio, 0, 0);
-      stage.appendChild(box); return true;
+      return cs;
+    }
+    function start() {
+      gl = glView(makeBox([0, 1])[0]);
+      if (!gl) { makeBox([0]); note.className = 'gsp-note'; note.textContent = 'WebGL is not available'; }
+      stage.appendChild(box);
     }
 
     // WebGL uploads the scene only when its content changes; a camera move only redraws.
     var stale = true, labels = [], built = '';
     function changed() { stale = true; }
     function render() {
-      if (current === 'svg') { list = shapes(d, cam); layer.innerHTML = toSvg(list, svg); return; }
+      if (!gl) { list = shapes(d, cam); paint(draw2d, list, root); return; }
       var key = cam.k + cssVar(root, '--gsp-fg') + cssVar(root, '--gsp-edge');
       if (stale || key !== built) {
         var scene = shapes(d, cam, true);
@@ -757,7 +771,7 @@
       gl.draw(d, cam);
       text();
     }
-    root.addEventListener('gsp:themechange', function () { if (current !== 'svg') render(); });
+    root.addEventListener('gsp:themechange', function () { render(); });
     function screenOf(p) {
       var q = rotate(p, cam.az, cam.el), s = persp(q, cam);
       return [cam.w + q[0] * s * cam.k, H / 2 - q[1] * s * cam.k, q[2], s];
@@ -783,32 +797,15 @@
       });
     }
 
-    function use(name) {
-      if (name === 'webgl' && !box && !makeGl()) { name = 'svg'; note.textContent = 'WebGL is not available'; }
-      current = name; changed();
-      svg.style.display = name === 'svg' ? 'block' : 'none';
-      if (box) box.style.display = name === 'webgl' ? 'block' : 'none';
-      if (save) { save.title = name === 'svg' ? 'Save SVG' : 'Save PNG'; save.setAttribute('aria-label', save.title); }
-      render();
-    }
-
     var ui = d.ui || {};
     function view(az, el) { cam.az = az; cam.el = el; fit(d, cam); render(); }
     function zoom(f) { cam.zoom = Math.max(0.25, Math.min(8, cam.zoom * f)); render(); }
     function saveFile() {
-      if (current === 'svg') {
-        var copy = svg.cloneNode(true);
-        copy.setAttribute('xmlns', NS);
-        var vars = ['--gsp-fg', '--gsp-edge', '--gsp-stroke'].map(function (n) { return n + ':' + cssVar(root, n); }).join(';');
-        copy.insertAdjacentHTML('afterbegin', '<style>svg{' + vars + '}</style><rect width="800" height="500" fill="' + (cssVar(root, '--gsp-bg') || '#fff') + '"/>');
-        download('graph.svg', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy)));
-        return;
-      }
       var out = document.createElement('canvas');
       out.width = over.width; out.height = over.height;
       var c = out.getContext('2d');
       c.fillStyle = cssVar(root, '--gsp-bg') || '#ffffff'; c.fillRect(0, 0, out.width, out.height);
-      c.drawImage(box.firstChild, 0, 0); c.drawImage(over, 0, 0);
+      [].forEach.call(box.children, function (layer) { c.drawImage(layer, 0, 0); });
       download('graph.png', out.toDataURL('image/png'));
     }
 
@@ -823,9 +820,8 @@
       { cap: 'zoom', icon: 'zoomin', title: 'Zoom in', run: function () { zoom(1.25); } },
       { cap: 'zoom', icon: 'zoomout', title: 'Zoom out', run: function () { zoom(0.8); } },
       { cap: 'camera', icon: 'reset', title: 'Reset camera, zoom and node positions', run: function () { restore(); view(d.az, d.el); } },
-      { cap: 'save', icon: 'save', title: 'Save SVG', id: 'save', run: saveFile }
+      { cap: 'save', icon: 'save', title: 'Save PNG', run: saveFile }
     ];
-    var save = null;
     if (ui.toolbar !== 'off') {
       var bar = document.createElement('div');
       bar.className = 'gsp-bar';
@@ -838,7 +834,6 @@
           b.setAttribute('aria-pressed', 'false');
           b.addEventListener('click', function () { b.setAttribute('aria-pressed', String(locked)); b.style.boxShadow = locked ? 'inset 0 0 0 2px currentColor' : ''; });
         }
-        if (t.id === 'save') save = b;
       });
       root.insertBefore(bar, stage);
     }
@@ -851,11 +846,11 @@
     legend(root, stage, ui, function (hidden) { d.hidden = hidden; changed(); render(); }, 'top-right');
 
     function local(e) {  // pointer position in the 800 x 500 drawing
-      var r = (current === 'svg' ? svg : box).getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
+      var r = box.getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
       return [(e.clientX - r.left - (r.width - W * k) / 2) / k, (e.clientY - r.top - (r.height - H * k) / 2) / k];
     }
     function pick(p) {  // the topmost node under the pointer, else null
-      if (current === 'webgl') {  // there is no projected list: project the nodes on demand
+      if (gl) {  // there is no projected list: project the nodes on demand
         var best = null, depth = -Infinity;
         d.nodes.forEach(function (n, id) {
           if (d.hidden && d.hidden[n.l]) return;
@@ -895,7 +890,7 @@
     function hover(id) {
       if (id === (d.hover != null ? d.hover : null)) return;
       d.hover = id; changed(); stage.style.cursor = id != null ? 'pointer' : 'grab';
-      stage.title = id != null && current === 'webgl' ? d.nodes[id].tip : '';
+      stage.title = id != null ? d.nodes[id].tip : '';
       render();
     }
 
@@ -959,7 +954,7 @@
     onWindow(root, 'keydown', function (e) { if (e.key !== 'Escape') return; selected(root, null); if (d.pinned != null) { d.pinned = null; changed(); render(); } });
     stage.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
 
-    use(mode === 'webgl' ? 'webgl' : 'svg');
+    start(); render();
   }
 
   window.GSP = { mount: mount };

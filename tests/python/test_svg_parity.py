@@ -1,4 +1,4 @@
-"""The SVG written by C++ (save_svg) must look like the drawing gsp.js makes in the saved HTML."""
+"""The SVG written by C++ (save_svg) is the reference: gsp.js must draw the same on a 2D canvas and with WebGL."""
 
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ ImageChops = pytest.importorskip("PIL.ImageChops")
 
 WIDTH, HEIGHT = 800, 500
 FILL_PAGE = """() => {
-    const svg = [...document.querySelectorAll('svg')].find(
-        e => (e.getAttribute('viewBox') || '').endsWith('800 500') && e.getBoundingClientRect().width > 400);
-    svg.style.cssText += ';position:fixed;left:0;top:0;width:800px;height:500px;z-index:999;background:#fff';
-    return svg.querySelector('.gsp-grid') === null;  // true once gsp.js has redrawn over the C++ markup
+    const box = document.querySelector('.gsp-stage canvas').parentElement;
+    box.style.cssText = 'position:fixed;left:0;top:0;width:800px;height:500px;z-index:999;background:#fff';
 }"""
+NO_WEBGL = """const real = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (kind, o) { return kind === 'webgl' ? null : real.call(this, kind, o); };"""
 
 
 @pytest.fixture(scope="module")
@@ -43,11 +43,14 @@ def screenshot(page):
     return image
 
 
+@pytest.mark.parametrize("renderer", ["canvas", "webgl"])
 @pytest.mark.parametrize("directed", [False, True])
 @pytest.mark.parametrize(
     ("azimuth", "elevation", "zoom"), [(-20, 35, 1.0), (0, 90, 1.0), (135, 15, 1.6)]
 )
-def test_save_svg_matches_html(tmp_path, browser, directed, azimuth, elevation, zoom):
+def test_save_svg_matches_html(
+    tmp_path, browser, renderer, directed, azimuth, elevation, zoom
+):
     graph = DenseGraph(4)
     graph.set_edges(
         [(0, 0, 1.0), (0, 1, 1.0), (0, 2, 1.0), (2, 1, 1.0), (2, 3, 1.0)],
@@ -56,7 +59,6 @@ def test_save_svg_matches_html(tmp_path, browser, directed, azimuth, elevation, 
     figure = Figure("parity")
     axis = figure.subplot(0)
     axis.graph(graph)
-    axis.set_view("svg")
     axis.set_camera(azimuth, elevation).set_zoom(zoom)
     html, svg = tmp_path / "plot.html", tmp_path / "plot.svg"
     figure.save_html(str(html))
@@ -67,9 +69,12 @@ def test_save_svg_matches_html(tmp_path, browser, directed, azimuth, elevation, 
     )
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    if renderer == "canvas":
+        page.add_init_script(NO_WEBGL)
     page.goto(html.as_uri())
     page.wait_for_timeout(1000)
-    assert page.evaluate(FILL_PAGE)
+    page.evaluate(FILL_PAGE)
+    page.wait_for_timeout(200)
     live = screenshot(page)
     markup = svg.read_text()
     page.set_content(
@@ -85,4 +90,6 @@ def test_save_svg_matches_html(tmp_path, browser, directed, azimuth, elevation, 
         .convert("L")
         .point(lambda v: 255 if v > 40 else 0)
     )
-    assert difference.histogram()[255] / (WIDTH * HEIGHT) < 0.005
+    fraction = difference.histogram()[255] / (WIDTH * HEIGHT)
+    print(renderer, directed, azimuth, elevation, zoom, fraction)
+    assert fraction < 0.005

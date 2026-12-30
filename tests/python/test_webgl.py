@@ -33,7 +33,11 @@ def browser():
         chromium.close()
 
 
-def open_figure(browser, tmp_path, view):
+NO_WEBGL = """const real = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (kind, o) { return kind === 'webgl' ? null : real.call(this, kind, o); };"""
+
+
+def open_figure(browser, tmp_path, view):  # "webgl", "canvas" (no WebGL in the browser) or "svg"
     graph = DenseGraph(4)
     graph.set_edges(
         [(0, 0, 1.0), (0, 1, 1.0), (0, 2, 1.0), (2, 1, 1.0), (2, 3, 1.0)], directed=True
@@ -41,14 +45,15 @@ def open_figure(browser, tmp_path, view):
     figure = Figure("webgl")
     axis = figure.subplot(0)
     axis.graph(graph)
-    axis.set_view(view)
+    if view == "svg":
+        axis.set_view(view)
     html = tmp_path / f"{view}.html"
     figure.save_html(str(html))
 
     page = browser.new_page(viewport={"width": 900, "height": 700}, color_scheme="light")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.add_init_script(COUNT_UPLOADS)
+    page.add_init_script(NO_WEBGL if view == "canvas" else COUNT_UPLOADS)
     page.goto(html.as_uri())
     page.wait_for_timeout(1000)
     if view == "webgl" and not page.evaluate(
@@ -73,14 +78,15 @@ def differing(a, b):
     return mask.histogram()[255] / (mask.width * mask.height)
 
 
-def test_webgl_draws_what_svg_draws(tmp_path, browser):
+def test_webgl_draws_what_canvas_draws(tmp_path, browser):
     images = []
-    for view in ("svg", "webgl"):
+    for view in ("canvas", "webgl"):
         page, errors = open_figure(browser, tmp_path, view)
+        page.add_style_tag(content=".gsp-note { display: none }")  # the message is not part of the drawing
         images.append(shot(page))
         assert not errors
         page.close()
-    print("svg/webgl difference:", differing(*images))
+    print("canvas/webgl difference:", differing(*images))
     assert differing(*images) < 0.0025  # without the edges it is about 0.004
 
 
@@ -98,7 +104,7 @@ def test_camera_moves_do_not_upload_the_scene(tmp_path, browser):
     page.close()
 
 
-@pytest.mark.parametrize("view", ["svg", "webgl"])
+@pytest.mark.parametrize("view", ["canvas", "webgl"])
 def test_hand_tool_rotates_instead_of_dragging_a_node(tmp_path, browser, view):
     def drag(locked, on_node):
         page, errors = open_figure(browser, tmp_path, view)
@@ -133,3 +139,12 @@ def test_hand_tool_rotates_instead_of_dragging_a_node(tmp_path, browser, view):
 
     assert differing(drag(True, True), drag(True, False)) < 0.001  # both only rotate
     assert differing(drag(False, True), drag(True, True)) > 0.001  # unlocked moves the node
+
+
+def test_svg_view_is_a_still_picture(tmp_path, browser):
+    page, errors = open_figure(browser, tmp_path, "svg")
+    assert page.locator(".gsp-stage, .gsp-bar, canvas").count() == 0
+    assert page.locator("g.gsp-scene-g circle").count() == 4
+    assert page.locator("g.gsp-legend").count() == 1
+    assert not errors
+    page.close()

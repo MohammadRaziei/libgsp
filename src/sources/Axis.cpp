@@ -24,7 +24,7 @@ namespace gsp {
 
 namespace {
 
-const std::string kDefaultView = SvgRenderer::kKey;
+const std::string kDefaultView;  // empty: chosen by what the axis holds, see resolveView
 
 struct Snapshot {
     AxisSpec spec;
@@ -51,18 +51,28 @@ bool supported(const RendererCaps& caps, const Primitive& p) {
     return caps.supports(k);
 }
 
+bool onlyGraphs(const std::vector<Plot>& plots) {
+    return !plots.empty() && std::all_of(plots.begin(), plots.end(), [](const auto& p) {
+        return std::string(p.typeName()) == "graph";
+    });
+}
+
+// without setView: an axis of graphs is interactive (WebGL, or a 2D canvas in the browser), anything else is SVG
+std::string resolveView(const std::string& view, const std::vector<Plot>& plots) {
+    if (!view.empty()) return view;
+    return onlyGraphs(plots) ? WebGLRenderer::kKey : SvgRenderer::kKey;
+}
+
 // Plots -> model for `view`. Primitives the renderer cannot draw are dropped and reported, never fatal.
 Built buildModel(const Snapshot& s, const std::string& requested_view, const RenderContext& ctx) {
     Built b;
-    b.view_used = requested_view;
+    b.view_used = resolveView(requested_view, s.plots);
     b.renderer = ViewRegistry::global().get(b.view_used);
     const RendererCaps caps = b.renderer->caps();
     b.model.spec = s.spec;
 
     // an axis that holds only graphs looks bare unless the caller chose otherwise
-    const bool only_graphs = !s.plots.empty() && std::all_of(s.plots.begin(), s.plots.end(), [](const auto& p) {
-        return std::string(p.typeName()) == "graph";
-    });
+    const bool only_graphs = onlyGraphs(s.plots);
     if (only_graphs && !s.grid_set) b.model.spec.grid = b.model.spec.frame = false;
     if (only_graphs && !s.aspect_set) b.model.spec.equalAspect = true;
 
@@ -358,7 +368,7 @@ Axis& Axis::setView(const std::string& key) {
 
 std::string Axis::view() const {
     std::lock_guard<std::mutex> g(_impl->m);
-    return _impl->view;
+    return resolveView(_impl->view, _impl->plots);
 }
 
 Axis& Axis::setIsolation(Isolation mode) {

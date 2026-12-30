@@ -769,6 +769,8 @@ UTEST(GraphPlotTest, RendersInSvg2DWithoutWarningsAndWithTooltips) {
     Axis ax;
     GraphPlot gp = ax.graph(g.graph, g.signal);
     gp.setTooltip([](uint32_t i, double v, const std::string&) { return "n" + std::to_string(i) + "=" + std::to_string(int(v * 100)); });
+    EXPECT_EQ(ax.view(), "webgl");  // an axis of graphs, without setView
+    ax.setView("svg");
     const Fragment f = ax.render(RenderContext{});
     EXPECT_TRUE(f.warnings.empty());
     EXPECT_EQ(countOf(f.html, "<circle"), 8u);  // 4 nodes + 4 stem tips
@@ -803,10 +805,11 @@ UTEST(SceneViewsTest, GraphAxisRendersInEveryView) {
         const Fragment f = ax.render(RenderContext{});
         EXPECT_TRUE_MSG(f.warnings.empty(), message(key).c_str());
         EXPECT_TRUE_MSG(contains(f.html, "gsp-scene"), message(key).c_str());
-        EXPECT_TRUE_MSG(contains(f.html, "application/json"), message(key).c_str());
         bool has_js = false;
         for (const auto& a : f.assets) has_js = has_js || a.key == "gsp.js";
-        EXPECT_TRUE_MSG(has_js, message(key).c_str());
+        // svg is a still picture, webgl carries the scene and the viewer
+        EXPECT_TRUE_MSG(contains(f.html, "application/json") == (std::string(key) == "webgl"), message(key).c_str());
+        EXPECT_TRUE_MSG(has_js == (std::string(key) == "webgl"), message(key).c_str());
     }
 }
 
@@ -949,7 +952,7 @@ UTEST(GraphPlotChannels, NodeColorBringsItsColorbarAndEdgesGetWidths) {
         ax.setView(view);
         const auto f = ax.render(RenderContext{});
         EXPECT_TRUE_MSG(f.warnings.empty(), message(view).c_str());
-        EXPECT_TRUE_MSG(contains(f.html, "\"barMin\":2"), message(view).c_str());
+        if (std::string(view) == "webgl") EXPECT_TRUE_MSG(contains(f.html, "\"barMin\":2"), message(view).c_str());
     }
 }
 

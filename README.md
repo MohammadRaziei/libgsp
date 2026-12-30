@@ -43,7 +43,7 @@ It has a **C++17 core**, **Python** bindings and a **JavaScript (WebGL)** viewer
 - 🧭 **Paths and graph operations** → BFS, Dijkstra and A* (`libgsp/algorithms/Paths.h`; edge weights are read as costs), geometry of point sets (`libgsp/geometry/`: 2D/3D convex hull with area and volume, bounding box, 2D Delaunay triangulation), in-place `transformWeights` / `filterEdges` and `inducedSubgraph` (`libgsp/GraphOps.h`).  
 - 🏗️ **Large-scale graph ready** → optimized for real-world big graphs.  
 - 🌍 **Multi-language** → C++ core, Python bindings and a JavaScript (WebGL) viewer.  
-- 🖼️ **Innovative visualization** → 2D (SVG) and 3D (WebGL) graph rendering, with no third-party JavaScript library.  
+- 🖼️ **Innovative visualization** → interactive graph views (WebGL, or a 2D canvas without it) and still SVG pictures, with no third-party JavaScript library.  
 - 📥 **Data import from Gephi** → easy integration with graph datasets and visual models.
 
 <details>

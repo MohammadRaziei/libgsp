@@ -316,7 +316,7 @@ std::string svgBody(const AxisModel& model) {
                escapeHtml(color) + ";font-size:" + num(size) + "px;pointer-events:none\">" + escapeHtml(t) + "</text>\n";
     };
 
-    // shaded balls, one radial gradient per colour (the same tones as toSvg in gsp.js)
+    // shaded balls, one radial gradient per colour (the same tones as paint in gsp.js)
     std::map<std::string, std::string> balls;
     auto ball = [&](const std::string& hex) {
         std::string id = "gsp-ball-" + hex.substr(1);
