@@ -211,10 +211,13 @@
         if (h > 0) addCone(q, tip, 0.43 * h, line.c, line.o != null ? line.o : 1);
       }
       var w = plus(q, p, -1);
-      var cuts = world ? 1 : PIECES;  // pieces are only needed for depth sorting
+      // ponytail: a flat graph without stems draws whole edges under the balls (as Scene.cpp does). Pieces (16x more
+      // SVG elements) are only for depth sorting with stems or in 3D; a huge 3D graph still needs the WebGL view.
+      var flat = d.planar && !d.stems.length, cuts = world || flat ? 1 : PIECES;
       for (var i = 0; i < cuts; i++) {
         var a = map(plus(p, w, i / cuts)), b = map(plus(p, w, (i + 1) / cuts));
-        items.push({ z: (a[2] + b[2]) / 2, s: [{ k: 'line', a: a, b: b, c: line.c, w: line.w * (a[3] + b[3]) / 2, o: line.o }] });
+        var z = flat && !world ? -Number.MAX_VALUE : (a[2] + b[2]) / 2;
+        items.push({ z: z, s: [{ k: 'line', a: a, b: b, c: line.c, w: line.w * (a[3] + b[3]) / 2, o: line.o }] });
       }
     }
     var thin = Math.max(0.25, Math.min(1, Math.sqrt(200 / Math.max(1, d.edges.length))));  // many edges: translucent
