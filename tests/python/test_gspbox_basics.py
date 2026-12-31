@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from libgsp import filters, generators, spectral
@@ -11,6 +10,7 @@ def test_graphs():
 
 
 def test_operators():
+    np = pytest.importorskip("numpy")
     g = generators.Path(6).build()
     f = filters.GraphFilter(g.laplacian(), filters.Simoncelli())
     atoms = filters.localize(f, [2, 4])
