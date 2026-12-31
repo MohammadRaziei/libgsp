@@ -3,7 +3,19 @@
 (function () {
   var KEY = 'gsp-theme', ORDER = ['auto', 'light', 'dark'], NAMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
   var root = document.documentElement, made = root.getAttribute('data-theme') || 'auto', choice = null, button = null;
-  try { choice = localStorage.getItem(KEY); } catch (e) { /* no storage: the choice lasts until reload */ }
+  var shared = location.protocol !== 'file:';  // saved pages may each get a storage of their own
+  try { choice = localStorage.getItem(KEY); } catch (e) { shared = false; }
+  // without a shared storage the choice travels in the links between the pages
+  var carried = /^#theme=(auto|light|dark)$/.exec(location.hash);
+  if (carried) {
+    choice = carried[1];
+    try { localStorage.setItem(KEY, choice); } catch (e) { /* see above */ }
+    try { history.replaceState(null, '', location.href.split('#')[0]); } catch (e) { /* the hash stays */ }
+  }
+  document.addEventListener('click', function (e) {
+    var link = !shared && choice && e.target.closest && e.target.closest('a[href]');
+    if (link) link.hash = 'theme=' + choice;
+  }, true);
   if (ORDER.indexOf(choice) < 0) choice = null;
 
   function set(el) {
