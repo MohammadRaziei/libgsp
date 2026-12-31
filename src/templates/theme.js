@@ -39,6 +39,18 @@
     apply(root);
     if (button) label();
   });
+  // The previews of the figure manager are told directly: not every browser lets frames share the storage
+  // (pages opened from files, blocked storage).
+  function tell(frame) {
+    if (choice && frame.contentWindow) frame.contentWindow.postMessage({ gspTheme: choice }, '*');
+  }
+  document.addEventListener('load', function (e) { if (e.target.tagName === 'IFRAME') tell(e.target); }, true);
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || window.parent === window || !e.data || ORDER.indexOf(e.data.gspTheme) < 0) return;
+    choice = e.data.gspTheme;
+    apply(root);
+    if (button) label();
+  });
   // axes parsed later, or replaced by a live update
   new MutationObserver(function (records) {
     if (choice) records.forEach(function (r) { r.addedNodes.forEach(apply); });
@@ -63,6 +75,7 @@
       try { localStorage.setItem(KEY, choice); } catch (e) { /* see above */ }
       apply(root);
       label();
+      [].forEach.call(document.querySelectorAll('iframe'), tell);
     };
     label();
     (slot || document.body).appendChild(button);
