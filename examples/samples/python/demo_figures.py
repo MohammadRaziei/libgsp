@@ -1,6 +1,6 @@
 """Two figures that show the panel of the figure pages: line and stem plots, and a graph in SVG and in WebGL.
 
-    cmake --build build --target demo_figures        # serves on http://127.0.0.1:8080 until Ctrl+C
+    python demo_figures.py                           # serves on http://127.0.0.1:8080 until Ctrl+C
     python demo_figures.py --port 8085
     python demo_figures.py --save out/               # writes signals.html and graphs.html instead
 """
