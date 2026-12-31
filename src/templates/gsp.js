@@ -728,11 +728,12 @@
     var d = JSON.parse(root.querySelector('script[type="application/json"]').textContent);
     if (d.kind === 'plot2d') { mount2d(root, d); return; }
     var stage = root.querySelector('.gsp-stage');
+    var still = root.getAttribute('data-mode') === 'svg';  // the C++ picture stays; nothing is drawn or moved here
     var cam = { az: d.az, el: d.el };
     root.gspCam = cam;  // a live update carries it over to the new element
     var home = JSON.stringify([d.nodes, d.edges, d.stems]);
     function restore() { changed(); var h = JSON.parse(home); d.nodes = h[0]; d.edges = h[1]; d.stems = h[2]; d.pinned = d.hover = null; }
-    stage.style.userSelect = 'none';  // dragging rotates; it must not select the labels
+    if (!still) stage.style.userSelect = 'none';  // dragging rotates; it must not select the labels
     fit(d, cam);
     if (root.gspKeep) { cam.az = root.gspKeep.az; cam.el = root.gspKeep.el; fit(d, cam); cam.zoom = root.gspKeep.zoom; }
 
@@ -822,7 +823,7 @@
       { cap: 'camera', icon: 'reset', title: 'Reset camera, zoom and node positions', run: function () { restore(); view(d.az, d.el); } },
       { cap: 'save', icon: 'save', title: 'Save PNG', run: saveFile }
     ];
-    if (ui.toolbar !== 'off') {
+    if (ui.toolbar !== 'off' && !still) {
       var bar = document.createElement('div');
       bar.className = 'gsp-bar';
       bar.style.cssText = 'display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;font:12px system-ui,sans-serif;padding:4px';
@@ -843,14 +844,14 @@
     var note = document.createElement('span');
     note.style.cssText = 'position:absolute;left:8px;bottom:6px;z-index:2;font:12px system-ui,sans-serif;opacity:.7';
     stage.appendChild(note);
-    legend(root, stage, ui, function (hidden) { d.hidden = hidden; changed(); render(); }, 'top-right');
+    if (!still) legend(root, stage, ui, function (hidden) { d.hidden = hidden; changed(); render(); }, 'top-right');
 
     function local(e) {  // pointer position in the 800 x 500 drawing
-      var r = box.getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
+      var r = (box || stage.querySelector('svg')).getBoundingClientRect(), k = Math.min(r.width / W, r.height / H);
       return [(e.clientX - r.left - (r.width - W * k) / 2) / k, (e.clientY - r.top - (r.height - H * k) / 2) / k];
     }
     function pick(p) {  // the topmost node under the pointer, else null
-      if (gl) {  // there is no projected list: project the nodes on demand
+      if (gl || still) {  // there is no projected list: project the nodes on demand
         var best = null, depth = -Infinity;
         d.nodes.forEach(function (n, id) {
           if (d.hidden && d.hidden[n.l]) return;
@@ -917,6 +918,19 @@
       }
       if (edge) return { title: 'edge', rows: [[edge[5] ? 'from' : 'between', nodeName(edge[3])], [edge[5] ? 'to' : 'and', nodeName(edge[4])]] };
       return null;
+    }
+
+    if (still) {  // hover (or tap) a node or an edge to read its values
+      var seen = null;
+      var tell = function (e) {
+        var p = local(e), id = pick(p), edge = id == null ? pickEdge(p) : null, what = id != null ? id : edge;
+        stage.style.cursor = what != null ? 'pointer' : '';
+        if (what === seen) return;
+        seen = what; selected(root, describe(id, edge));
+      };
+      stage.addEventListener('pointermove', tell);
+      stage.addEventListener('pointerdown', tell);
+      return;
     }
 
     var drag = null;

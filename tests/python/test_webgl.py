@@ -141,10 +141,22 @@ def test_hand_tool_rotates_instead_of_dragging_a_node(tmp_path, browser, view):
     assert differing(drag(False, True), drag(True, True)) > 0.001  # unlocked moves the node
 
 
-def test_svg_view_is_a_still_picture(tmp_path, browser):
+def test_svg_view_is_still_but_tells_what_is_under_the_pointer(tmp_path, browser):
     page, errors = open_figure(browser, tmp_path, "svg")
-    assert page.locator(".gsp-stage, .gsp-bar, canvas").count() == 0
+    assert page.locator(".gsp-bar, canvas").count() == 0
+    assert page.locator(".gsp-tools").is_hidden()
     assert page.locator("g.gsp-scene-g circle").count() == 4
     assert page.locator("g.gsp-legend").count() == 1
+    picture = page.locator(".gsp-stage svg").inner_html()
+    for circle in page.locator("g.gsp-scene-g circle").all():
+        box = circle.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        status = page.locator(".gsp-status").inner_text()
+        assert "degree" in status and circle.locator("title").text_content() in status
+    page.mouse.down()
+    page.mouse.move(10, 10, steps=4)
+    page.mouse.up()
+    page.mouse.wheel(0, -200)
+    assert page.locator(".gsp-stage svg").inner_html() == picture  # nothing moves
     assert not errors
     page.close()

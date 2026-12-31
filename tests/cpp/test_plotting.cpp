@@ -807,9 +807,9 @@ UTEST(SceneViewsTest, GraphAxisRendersInEveryView) {
         EXPECT_TRUE_MSG(contains(f.html, "gsp-scene"), message(key).c_str());
         bool has_js = false;
         for (const auto& a : f.assets) has_js = has_js || a.key == "gsp.js";
-        // svg is a still picture, webgl carries the scene and the viewer
-        EXPECT_TRUE_MSG(contains(f.html, "application/json") == (std::string(key) == "webgl"), message(key).c_str());
-        EXPECT_TRUE_MSG(has_js == (std::string(key) == "webgl"), message(key).c_str());
+        // both carry the scene: svg shows the C++ picture and reads values from it, webgl draws it
+        EXPECT_TRUE_MSG(contains(f.html, "application/json"), message(key).c_str());
+        EXPECT_TRUE_MSG(has_js, message(key).c_str());
     }
 }
 

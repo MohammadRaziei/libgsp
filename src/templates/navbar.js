@@ -42,7 +42,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var tools = make('div', nav, 'gsp-row gsp-tools');
   var status = make('div', document.body, 'gsp-status');
   status.setAttribute('aria-live', 'polite');
-  var hint = 'Click a node, edge or point to see its values';
+  var hint = 'Click a node, edge or point to see its values (a still graph: hover)';
 
   function name(cell) {
     var h = cell.querySelector('.axis-header, [class*=title]');
@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function fill() {  // the buttons stand for those of the selected axis's own (hidden) toolbar
     tools.textContent = '';
     var bar = selected && selected.querySelector('.gsp-bar');
+    tools.hidden = !bar;  // no empty row for an axis without tools
     if (!bar) return;
     [].forEach.call(bar.querySelectorAll('button'), function (own) {
       var b = own.cloneNode(true);

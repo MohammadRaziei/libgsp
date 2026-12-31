@@ -5,7 +5,8 @@
 ### Changed
 - Graphs are drawn with WebGL unless `set_view("svg")` is called. A browser without WebGL draws them on a 2D canvas, with
   the same rotate, zoom and node dragging.
-- `set_view("svg")` on a graph is now a still picture (the SVG that C++ writes), without script or toolbar.
+- `set_view("svg")` on a graph is now a still picture (the SVG that C++ writes): no rotating, zooming or dragging;
+  hovering a node or an edge still shows its values in the status bar.
 - The save button of an interactive graph gives a PNG; `save_svg` gives the vector picture.
 
 ### Added
