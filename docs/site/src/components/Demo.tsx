@@ -31,25 +31,30 @@ function prepare(frame: HTMLIFrameElement) {
 export default function Demo() {
   const base = useBaseUrl('img/examples/demos/');
   return (
-    <div className="cards">
+    <div className="zigs">
       {cards.map(([page, title, text]) => (
-        <article key={page} className={page === 'index' ? 'card-demo card-demo--wide' : 'card-demo'}>
-          <iframe src={`${base}${page}.html`} title={title} loading="lazy"
-            ref={(f) => { if (f?.contentDocument?.readyState === 'complete' && f.contentDocument.body?.childElementCount) prepare(f); }}
-            onLoad={(e) => prepare(e.currentTarget)} />
-          <div className="card-demo__drawer">
-            <div>
-              <strong>{title}</strong>
-              <p>{text}</p>
+        <div key={page} className="zig">
+          <article className={page === 'index' ? 'card-demo card-demo--mini' : 'card-demo'}>
+            <iframe src={`${base}${page}.html`} title={title} loading="lazy"
+              ref={(f) => { if (f?.contentDocument?.readyState === 'complete' && f.contentDocument.body?.childElementCount) prepare(f); }}
+              onLoad={(e) => prepare(e.currentTarget)} />
+            <div className="card-demo__drawer">
+              <div>
+                <strong>{title}</strong>
+              </div>
+              <a href={`${base}${page}.html`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${title}`} title="Open in a new tab">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M7 17 17 7M9 7h8v8" />
+                </svg>
+              </a>
             </div>
-            <a href={`${base}${page}.html`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${title}`} title="Open in a new tab">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M7 17 17 7M9 7h8v8" />
-              </svg>
-            </a>
+            <span className="card-demo__hint" aria-hidden="true">+</span>
+          </article>
+          <div className="zig__text">
+            <h3>{title}</h3>
+            <p>{text}</p>
           </div>
-          <span className="card-demo__hint" aria-hidden="true">+</span>
-        </article>
+        </div>
       ))}
     </div>
   );
