@@ -64,6 +64,7 @@ std::string createHtmlIndex(const gsp::FigureManager& mgr, const IndexLinks& lin
     const size_t n = mgr.count();
     ctx.set("count", std::to_string(n));
     ctx.set("theme", std::string(gsp::toString(mgr.theme())));
+    ctx.set("view", std::string(mgr.view() == gsp::IndexView::List ? "list" : "grid"));
     ctx.set("has_figures", n > 0 ? "true" : "");
     ctx.set("is_server", mustache::data(links.is_server));
     ctx.set("href_prefix", links.prefix);
@@ -391,6 +392,17 @@ Theme FigureManager::theme() const {
     return _theme;
 }
 
+FigureManager& FigureManager::setView(IndexView v) {
+    std::lock_guard<std::mutex> g(_mtx);
+    _view = v;
+    return *this;
+}
+
+IndexView FigureManager::view() const {
+    std::lock_guard<std::mutex> g(_mtx);
+    return _view;
+}
+
 std::string FigureManager::renderFigure(size_t i, RenderContext ctx) const {
     const Figure fig = get(i);
     if (ctx.theme == Theme::Auto) ctx.theme = theme();
@@ -399,9 +411,10 @@ std::string FigureManager::renderFigure(size_t i, RenderContext ctx) const {
     return fig.render(ctx);
 }
 
-void serve(const std::vector<Figure>& figures, int port, const std::string& host, Theme theme) {
+void serve(const std::vector<Figure>& figures, int port, const std::string& host, Theme theme, IndexView view) {
     FigureManager manager("serve");
     manager.setTheme(theme);
+    manager.setView(view);
     for (const Figure& figure : figures) manager.add(figure);
     manager.serve(port, host);
 }
@@ -418,10 +431,11 @@ struct FigureServer::Impl {
     bool stopped = false;
 };
 
-FigureServer::FigureServer(const std::vector<Figure>& figures, int port, const std::string& host, Theme theme)
+FigureServer::FigureServer(const std::vector<Figure>& figures, int port, const std::string& host, Theme theme, IndexView view)
     : _impl(std::make_unique<Impl>()) {
     _impl->manager.reset(new FigureManager("serve"));
     _impl->manager->setTheme(theme);
+    _impl->manager->setView(view);
     for (const Figure& figure : figures) _impl->manager->add(figure);
     _impl->server = std::make_unique<FigureManagerServer>(_impl->manager.get());
     auto& http = _impl->server->server();

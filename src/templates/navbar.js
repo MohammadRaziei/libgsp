@@ -29,7 +29,11 @@ document.addEventListener('DOMContentLoaded', function () {
       if (layout.value) figure.classList.add(layout.value);
       window.dispatchEvent(new Event('resize'));  // legends are placed again
     };
-    var legend = make('button', menu, '', 'Legend');
+    var legend = make('button', menu);
+    legend.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" aria-hidden="true"><path d="M3 7h5M3 12h5M3 17h5M12 7h9M12 12h9M12 17h9"/></svg>';
+    legend.title = 'Show or hide the legends';
+    legend.setAttribute('aria-label', 'Legend');
     legend.type = 'button';
     legend.setAttribute('aria-pressed', 'true');
     legend.onclick = function () {

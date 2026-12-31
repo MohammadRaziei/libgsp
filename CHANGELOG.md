@@ -16,6 +16,8 @@
 - Graph learning metrics: `stationarityRatio` next to `tcer`.
 - A theme button (Auto / Light / Dark) on figure pages and the figure index; the choice is kept in the browser.
 - A panel around figures (menu row, tool row, status bar with the values of a clicked node, edge or point); `set_navbar` turns it off.
+- A redesigned figure manager page: one top bar, a grid of previews without the panel (default) or a compact list.
+- `FigureManager::setView` and `serve(..., view=)` choose grid or list for the manager page.
 - Figure pages stack their axes on narrow screens.
 - `set_theme` for figures and axes and `serve(..., theme=)` in Python; a theme argument for `gsp::serve` and `FigureServer`.
 

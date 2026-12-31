@@ -25,627 +25,110 @@
     <meta name="platform" content="{{gsp_os}}" />
 
     <style>
-        :root {
-            --primary: #0066ff;
-            --primary-light: #4d94ff;
-            --primary-dark: #0052d6;
-            --background: #ffffff;
-            --surface: #f8f9fa;
-            --surface-light: #ffffff;
-            --text-primary: #1a1a1a;
-            --text-secondary: #666666;
-            --accent: #00ccff;
-            --accent-glow: 0 0 10px rgba(0, 204, 255, 0.5);
-            --border: #e0e0e0;
-            --border-light: #f0f0f0;
-            --success: #00b894;
-            --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-            --card-shadow-hover: 0 6px 20px rgba(0, 102, 255, 0.15);
-            --transition: all 0.25s ease;
-            --neon-glow: 0 0 8px rgba(0, 102, 255, 0.4);
-        }
-
-        html[data-theme=dark] {
-            --background: #121212; --surface: #1a1a1a; --surface-light: #161616;
-            --text-primary: #e6e6e6; --text-secondary: #a3a3a3; --border: #2e2e2e; --border-light: #222222;
-            --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); color-scheme: dark;
-        }
+        :root { --bg: #f5f6f8; --card: #fff; --fg: #1a1a1a; --muted: #6b7280; --line: #dddfe4; --accent: #3b82f6; }
+        html[data-theme=dark] { --bg: #0e0e0f; --card: #161618; --fg: #e6e6e6; --muted: #9ca3af; --line: #2e2e33; color-scheme: dark; }
         @media (prefers-color-scheme: dark) {
-            html[data-theme=auto] {
-                --background: #121212; --surface: #1a1a1a; --surface-light: #161616;
-                --text-primary: #e6e6e6; --text-secondary: #a3a3a3; --border: #2e2e2e; --border-light: #222222;
-                --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); color-scheme: dark;
-            }
+            html[data-theme=auto] { --bg: #0e0e0f; --card: #161618; --fg: #e6e6e6; --muted: #9ca3af; --line: #2e2e33; color-scheme: dark; }
         }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'SF Pro Display', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: var(--background);
-            color: var(--text-primary);
-            line-height: 1.5;
-            min-height: 100vh;
-        }
-
-        /* Header Styles */
-        .app-header {
-            padding: 1.5rem 2rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            background: var(--surface-light);
-            border-bottom: 1px solid var(--border);
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-
-        .logo-container {
-            width: 75px;
-            height: 75px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .logo-container svg {
-            width: 100%;
-            height: 100%;
-        }
-
-        .brand-text h1 {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            letter-spacing: -0.5px;
-        }
-
-        .brand-text .subtitle {
-            font-size: 0.875rem;
-            color: var(--text-secondary);
-            margin-top: 0.25rem;
-        }
-
-        .view-controls {
-            display: flex;
-            gap: 0.5rem;
-            background: var(--surface);
-            padding: 0.25rem;
-            border: 1px solid var(--border);
-        }
-
-        .view-btn {
-            padding: 0.5rem 1rem;
-            background: transparent;
-            border: none;
-            color: var(--text-secondary);
-            cursor: pointer;
-            font-weight: 500;
-            transition: var(--transition);
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .view-btn.active {
-            background: var(--primary);
-            color: white;
-        }
-
-        .view-btn:hover:not(.active) {
-            background: var(--surface-light);
-            color: var(--text-primary);
-        }
-
-        /* Main Content */
-        .main-container {
-            padding: 2rem;
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-
-        .stats-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-            padding: 1rem 1.5rem;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            box-shadow: var(--card-shadow);
-        }
-
-        .figure-count {
-            font-size: 1rem;
-            color: var(--text-secondary);
-        }
-
-        .figure-count strong {
-            color: var(--primary);
-            font-size: 1.2rem;
-        }
-
-        .search-box {
-            display: flex;
-            align-items: center;
-            background: var(--surface-light);
-            padding: 0.5rem 1rem;
-            border: 1px solid var(--border);
-            transition: var(--transition);
-        }
-
-        .search-box:focus-within {
-            border-color: var(--primary);
-            box-shadow: var(--neon-glow);
-        }
-
-        .search-box input {
-            background: transparent;
-            border: none;
-            color: var(--text-primary);
-            padding: 0.5rem;
-            width: 200px;
-            outline: none;
-        }
-
-        .search-box svg {
-            width: 18px;
-            height: 18px;
-            color: var(--text-secondary);
-        }
-
-        /* Grid View */
-        .grid-view {
-            display: none;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 1.5rem;
-        }
-
-        .figure-card {
-            background: var(--surface-light);
-            overflow: hidden;
-            border: 1px solid var(--border);
-            transition: var(--transition);
-            box-shadow: var(--card-shadow);
-            position: relative;
-            cursor: pointer;
-        }
-
-        .figure-card:hover {
-            border-color: var(--primary);
-            box-shadow: var(--card-shadow-hover), var(--neon-glow);
-            transform: translateY(-2px);
-        }
-
-        .card-preview {
-            height: 400px;
-            background: var(--surface);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            position: relative;
-            border-bottom: 1px solid var(--border-light);
-        }
-
-        .card-preview iframe {
-            width: 100%;
-            height: 100%;
-            border: none;
-            pointer-events: none;
-        }
-
-        .preview-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.30);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 0;
-            transition: var(--transition);
-            backdrop-filter: blur(5px);
-        }
-
-        .figure-card:hover .preview-overlay {
-            opacity: 1;
-        }
-
-        .click-hint {
-            color: white;
-            font-weight: 600;
-            font-size: 0.9rem;
-            text-align: center;
-            padding: 0 1rem;
-        }
-
-        .card-info {
-            padding: 1.25rem;
-        }
-
-        .card-title {
-            font-weight: 600;
-            font-size: 1.1rem;
-            margin-bottom: 0.5rem;
-        }
-
-        .card-id {
-            font-size: 0.875rem;
-            color: var(--text-secondary);
-        }
-
-        /* List View (Default) - Compact Single Line */
-        .list-view {
-            display: block;
-            background: var(--surface-light);
-            border: 1px solid var(--border);
-            box-shadow: var(--card-shadow);
-        }
-
-        .list-header {
-            display: grid;
-            grid-template-columns: 80px 1fr 200px;
-            padding: 0.75rem 1.5rem;
-            background: var(--surface);
-            border-bottom: 1px solid var(--border);
-            font-weight: 600;
-            color: var(--text-secondary);
-            font-size: 0.875rem;
-        }
-
-        .list-item {
-            display: grid;
-            grid-template-columns: 80px 1fr 200px;
-            padding: 0.75rem 1.5rem;
-            border-bottom: 1px solid var(--border-light);
-            text-decoration: none;
-            color: inherit;
-            transition: var(--transition);
-            align-items: center;
-            height: 56px;
-            cursor: pointer;
-        }
-
-        .list-item:last-child {
-            border-bottom: none;
-        }
-
-        .list-item:hover {
-            background: var(--surface);
-            box-shadow: inset 0 0 0 1px var(--primary), var(--neon-glow);
-        }
-
-        .list-id {
-            font-weight: 600;
-            color: var(--primary);
-            font-size: 0.95rem;
-        }
-
-        .list-title {
-            font-weight: 500;
-            font-size: 0.95rem;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .list-link {
-            color: var(--primary);
-            font-family: 'Monaco', 'Consolas', monospace;
-            font-size: 0.85rem;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        /* Empty State */
-        .empty-state {
-            text-align: center;
-            padding: 3rem 2rem;
-            background: var(--surface-light);
-            border: 1px solid var(--border);
-            box-shadow: var(--card-shadow);
-            margin-top: 1rem;
-        }
-
-        .empty-icon {
-            width: 60px;
-            height: 60px;
-            margin: 0 auto 1rem;
-            background: var(--surface);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border: 1px solid var(--border);
-        }
-
-        .empty-icon svg {
-            width: 30px;
-            height: 30px;
-            color: var(--text-secondary);
-        }
-
-        .empty-state h3 {
-            font-size: 1.25rem;
-            margin-bottom: 0.5rem;
-            font-weight: 600;
-        }
-
-        .empty-state p {
-            color: var(--text-secondary);
-            margin-bottom: 1.5rem;
-            max-width: 400px;
-            margin-left: auto;
-            margin-right: auto;
-            font-size: 0.9rem;
-        }
-
-        .cta-button {
-            background: var(--primary);
-            color: white;
-            border: none;
-            padding: 0.6rem 1.25rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: var(--transition);
-            font-size: 0.9rem;
-        }
-
-        .cta-button:hover {
-            background: var(--primary-dark);
-            box-shadow: var(--neon-glow);
-        }
-
-        /* Status Link */
-        .status-section {
-            text-align: center;
-            margin-top: 2rem;
-            padding-top: 1.5rem;
-            border-top: 1px solid var(--border);
-        }
-
-        .status-link {
-            color: var(--text-secondary);
-            text-decoration: none;
-            font-size: 0.875rem;
-            transition: var(--transition);
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .status-link:hover {
-            color: var(--primary);
-        }
-
-        /* Responsive */
-        @media (max-width: 1024px) {
-            .grid-view {
-                grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-            }
-        }
-
-        @media (max-width: 768px) {
-            .app-header {
-                padding: 1rem;
-                flex-direction: column;
-                gap: 1rem;
-            }
-
-            .main-container {
-                padding: 1rem;
-            }
-
-            /*.stats-bar {*/
-            /*    flex-direction: column;*/
-            /*    gap: 1rem;*/
-            /*    align-items: flex-start;*/
-            /*}*/
-
-            .search-box input {
-                width: 100%;
-            }
-
-            .grid-view {
-                grid-template-columns: 1fr;
-            }
-
-            .list-header, .list-item {
-                grid-template-columns: 60px 1fr;
-                padding: 0.75rem 1rem;
-            }
-
-            .list-link {
-                display: none;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .view-controls {
-                width: 100%;
-                justify-content: center;
-            }
-
-            .list-header, .list-item {
-                grid-template-columns: 50px 1fr;
-            }
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font: 14px/1.5 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
+        header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+                 padding: 8px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+        .logo { width: 40px; height: 40px; }
+        .logo svg { width: 100%; height: 100%; }
+        h1 { font-size: 16px; font-weight: 600; }
+        .count { color: var(--muted); }
+        .search { margin-left: auto; width: 240px; }
+        .search input { flex: 1; min-width: 0; font: inherit; color: inherit; background: none; border: 0; outline: none; }
+        .search { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+        .search:focus-within { border-color: var(--accent); }
+        .search, .view-btn { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+        .view-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 32px; padding: 0 7px; cursor: pointer; }
+        .view-btn[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+        .controls { display: flex; gap: 6px; }
+        main { padding: 20px 24px; }
+        .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 16px; }
+        .figure { display: block; overflow: hidden; color: inherit; text-decoration: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+        .figure:hover, .figure:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); outline: none; }
+        .preview { position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-bottom: 1px solid var(--line); }
+        .preview iframe { position: absolute; top: 0; left: 0; width: 960px; height: 600px; border: 0; transform-origin: 0 0; pointer-events: none; }
+        .caption { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; }
+        .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .id { color: var(--muted); }
+        .figures.list { display: block; max-width: 900px; margin: 0 auto; }
+        .list .figure { border-radius: 0; margin-top: -1px; position: relative; }
+        .list .figure:hover, .list .figure:focus-visible { z-index: 1; }
+        .list .preview { display: none; }
+        .list .caption { flex-direction: row-reverse; justify-content: flex-end; }
+        .empty { max-width: 460px; margin: 48px auto; text-align: center; color: var(--muted); }
+        .empty pre { margin-top: 12px; padding: 12px; text-align: left; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+        [hidden] { display: none !important; }
+        @media (max-width: 640px) { header, main { padding-left: 12px; padding-right: 12px; } .search { order: 1; width: 100%; } .controls { margin-left: auto; } }
     </style>
 </head>
 <body>
-<!-- Default view is set to LIST (compact single line) -->
-<header class="app-header">
-    <div class="brand">
-        <div class="logo-container">
-            {{& logo_svg}}
-        </div>
-        <div class="brand-text">
-            <h1>Figure Manager</h1>
-            <div class="subtitle">Instance: <strong>{{figuremanager_name}}</strong></div>
-        </div>
-    </div>
-
-    <div class="view-controls" data-gsp-theme-slot>
-        <button id="grid-view-btn" class="view-btn">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M3 3h8v8H3V3zm0 10h8v8H3v-8zM13 3h8v8h-8V3zm0 10h8v8h-8v-8z"/>
-            </svg>
-            Grid
-        </button>
-        <button id="list-view-btn" class="view-btn active">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0 4h2v-2H3v2zm16-8h2v-2h-2v2zm0 4h2v-2h-2v2zm0 4h2v-2h-2v2zM5 21v-8h14v8H5zM5 9V5h14v4H5z"/>
-            </svg>
-            List
-        </button>
+<header>
+    <div class="logo">{{& logo_svg}}</div>
+    <h1>Figures</h1>
+    <span class="count" title="Instance: {{figuremanager_name}}">{{count}}</span>
+    <label class="search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input type="search" placeholder="Search figures" aria-label="Search figures"></label>
+    <div class="controls" data-gsp-theme-slot>
+        <button type="button" class="view-btn" data-view="grid" aria-pressed="true" title="Grid" aria-label="Grid"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+        <button type="button" class="view-btn" data-view="list" aria-pressed="false" title="List" aria-label="List"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
     </div>
 </header>
-
-<main class="main-container">
-    <div class="stats-bar">
-        <div class="figure-count">Total figures: <strong>{{count}}</strong></div>
-        <div class="search-box">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
-            </svg>
-            <input type="text" placeholder="Search figures...">
-        </div>
-    </div>
-
-    <!-- Grid View -->
-    <section id="grid-view" class="grid-view">
+<main>
+    <div class="figures" data-default-view="{{view}}">
         {{#figures}}
-        <div class="figure-card" data-figure-id="{{index1}}">
-            <div class="card-preview">
-                <iframe src="{{{href_prefix}}}{{index1}}{{{href_suffix}}}" title="Preview of {{title}}" scrolling="no"></iframe>
-                <div class="preview-overlay">
-                    <div class="click-hint">Click to view figure</div>
-                </div>
+        <a class="figure" href="{{{href_prefix}}}{{index1}}{{{href_suffix}}}">
+            <div class="preview">
+                <iframe src="{{{href_prefix}}}{{index1}}{{{href_suffix}}}#preview" title="Preview of {{title}}" loading="lazy" scrolling="no" tabindex="-1"></iframe>
             </div>
-            <div class="card-info">
-                <div class="card-title">{{title}}</div>
-                <div class="card-id">ID: {{index1}}</div>
-            </div>
-        </div>
-        {{/figures}}
-    </section>
-
-    <!-- List View (Default View) - Compact Single Line -->
-    <section id="list-view" class="list-view">
-        <div class="list-header">
-            <div>ID</div>
-            <div>Title</div>
-            <div>Link</div>
-        </div>
-        {{#figures}}
-        <a href="{{{href_prefix}}}{{index1}}{{{href_suffix}}}" class="list-item">
-            <div class="list-id">#{{index1}}</div>
-            <div class="list-title">{{title}}</div>
-            <div class="list-link">{{{href_prefix}}}{{index1}}{{{href_suffix}}}</div>
+            <div class="caption"><span class="title">{{title}}</span><span class="id">#{{index1}}</span></div>
         </a>
         {{/figures}}
-    </section>
-
+    </div>
     {{^has_figures}}
-    <div class="empty-state">
-        <div class="empty-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4.86 8.86l-3 3.87L9 13.14 6 17h12l-3.86-5.14z"/>
-            </svg>
-        </div>
-        <h3>No Figures Yet</h3>
-        <p>Create your first figure by using the API or uploading data to get started with visualization.</p>
-        <button class="cta-button">Create New Figure</button>
+    <div class="empty">
+        <p>No figures yet.</p>
+        <pre>figure = plot.Figure("My figure")
+figure.subplot(0).line([0, 1, 2], [0, 1, 0])
+plot.serve([figure])</pre>
     </div>
     {{/has_figures}}
-
-    {{#is_server}}
-    <div class="status-section">
-        <a href="/status" class="status-link">
-            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
-            </svg>
-            System Status: <code>/status</code>
-        </a>
-    </div>
-    {{/is_server}}
 </main>
-
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const gridViewBtn = document.getElementById('grid-view-btn');
-        const listViewBtn = document.getElementById('list-view-btn');
-        const gridView = document.getElementById('grid-view');
-        const listView = document.getElementById('list-view');
+    document.addEventListener('DOMContentLoaded', function () {
+        var list = document.querySelector('.figures'), buttons = document.querySelectorAll('[data-view]');
+        var previews = [].slice.call(document.querySelectorAll('.preview'));
 
-        // Default view is set to LIST in CSS
-
-        gridViewBtn.addEventListener('click', function() {
-            gridViewBtn.classList.add('active');
-            listViewBtn.classList.remove('active');
-            gridView.style.display = 'grid';
-            listView.style.display = 'none';
-        });
-
-        listViewBtn.addEventListener('click', function() {
-            listViewBtn.classList.add('active');
-            gridViewBtn.classList.remove('active');
-            listView.style.display = 'block';
-            gridView.style.display = 'none';
-        });
-
-        // Add click handlers for grid cards
-        const gridCards = document.querySelectorAll('.figure-card');
-        gridCards.forEach(card => {
-            card.addEventListener('click', function() {
-                const figureId = this.getAttribute('data-figure-id');
-                window.location.href = `{{{href_prefix}}}${figureId}{{{href_suffix}}}`;
+        function fit() {  // a preview is the page at 960 x 600, scaled into its card
+            previews.forEach(function (p) {
+                if (p.clientWidth) p.firstElementChild.style.transform = 'scale(' + p.clientWidth / 960 + ')';
+            });
+        }
+        function view(name) {
+            list.classList.toggle('list', name === 'list');
+            buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === name)); });
+            fit();
+        }
+        buttons.forEach(function (b) {
+            b.addEventListener('click', function () {
+                view(b.getAttribute('data-view'));
+                try { localStorage.setItem('gsp-view', b.getAttribute('data-view')); } catch (e) { /* not kept */ }
             });
         });
+        var saved = null;
+        try { saved = localStorage.getItem('gsp-view'); } catch (e) { /* default */ }
+        view(saved || list.getAttribute('data-default-view'));
+        window.addEventListener('resize', fit);
 
-        // Search functionality
-        const searchInput = document.querySelector('.search-box input');
-        searchInput.addEventListener('input', function() {
-            const searchTerm = this.value.toLowerCase();
-            const cards = document.querySelectorAll('.figure-card');
-            const listItems = document.querySelectorAll('.list-item');
-
-            cards.forEach(card => {
-                const title = card.querySelector('.card-title').textContent.toLowerCase();
-                const id = card.querySelector('.card-id').textContent.toLowerCase();
-
-                if (title.includes(searchTerm) || id.includes(searchTerm)) {
-                    card.style.display = 'block';
-                } else {
-                    card.style.display = 'none';
-                }
+        document.querySelector('.search input').addEventListener('input', function () {
+            var term = this.value.toLowerCase();
+            list.querySelectorAll('.figure').forEach(function (a) {
+                a.hidden = a.querySelector('.caption').textContent.toLowerCase().indexOf(term) < 0;
             });
-
-            listItems.forEach(item => {
-                const title = item.querySelector('.list-title').textContent.toLowerCase();
-                const id = item.querySelector('.list-id').textContent.toLowerCase();
-
-                if (title.includes(searchTerm) || id.includes(searchTerm)) {
-                    item.style.display = 'grid';
-                } else {
-                    item.style.display = 'none';
-                }
-            });
+            fit();
         });
     });
 </script>

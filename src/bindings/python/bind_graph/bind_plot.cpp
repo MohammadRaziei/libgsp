@@ -240,14 +240,16 @@ void bind_plots(nb::module_& m) {
         .def("save_dir", &gsp::FigureManager::saveDir, "dir"_a);
 
     m.def("serve", [](const std::vector<gsp::Figure>& figures, int port, const std::string& host, bool block,
-                   const std::string& theme) -> nb::object {
+                   const std::string& theme, const std::string& view) -> nb::object {
         const gsp::Theme t = theme_of(theme);
+        if (view != "grid" && view != "list") throw std::invalid_argument("view must be 'grid' or 'list', not '" + view + "'");
+        const gsp::IndexView v = view == "list" ? gsp::IndexView::List : gsp::IndexView::Grid;
         if (block) {
             nb::gil_scoped_release release;
-            gsp::serve(figures, port, host, t);
+            gsp::serve(figures, port, host, t, v);
             return nb::none();
         }
-        return nb::cast(new gsp::FigureServer(figures, port, host, t), nb::rv_policy::take_ownership);
-    }, "figures"_a, "port"_a = 8080, "host"_a = "127.0.0.1", "block"_a = true, "theme"_a = "auto",
+        return nb::cast(new gsp::FigureServer(figures, port, host, t, v), nb::rv_policy::take_ownership);
+    }, "figures"_a, "port"_a = 8080, "host"_a = "127.0.0.1", "block"_a = true, "theme"_a = "auto", "view"_a = "grid",
        "Serve the figures; open pages follow their changes. block=True waits for Ctrl+C, else a FigureServer is returned.");
 }

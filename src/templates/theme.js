@@ -18,9 +18,27 @@
     if (node.hasAttribute('data-theme')) set(node);
     node.querySelectorAll('[data-theme]').forEach(set);
   }
-  function label() { button.textContent = 'Theme: ' + NAMES[choice || made]; }
+  var ICONS = {  // half-filled circle, sun, moon
+    auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
+    dark: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'
+  };
+  function label() {
+    var now = choice || made;
+    button.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" aria-hidden="true">' + ICONS[now] + '</svg>';
+    button.title = 'Theme: ' + NAMES[now] + ' (click to change)';
+    button.setAttribute('aria-label', 'Theme: ' + NAMES[now]);
+  }
 
   apply(root);
+  // chosen in another page of the same site: the previews of the figure manager follow it
+  window.addEventListener('storage', function (e) {
+    if (e.key !== KEY) return;
+    choice = e.newValue;
+    apply(root);
+    if (button) label();
+  });
   // axes parsed later, or replaced by a live update
   new MutationObserver(function (records) {
     if (choice) records.forEach(function (r) { r.addedNodes.forEach(apply); });
@@ -38,7 +56,6 @@
     button = document.createElement('button');
     button.type = 'button';
     button.className = slot ? 'view-btn gsp-theme-btn' : 'gsp-theme-btn';
-    button.title = 'Change the theme';
     if (!slot) button.style.cssText = 'position:fixed;top:12px;right:16px;z-index:10;font:12px system-ui,sans-serif;' +
       'padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:var(--head-bg);color:var(--fg);cursor:pointer';
     button.onclick = function () {

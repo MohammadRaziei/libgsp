@@ -20,16 +20,19 @@
 
 namespace gsp {
 
+// How the index page lists the figures until the person chooses the other way in the browser.
+enum class IndexView { Grid, List };
+
 // Serve `figures` and block until Ctrl+C (SIGINT/SIGTERM), without touching any named manager.
 GSP_API void serve(const std::vector<Figure>& figures, int port = 8080, const std::string& host = "127.0.0.1",
-                   Theme theme = Theme::Auto);
+                   Theme theme = Theme::Auto, IndexView view = IndexView::Grid);
 
 // A server that runs in the background, so the program can go on changing the figures: open pages follow the
 // changes by themselves (over a WebSocket). port 0 takes a free one. The destructor stops it.
 class GSP_API FigureServer {
    public:
     explicit FigureServer(const std::vector<Figure>& figures, int port = 8080, const std::string& host = "127.0.0.1",
-                          Theme theme = Theme::Auto);
+                          Theme theme = Theme::Auto, IndexView view = IndexView::Grid);
     ~FigureServer();
     FigureServer(const FigureServer&) = delete;
     FigureServer& operator=(const FigureServer&) = delete;
@@ -67,6 +70,8 @@ class GSP_API FigureManager {
     // Theme for the index page and every figure that does not choose its own.
     FigureManager& setTheme(Theme t);
     Theme theme() const;
+    FigureManager& setView(IndexView v);
+    IndexView view() const;
 
     // --- rendering ---
     FigureManager& useRender(RenderMiddleware mw);  // onion middleware applied to every axis fragment
@@ -87,7 +92,7 @@ class GSP_API FigureManager {
 
    private:
     friend class FigureServer;
-    friend GSP_API void serve(const std::vector<Figure>&, int, const std::string&, Theme);
+    friend GSP_API void serve(const std::vector<Figure>&, int, const std::string&, Theme, IndexView);
 
     explicit FigureManager(const std::string& name);
     void writeSite(const std::string& dir, const std::string& index_name, const std::string& figure_prefix);
@@ -96,6 +101,7 @@ class GSP_API FigureManager {
     std::vector<Figure> _figures;
     std::string _name;
     Theme _theme = Theme::Auto;
+    IndexView _view = IndexView::Grid;
     RenderPipeline _pipeline;
     AssetRegistry _assets;
     gsp::logging::Logger _logger;

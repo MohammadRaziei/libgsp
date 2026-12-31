@@ -1085,3 +1085,14 @@ UTEST(Figure, NavbarCanBeTurnedOff) {
     fig.setNavbar(false);
     EXPECT_FALSE(contains(fig.render(), "id=\"gsp-nav\""));
 }
+
+UTEST(FigureManagerTest, IndexViewCanBeSetInCode) {
+    const auto dir = tempDir("view");
+    FigureManager& mgr = FigureManager::instance("test_view");
+    mgr.figure("One").subplot(0).scatter({0, 1}, {0, 1});
+    mgr.saveDir((dir / "grid").string());
+    EXPECT_TRUE(contains(slurp(dir / "grid" / "index.html"), "data-default-view=\"grid\""));
+    mgr.setView(IndexView::List);
+    mgr.saveDir((dir / "list").string());
+    EXPECT_TRUE(contains(slurp(dir / "list" / "index.html"), "data-default-view=\"list\""));
+}
