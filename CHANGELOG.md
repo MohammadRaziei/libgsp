@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-31
 
 - Graph generator `Iran`: the map as a mesh, or as string art (`setStringArt`).
 
