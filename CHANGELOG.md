@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Pages embedded in another page report their theme to it (`gspThemeChanged`); the documentation site and its demos now switch together.
+- `FigureManager.set_view` in Python.
+
 ## [0.2.0] - 2026-12-31
 
 - Graph generator `Iran`: the map as a mesh, or as string art (`setStringArt`).

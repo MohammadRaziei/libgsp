@@ -60,8 +60,10 @@
   window.addEventListener('message', function (e) {
     if (e.source !== window.parent || window.parent === window || !e.data || ORDER.indexOf(e.data.gspTheme) < 0) return;
     choice = e.data.gspTheme;
+    try { localStorage.setItem(KEY, choice); } catch (err) { /* see above */ }  // pages opened from here match
     apply(root);
     if (button) label();
+    [].forEach.call(document.querySelectorAll('iframe'), tell);
   });
   // axes parsed later, or replaced by a live update
   new MutationObserver(function (records) {
@@ -88,6 +90,8 @@
       apply(root);
       label();
       [].forEach.call(document.querySelectorAll('iframe'), tell);
+      // a page that embeds this one can follow: it gets {gspThemeChanged: 'auto' | 'light' | 'dark'}
+      if (window.parent !== window) window.parent.postMessage({ gspThemeChanged: choice }, '*');
     };
     label();
     (slot || document.body).appendChild(button);

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, {useCallback, useEffect, useRef} from 'react';
+import {useColorMode} from '@docusaurus/theme-common';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 
 /** A portfolio of the pages gsp.plot.FigureManager saved (examples/demos): every card is a live iframe. */
@@ -29,10 +30,45 @@ function prepare(frame: HTMLIFrameElement) {
   win.addEventListener('wheel', (e) => { if (!e.ctrlKey) e.stopPropagation(); }, {capture: true});
 }
 
+/**
+ * One theme for the site and the pages in the cards, both ways. The site's switch tells every frame; the switch of a page
+ * in a card (the figure manager) reports back and the site follows. `auto` there means the system's theme.
+ */
+function useThemeSync() {
+  const {colorMode, setColorMode} = useColorMode();
+  const ref = useRef<HTMLDivElement>(null);
+  const auto = useRef(false);
+  const system = () => (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+  const tell = useCallback((frame: HTMLIFrameElement) => {
+    const theme = auto.current && colorMode === system() ? 'auto' : colorMode;
+    frame.contentWindow?.postMessage({gspTheme: theme}, '*');
+  }, [colorMode]);
+  const tellAll = useCallback(() => ref.current?.querySelectorAll('iframe').forEach(tell), [tell]);
+
+  useEffect(() => {
+    tellAll();
+    const listen = (e: MessageEvent) => {
+      const theme = e.data?.gspThemeChanged;
+      const frames = Array.from(ref.current?.querySelectorAll('iframe') ?? []);
+      if (!['auto', 'light', 'dark'].includes(theme) || !frames.some((f) => f.contentWindow === e.source)) return;
+      auto.current = theme === 'auto';
+      const mode = theme === 'auto' ? system() : theme;
+      if (mode === colorMode) tellAll();  // the site does not change, the other cards still may
+      else setColorMode(mode);
+    };
+    window.addEventListener('message', listen);
+    return () => window.removeEventListener('message', listen);
+  }, [colorMode, setColorMode, tellAll]);
+
+  return {ref, tell};
+}
+
 export default function Demo() {
   const base = useBaseUrl('img/examples/demos/');
+  const root = useThemeSync();
   return (
-    <div className="zigs">
+    <div className="zigs" ref={root.ref}>
       {rows.map((row) => (
         <div key={row.tag} className="zig">
           <div className="zig__figures">
@@ -40,7 +76,7 @@ export default function Demo() {
               <article key={page} className={page === 'index' ? 'card-demo card-demo--mini' : 'card-demo'}>
             <iframe src={`${base}${page}.html`} title={title} loading="lazy"
               ref={(f) => { if (f?.contentDocument?.readyState === 'complete' && f.contentDocument.body?.childElementCount) prepare(f); }}
-              onLoad={(e) => prepare(e.currentTarget)} />
+              onLoad={(e) => { prepare(e.currentTarget); root.tell(e.currentTarget); }} />
             <div className="card-demo__drawer">
               <div>
                 <strong>{title}</strong>

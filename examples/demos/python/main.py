@@ -4,6 +4,7 @@ import libgsp as gsp
 
 Style = gsp.plot.SignalStyle
 pages = gsp.plot.FigureManager.instance("demos")
+pages.set_view("list")
 
 
 def graph_page(title, g, signal=None, style=Style.AUTO):

@@ -237,7 +237,11 @@ void bind_plots(nb::module_& m) {
         .def("add", &gsp::FigureManager::add, "figure"_a)
         .def("count", &gsp::FigureManager::count)
         .def("save", &gsp::FigureManager::save, "path"_a)
-        .def("save_dir", &gsp::FigureManager::saveDir, "dir"_a);
+        .def("save_dir", &gsp::FigureManager::saveDir, "dir"_a)
+        .def("set_view", [](gsp::FigureManager& m, const std::string& view) -> gsp::FigureManager& {
+                 if (view != "grid" && view != "list") throw std::invalid_argument("view must be 'grid' or 'list', not '" + view + "'");
+                 return m.setView(view == "list" ? gsp::IndexView::List : gsp::IndexView::Grid);
+             }, "view"_a, nb::rv_policy::reference, "How the index page lists the figures: 'grid' or 'list'.");
 
     m.def("serve", [](const std::vector<gsp::Figure>& figures, int port, const std::string& host, bool block,
                    const std::string& theme, const std::string& view) -> nb::object {

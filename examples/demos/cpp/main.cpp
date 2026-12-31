@@ -16,6 +16,7 @@
 
 int main() {
     auto& pages = gsp::FigureManager::instance("demos");
+    pages.setView(gsp::IndexView::List);
 
     const auto sensor = gsp::graphs::Sensor(100).build();
     const Eigen::VectorXd rank = gsp::PageRank(sensor).run().array() - 0.01;  // PageRank minus its mean
