@@ -5,6 +5,7 @@
 
 #include "conftest.hpp"
 #include "libgsp/GraphOps.h"
+#include "libgsp/algorithms/Paths.h"
 #include "libgsp/filters/Filters.h"
 #include "libgsp/filters/GraphFilter.h"
 #include "libgsp/graphs/Generators.h"
@@ -81,4 +82,16 @@ UTEST(GspboxBasics, ModulateLocalizeEigenmaps) {
         EXPECT_GT(lambda, 1e-8);
         EXPECT_NEAR((L * v - lambda * d.cwiseProduct(v)).norm(), 0.0, 1e-10);
     }
+}
+
+UTEST(GspboxBasics, IranIsConnectedAndInPlace) {
+    for (const bool art : {false, true}) {
+        const auto g = gsp::graphs::Iran(150).setStringArt(art).build();
+        EXPECT_EQ(g.numNodes(), 150u);
+        EXPECT_GT(g.edges().size(), 150u);  // more than the outline
+        for (const double distance : gsp::algorithms::bfs(g, 0).distance) EXPECT_LT(distance, 150.0);
+        EXPECT_GT(g.coords().col(1).minCoeff(), 24.9);
+        EXPECT_LT(g.coords().col(1).maxCoeff(), 39.9);
+    }
+    EXPECT_EXCEPTION(gsp::graphs::Iran(10), std::invalid_argument);
 }

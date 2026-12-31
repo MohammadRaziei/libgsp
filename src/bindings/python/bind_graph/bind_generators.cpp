@@ -138,6 +138,8 @@ void bind_generators(nb::module_& m) {
     spiral.def("set_turns", &gg::Spiral::setTurns, "turns"_a, nb::rv_policy::reference_internal)
         .def("set_start", &gg::Spiral::setStart, "degrees"_a, nb::rv_policy::reference_internal)
         .def("set_bandwidth", &gg::Spiral::setBandwidth, "bandwidth"_a, nb::rv_policy::reference_internal);
+    def_generator<gg::Iran, u>(m, "Iran", "num_nodes"_a = 400)
+        .def("set_string_art", &gg::Iran::setStringArt, "string_art"_a, nb::rv_policy::reference_internal);
     def_generator<gg::SwissRoll, u>(m, "SwissRoll", "num_nodes"_a);
     def_generator<gg::TwoMoons, u>(m, "TwoMoons", "num_nodes"_a);
     def_generator<gg::Sphere, u>(m, "Sphere", "num_nodes"_a);

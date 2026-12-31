@@ -719,6 +719,23 @@ private:
     std::uint32_t bandwidth_ = 4;
 };
 
+/// The map of Iran (x = longitude * cos 32.5, y = latitude, degrees), deterministic, all weights 1.  By default a mesh:
+/// points on the border and spread over the inside, joined when no other point lies in the circle on the edge
+/// (Gabriel graph).  With setStringArt: every point is a pin on the border, and the threads stay inside the map.
+class GSP_API Iran : public GraphGenerator {
+public:
+    explicit Iran(std::uint32_t num_nodes = 400);
+
+    Iran& setStringArt(bool string_art);
+
+protected:
+    [[nodiscard]] Topology topology() const override;
+
+private:
+    std::uint32_t num_nodes_;
+    bool string_art_ = false;
+};
+
 /// Swiss roll: points on the rolled-up plane t -> (t cos t, 21 h, t sin t), t in [1.5 pi, 4.5 pi], h in [0, 1]
 /// (the scikit-learn definition), plus Gaussian noise, joined to their nearest neighbours.
 class GSP_API SwissRoll : public detail::NeighborBased<SwissRoll, detail::Seeded<SwissRoll>> {

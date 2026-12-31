@@ -14,7 +14,7 @@ CASES = {
     "WattsStrogatz": (20, 4, 0.1), "NewmanWattsStrogatz": (20, 4, 0.1), "RandomTree": (20,),
     "NearestNeighbors": ([[float(i), float(i * i % 7)] for i in range(20)],), "Sensor": (30,), "SwissRoll": (30,),
     "TwoMoons": (30,), "Sphere": (30,), "RandomGeometric": (30, 0.4),
-    "Comet": (8, 3), "Spiral": (30,),
+    "Comet": (8, 3), "Iran": (60,), "Spiral": (30,),
 }
 
 

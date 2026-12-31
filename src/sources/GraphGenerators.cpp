@@ -990,6 +990,156 @@ Topology Spiral::topology() const {
     return topology;
 }
 
+namespace {
+
+constexpr double kIranBorder[][2] = {
+#include "IranBorder.inc"
+};
+constexpr std::size_t kIranBorderSize = std::size(kIranBorder);
+
+Eigen::MatrixXd iranOutline() {
+    const double scale = std::cos(32.5 * constants::pi / 180.0);
+    Eigen::MatrixXd outline(static_cast<Eigen::Index>(kIranBorderSize), 2);
+    for (std::size_t i = 0; i < kIranBorderSize; ++i) {
+        outline(static_cast<Eigen::Index>(i), 0) = scale * kIranBorder[i][0];
+        outline(static_cast<Eigen::Index>(i), 1) = kIranBorder[i][1];
+    }
+    return outline;
+}
+
+/// `count` points at equal arc length along the closed outline.
+Eigen::MatrixXd alongOutline(const Eigen::MatrixXd& outline, Eigen::Index count) {
+    const Eigen::Index m = outline.rows();
+    Eigen::VectorXd length(m);
+    for (Eigen::Index i = 0; i < m; ++i) length(i) = (outline.row((i + 1) % m) - outline.row(i)).norm();
+
+    Eigen::MatrixXd points(count, 2);
+    const double step = length.sum() / static_cast<double>(count);
+    Eigen::Index segment = 0;
+    double start = 0.0;
+    for (Eigen::Index k = 0; k < count; ++k) {
+        const double at = step * static_cast<double>(k);
+        while (segment + 1 < m && start + length(segment) < at) start += length(segment++);
+        const double t = length(segment) > 0.0 ? (at - start) / length(segment) : 0.0;
+        points.row(k) = (1.0 - t) * outline.row(segment) + t * outline.row((segment + 1) % m);
+    }
+    return points;
+}
+
+bool insideOutline(const Eigen::MatrixXd& outline, double x, double y) {
+    bool inside = false;
+    for (Eigen::Index i = 0, j = outline.rows() - 1; i < outline.rows(); j = i++) {
+        const double xi = outline(i, 0), yi = outline(i, 1), xj = outline(j, 0), yj = outline(j, 1);
+        if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+}
+
+/// Whether the chord a-b stays inside, checked at sample points.
+bool chordInside(const Eigen::MatrixXd& outline, const Eigen::MatrixXd& points, Eigen::Index a, Eigen::Index b) {
+    constexpr int samples = 24;
+    for (int s = 1; s < samples; ++s) {
+        const Eigen::RowVector2d p = points.row(a) + (points.row(b) - points.row(a)) * (static_cast<double>(s) / samples);
+        if (!insideOutline(outline, p.x(), p.y())) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+Iran::Iran(std::uint32_t num_nodes) : num_nodes_(num_nodes) {
+    if (num_nodes < 20) throw std::invalid_argument("Iran: needs at least 20 nodes");
+    requireNodeCount(num_nodes, "Iran");
+}
+
+Iran& Iran::setStringArt(bool string_art) {
+    string_art_ = string_art;
+    return *this;
+}
+
+Topology Iran::topology() const {
+    const Eigen::MatrixXd outline = iranOutline();
+    const Eigen::Index n = num_nodes_;
+    const Eigen::Index border = string_art_ ? n : std::max<Eigen::Index>(16, n * 9 / 40);
+
+    Eigen::MatrixXd points(n, 2);
+    points.topRows(border) = alongOutline(outline, border);
+
+    if (border < n) {
+        // farthest point sampling over a grid of the inside
+        const Eigen::RowVector2d low = outline.colwise().minCoeff(), high = outline.colwise().maxCoeff();
+        const Eigen::Index side = std::max<Eigen::Index>(150, static_cast<Eigen::Index>(4.0 * std::sqrt(static_cast<double>(n))));
+        std::vector<Eigen::RowVector2d> candidates;
+        for (Eigen::Index i = 0; i < side; ++i) {
+            for (Eigen::Index j = 0; j < side; ++j) {
+                const double x = low.x() + (high.x() - low.x()) * (static_cast<double>(i) + 0.5) / static_cast<double>(side);
+                const double y = low.y() + (high.y() - low.y()) * (static_cast<double>(j) + 0.5) / static_cast<double>(side);
+                if (insideOutline(outline, x, y)) candidates.emplace_back(x, y);
+            }
+        }
+        if (candidates.size() < static_cast<std::size_t>(n - border)) throw std::invalid_argument("Iran: too many nodes");
+
+        std::vector<double> distance(candidates.size(), std::numeric_limits<double>::max());
+        const auto update = [&](const Eigen::RowVector2d& p) {
+            for (std::size_t c = 0; c < candidates.size(); ++c) distance[c] = std::min(distance[c], (candidates[c] - p).squaredNorm());
+        };
+        for (Eigen::Index i = 0; i < border; ++i) update(points.row(i));
+        for (Eigen::Index k = border; k < n; ++k) {
+            const auto far = std::max_element(distance.begin(), distance.end()) - distance.begin();
+            points.row(k) = candidates[static_cast<std::size_t>(far)];
+            update(points.row(k));
+        }
+    }
+
+    Topology topology{num_nodes_, {}, Eigen::MatrixXd::Zero(n, 3)};
+    topology.coords.leftCols(2) = points;
+    const auto join = [&topology](Eigen::Index a, Eigen::Index b) {
+        topology.edges.emplace_back(static_cast<std::uint32_t>(std::min(a, b)), static_cast<std::uint32_t>(std::max(a, b)), 1.0);
+    };
+    for (Eigen::Index i = 0; i < border; ++i) join(i, (i + 1) % border);  // the outline keeps the graph connected
+
+    const auto onOutline = [border](Eigen::Index a, Eigen::Index b) {
+        return a < border && b < border && (std::abs(a - b) == 1 || std::abs(a - b) == border - 1);
+    };
+    if (string_art_) {
+        // two rounds of curve stitching: pin i to pin i + step
+        for (const double fraction : {0.17, 0.28}) {
+            const auto step = static_cast<Eigen::Index>(fraction * static_cast<double>(n));
+            for (Eigen::Index i = 0; i < n; ++i) {
+                const Eigen::Index j = (i + step) % n;
+                if (step > 1 && !onOutline(i, j) && chordInside(outline, points, i, j)) join(i, j);
+            }
+        }
+        return topology;
+    }
+    // Gabriel graph from the nearest neighbours: a point inside the circle on a-b is nearer to a than b is, so only
+    // the neighbours listed before b can block that edge.  32 are plenty for evenly spread points.
+    const PointMatrix cloud = points;
+    KdTree tree(2, std::cref(cloud), 10);
+    const auto k = static_cast<std::size_t>(std::min<Eigen::Index>(n, 32));
+    std::vector<Eigen::Index> near(k);
+    std::vector<double> squared(k);
+    std::vector<std::pair<Eigen::Index, Eigen::Index>> pairs;
+    for (Eigen::Index a = 0; a < n; ++a) {
+        tree.query(cloud.row(a).data(), k, near.data(), squared.data());
+        for (std::size_t m = 0; m < k; ++m) {
+            const Eigen::Index b = near[m];
+            if (b == a || onOutline(a, b)) continue;
+            const Eigen::RowVector2d center = 0.5 * (points.row(a) + points.row(b));
+            const double radius = 0.25 * squared[m];
+            const bool blocked = std::any_of(near.begin(), near.begin() + static_cast<std::ptrdiff_t>(m), [&](Eigen::Index c) {
+                return c != a && (points.row(c) - center).squaredNorm() <= radius;
+            });
+            if (!blocked) pairs.emplace_back(std::min(a, b), std::max(a, b));
+        }
+    }
+    std::sort(pairs.begin(), pairs.end());
+    pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+    for (const auto& [a, b] : pairs)
+        if (chordInside(outline, points, a, b)) join(a, b);
+    return topology;
+}
+
 SwissRoll::SwissRoll(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "SwissRoll"); }
 
 SwissRoll& SwissRoll::setNoise(double noise) {

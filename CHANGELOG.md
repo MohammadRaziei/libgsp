@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Graph generator `Iran`: the map as a mesh, or as string art (`setStringArt`).
+
 ### Added (GSPBox ports)
 - Filters `HalfCosine`, `Expwin`, `Simoncelli`, `Papadakis`; graphs `Comet`, `Spiral`; `lineGraph`; `modulate`, `localize`, `laplacianEigenmaps`.
 
