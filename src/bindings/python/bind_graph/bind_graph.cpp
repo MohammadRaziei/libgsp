@@ -362,6 +362,7 @@ void bind_graphs(nb::module_& m) {
     }, "g"_a, "keep"_a);
     connective::def_dispatch(m, both(), "induced_subgraph", gsp_py::graph_kinds,
                            [](const auto& g, const std::vector<uint32_t>& nodes) { return gsp::inducedSubgraph(g, nodes); }, "g"_a, "nodes"_a);
+    connective::def_dispatch(m, both(), "line_graph", gsp_py::graph_kinds, [](const auto& g) { return gsp::lineGraph(g); }, "g"_a);
     connective::def_dispatch(m, both(), "bfs", gsp_py::graph_kinds,
                            [](const auto& g, uint32_t source) { return gsp::algorithms::bfs(g, source); }, "g"_a, "source"_a);
     connective::def_dispatch(m, both(), "dijkstra", gsp_py::graph_kinds,

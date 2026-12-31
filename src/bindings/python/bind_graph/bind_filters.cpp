@@ -5,6 +5,7 @@
 #include <nanobind/stl/vector.h>
 
 #include "libgsp/Signal.h"
+#include "libgsp/operators/VertexFrequency.h"
 #include "libgsp/filters/GraphFilter.h"
 
 #include "buffers.hpp"
@@ -100,6 +101,15 @@ void bind_filters(nb::module_& m) {
     nb::class_<filters::Meyer, filters::FilterGenerator>(m, "Meyer", "Meyer wavelets with dyadic scales.")
         .def(nb::init<int>(), "bands"_a);
 
+    nb::class_<filters::HalfCosine, filters::FilterGenerator>(m, "HalfCosine", "Translated raised cosines.")
+        .def(nb::init<int>(), "bands"_a);
+    nb::class_<filters::Expwin, filters::FilterGenerator>(m, "Expwin", "Smooth low-pass window.")
+        .def(nb::init<double, double>(), "bmax"_a = 0.2, "a"_a = 1.0);
+    nb::class_<filters::Simoncelli, filters::FilterGenerator>(m, "Simoncelli", "Two-band Simoncelli tight frame.")
+        .def(nb::init<double>(), "a"_a = 2.0 / 3.0);
+    nb::class_<filters::Papadakis, filters::FilterGenerator>(m, "Papadakis", "Two-band Papadakis tight frame.")
+        .def(nb::init<double>(), "a"_a = 0.75);
+
     nb::class_<filters::GraphFilter>(m, "GraphFilter", "h(S) x for a symmetric matrix S, by Chebyshev approximation.")
         .def("__init__", [](filters::GraphFilter* self, nb::handle s, nb::handle kernel, int order, std::optional<double> lmax,
                             double lmin) {
@@ -142,4 +152,9 @@ void bind_filters(nb::module_& m) {
         .def_prop_ro("lmax", &filters::GraphFilter::lmax)
         .def_prop_ro("lmin", &filters::GraphFilter::lmin)
         .def_prop_ro("num_kernels", &filters::GraphFilter::numKernels);
+    m.def("localize", [](const filters::GraphFilter& f, const std::vector<int>& nodes) {
+        nb::list out;
+        for (auto& y : gsp::localize(f, nodes)) out.append(gsp_py::to_array(std::move(y)));
+        return out;
+    }, "filter"_a, "nodes"_a, "Every kernel centered at every node: one (num_nodes x len(nodes)) array per kernel.");
 }

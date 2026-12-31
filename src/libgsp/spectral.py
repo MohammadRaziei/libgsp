@@ -17,6 +17,8 @@ from .graph import (
     GraphFourierTransform,
     ShiftType,
     SparseGraphFourier,
+    laplacian_eigenmaps,
+    modulate,
     pagerank,
 )
 
@@ -26,5 +28,7 @@ __all__ = [
     "GraphFourierTransform",
     "ShiftType",
     "SparseGraphFourier",
+    "laplacian_eigenmaps",
+    "modulate",
     "pagerank",
 ]

@@ -44,6 +44,7 @@ enum : std::uint64_t {
     kTagNewmanWatts = 0x4e57,
     kTagRandomTree = 0x5254,
     kTagGeometric = 0x4752,
+    kTagSpiral = 0x5350,
 };
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
@@ -919,6 +920,74 @@ Topology Sensor::topology() const {
         points(i, 1) = rng.uniform();
     }
     return neighborTopology(points, options_);
+}
+
+Comet::Comet(std::uint32_t num_nodes, std::uint32_t star_degree) : num_nodes_(num_nodes), star_degree_(star_degree) {
+    requireNodeCount(num_nodes, "Comet");
+    if (star_degree == 0 || star_degree >= num_nodes) throw std::invalid_argument("Comet: needs 1 <= star_degree < num_nodes");
+}
+
+Topology Comet::topology() const {
+    Topology topology{num_nodes_, {}, Eigen::MatrixXd::Zero(num_nodes_, 3)};
+    for (std::uint32_t i = 1; i <= star_degree_; ++i) {
+        const double angle = 2.0 * constants::pi * i / star_degree_;
+        topology.edges.emplace_back(0, i, 1.0);
+        topology.coords(i, 0) = std::cos(angle);
+        topology.coords(i, 1) = std::sin(angle);
+    }
+    for (std::uint32_t i = star_degree_ + 1; i < num_nodes_; ++i) {
+        topology.edges.emplace_back(i - 1, i, 1.0);
+        topology.coords(i, 0) = i - star_degree_ + 1.0;
+    }
+    return topology;
+}
+
+Spiral::Spiral(std::uint32_t num_nodes) : num_nodes_(num_nodes) {
+    requireNodeCount(num_nodes, "Spiral");
+    setNeighbors(24);
+}
+
+Spiral& Spiral::setTurns(double turns) {
+    requireNonNegative(turns, "Spiral::setTurns", "turns");
+    turns_ = turns;
+    return *this;
+}
+
+Spiral& Spiral::setStart(double degrees) {
+    requireNonNegative(degrees, "Spiral::setStart", "degrees");
+    start_ = degrees;
+    return *this;
+}
+
+Spiral& Spiral::setNoise(double noise) {
+    requireNonNegative(noise, "Spiral::setNoise", "noise");
+    noise_ = noise;
+    return *this;
+}
+
+Spiral& Spiral::setBandwidth(std::uint32_t bandwidth) {
+    if (bandwidth == 0) throw std::invalid_argument("Spiral::setBandwidth: bandwidth must be at least 1");
+    bandwidth_ = bandwidth;
+    return *this;
+}
+
+Topology Spiral::topology() const {
+    DeterministicRandom rng({seed_, kTagSpiral});
+
+    std::vector<double> u(num_nodes_);
+    for (double& value : u) value = rng.uniform();
+    std::sort(u.begin(), u.end());
+
+    Eigen::MatrixXd points(num_nodes_, 2);
+    for (std::uint32_t i = 0; i < num_nodes_; ++i) {
+        const double angle = start_ * constants::pi / 180.0 + std::sqrt(u[i]) * turns_ * 2.0 * constants::pi;
+        points(i, 0) = std::cos(angle) * angle + noise_ * rng.uniform();
+        points(i, 1) = -std::sin(angle) * angle + noise_ * rng.uniform();
+    }
+    Topology topology = neighborTopology(points, options_);
+    const auto far = [this](const auto& e) { return static_cast<std::uint32_t>(std::abs(e.row() - e.col())) >= bandwidth_; };
+    topology.edges.erase(std::remove_if(topology.edges.begin(), topology.edges.end(), far), topology.edges.end());
+    return topology;
 }
 
 SwissRoll::SwissRoll(std::uint32_t num_nodes) : num_nodes_(num_nodes) { requireNodeCount(num_nodes, "SwissRoll"); }

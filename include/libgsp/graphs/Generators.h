@@ -684,6 +684,41 @@ private:
     std::uint32_t num_nodes_;
 };
 
+/// A comet: node 0 joined to nodes 1 .. star_degree (the head), and a path from node star_degree to the end (the tail).
+class GSP_API Comet : public GraphGenerator {
+public:
+    explicit Comet(std::uint32_t num_nodes = 32, std::uint32_t star_degree = 12);
+
+protected:
+    [[nodiscard]] Topology topology() const override;
+
+private:
+    std::uint32_t num_nodes_;
+    std::uint32_t star_degree_;
+};
+
+/// Noisy points along a spiral, numbered along the arc, joined to those of their nearest neighbours that are less than
+/// `bandwidth` positions away (GSPBox gsp_spiral; default 24 neighbours).  setNoise: uniform in [0, noise).
+class GSP_API Spiral : public detail::NeighborBased<Spiral, detail::Seeded<Spiral>> {
+public:
+    explicit Spiral(std::uint32_t num_nodes = 200);
+
+    Spiral& setTurns(double turns);
+    Spiral& setStart(double degrees);
+    Spiral& setNoise(double noise);
+    Spiral& setBandwidth(std::uint32_t bandwidth);
+
+protected:
+    [[nodiscard]] Topology topology() const override;
+
+private:
+    std::uint32_t num_nodes_;
+    double turns_ = 3.0;
+    double start_ = 90.0;
+    double noise_ = 5.0;
+    std::uint32_t bandwidth_ = 4;
+};
+
 /// Swiss roll: points on the rolled-up plane t -> (t cos t, 21 h, t sin t), t in [1.5 pi, 4.5 pi], h in [0, 1]
 /// (the scikit-learn definition), plus Gaussian noise, joined to their nearest neighbours.
 class GSP_API SwissRoll : public detail::NeighborBased<SwissRoll, detail::Seeded<SwissRoll>> {

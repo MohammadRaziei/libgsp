@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (GSPBox ports)
+- Filters `HalfCosine`, `Expwin`, `Simoncelli`, `Papadakis`; graphs `Comet`, `Spiral`; `lineGraph`; `modulate`, `localize`, `laplacianEigenmaps`.
+
 ### Changed
 - Graphs are drawn with WebGL unless `set_view("svg")` is called. A browser without WebGL draws them on a 2D canvas, with
   the same rotate, zoom and node dragging.

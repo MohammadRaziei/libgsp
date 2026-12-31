@@ -96,6 +96,7 @@ public:
     double lmax() const { return lmax_; }
     double lmin() const { return lmin_; }
     std::size_t numKernels() const { return bank_.size(); }
+    Eigen::Index size() const { return matrix_.rows(); }
 
     /// Same as analysis().
     std::vector<gsp::densematrix> operator()(const gsp::densematrix& x) const { return analysis(x); }

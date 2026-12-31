@@ -133,6 +133,11 @@ void bind_generators(nb::module_& m) {
             new (self) gg::NearestNeighbors(gsp_py::matrix_of_lists<double>(rows));
         }, "points"_a);
     def_generator<gg::Sensor, u>(m, "Sensor", "num_nodes"_a);
+    def_generator<gg::Comet, u, u>(m, "Comet", "num_nodes"_a = 32, "star_degree"_a = 12);
+    auto spiral = def_generator<gg::Spiral, u>(m, "Spiral", "num_nodes"_a = 200);
+    spiral.def("set_turns", &gg::Spiral::setTurns, "turns"_a, nb::rv_policy::reference_internal)
+        .def("set_start", &gg::Spiral::setStart, "degrees"_a, nb::rv_policy::reference_internal)
+        .def("set_bandwidth", &gg::Spiral::setBandwidth, "bandwidth"_a, nb::rv_policy::reference_internal);
     def_generator<gg::SwissRoll, u>(m, "SwissRoll", "num_nodes"_a);
     def_generator<gg::TwoMoons, u>(m, "TwoMoons", "num_nodes"_a);
     def_generator<gg::Sphere, u>(m, "Sphere", "num_nodes"_a);

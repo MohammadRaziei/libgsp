@@ -31,6 +31,8 @@
 #include "buffers.hpp"
 #include "shift_names.hpp"
 #include "libgsp/spectral/GraphFourier.h"
+#include "libgsp/spectral/LaplacianEigenmaps.h"
+#include "libgsp/operators/VertexFrequency.h"
 #include "signal_kinds.hpp"
 
 namespace nb = nanobind;
@@ -227,4 +229,12 @@ void bind_spectral(nb::module_& m) {
     def_setter(sparse_engine, "set_band_degree", &Sparse::setBandDegree, "degree");
     def_setter(sparse_engine, "set_window_size", &Sparse::setWindowSize, "eigenvalues");
     def_setter(sparse_engine, "set_seed", &Sparse::setSeed, "seed");
+    m.def("modulate", [](gsp::GraphFourierTransform& transform, const nb::object& f, int k) {
+        gsp_py::mat_view<double> view;
+        const Eigen::MatrixXd F = nb::try_cast(f, view) ? gsp_py::matrix_of(view) : gsp_py::matrix_of_lists<double>(f);
+        return gsp_py::to_array(gsp::modulate(transform, F, k));
+    }, "transform"_a, "f"_a, "k"_a, "sqrt(n) f .* u_k for every column of f (num_nodes x signals).");
+    m.def("laplacian_eigenmaps", [](const gsp::BaseGraph& graph, int dim) {
+        return gsp_py::to_array(gsp::laplacianEigenmaps(graph, dim));
+    }, "graph"_a, "dim"_a = 2, "Solutions of L v = lambda D v after the constant one: num_nodes x dim.");
 }

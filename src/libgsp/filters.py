@@ -10,6 +10,7 @@ The classes live in the extension module ``libgsp.graph``; this module gives the
 """
 from __future__ import annotations
 
-from .graph import FilterShape, GraphFilter, Heat, Itersine, Meyer, MexicanHat, Tikhonov
+from .graph import (Expwin, FilterShape, GraphFilter, HalfCosine, Heat, Itersine, Meyer, MexicanHat, Papadakis,
+                    Simoncelli, Tikhonov, localize)
 
-__all__ = ["FilterShape", "GraphFilter", "Heat", "Itersine", "Meyer", "MexicanHat", "Tikhonov"]
+__all__ = ["Expwin", "HalfCosine", "Papadakis", "Simoncelli", "localize", "FilterShape", "GraphFilter", "Heat", "Itersine", "Meyer", "MexicanHat", "Tikhonov"]

@@ -189,6 +189,104 @@ private:
     int bands_;
 };
 
+/// `bands` translates of one raised cosine, spread over [0, lmax] (GSPBox design_half_cosine).
+class HalfCosine : public FilterGenerator {
+public:
+    explicit HalfCosine(int bands) : bands_(bands) {
+        if (bands < 3) throw std::invalid_argument("HalfCosine: at least three bands are needed.");
+    }
+
+protected:
+    [[nodiscard]] FilterBank kernels() const override {
+        FilterBank out;
+        for (int i = 0; i < bands_; ++i)
+            out.emplace_back([i, bands = bands_](double l, double lmax, double) {
+                if (lmax <= 0.0) return i == 0 ? 1.0 : 0.0;
+                const double width = lmax * 3.0 / (bands - 2);
+                const double x = l - width / 3.0 * (i - 2);
+                if (x < 0.0 || x > width) return 0.0;
+                return 0.5 + 0.5 * std::cos(2.0 * std::acos(-1.0) * (x / width - 0.5));
+            });
+        return out;
+    }
+
+private:
+    int bands_;
+};
+
+/// Smooth low-pass window: a step from 1 at 0 down to 0 at bmax * lmax, `a` sets its steepness (GSPBox design_expwin).
+class Expwin : public FilterGenerator {
+public:
+    explicit Expwin(double bmax = 0.2, double a = 1.0) : bmax_(bmax), a_(a) {
+        if (!(bmax > 0.0 && a > 0.0)) throw std::invalid_argument("Expwin: bmax and a must be positive.");
+    }
+
+protected:
+    [[nodiscard]] FilterBank kernels() const override {
+        return {[bmax = bmax_, a = a_](double l, double lmax, double) {
+            const double x = 1.0 - (lmax > 0.0 ? l / (bmax * lmax) : 0.0);
+            const auto f = [a](double t) { return t > 0.0 ? std::exp(-a / t) : 0.0; };
+            return f(x) / (f(x) + f(1.0 - x));
+        }};
+    }
+
+private:
+    double bmax_;
+    double a_;
+};
+
+/// Two-band tight frame: the Simoncelli low-pass and its complement.
+class Simoncelli : public FilterGenerator {
+public:
+    explicit Simoncelli(double a = 2.0 / 3.0) : a_(a) {
+        if (!(a > 0.0 && a < 1.0)) throw std::invalid_argument("Simoncelli: a out of range.");
+    }
+
+protected:
+    [[nodiscard]] FilterBank kernels() const override {
+        const auto low = [a = a_](double l, double lmax) {
+            const double v = lmax > 0.0 ? 2.0 * l / lmax : 0.0;
+            if (v < a) return 1.0;
+            if (v >= 2.0 * a) return 0.0;
+            return std::cos(0.5 * std::acos(-1.0) * std::log2(v / a));
+        };
+        return {[low](double l, double lmax, double) { return low(l, lmax); },
+                [low](double l, double lmax, double) {
+                    const double h = low(l, lmax);
+                    return std::sqrt(std::max(0.0, 1.0 - h * h));
+                }};
+    }
+
+private:
+    double a_;
+};
+
+/// Two-band tight frame: the Papadakis low-pass and its complement.
+class Papadakis : public FilterGenerator {
+public:
+    explicit Papadakis(double a = 0.75) : a_(a) {
+        if (!(a > 0.0 && a < 1.2)) throw std::invalid_argument("Papadakis: a out of range.");
+    }
+
+protected:
+    [[nodiscard]] FilterBank kernels() const override {
+        const auto low = [a = a_](double l, double lmax) {
+            const double v = lmax > 0.0 ? 2.0 * l / lmax : 0.0;
+            if (v < a) return 1.0;
+            if (v >= 5.0 * a / 3.0) return 0.0;
+            return std::sqrt(std::max(0.0, 0.5 * (1.0 - std::sin(1.5 * std::acos(-1.0) / a * v))));
+        };
+        return {[low](double l, double lmax, double) { return low(l, lmax); },
+                [low](double l, double lmax, double) {
+                    const double h = low(l, lmax);
+                    return std::sqrt(std::max(0.0, 1.0 - h * h));
+                }};
+    }
+
+private:
+    double a_;
+};
+
 }  // namespace gsp::filters
 
 #endif  // LIBGSP_FILTERS_FILTERS_H
