@@ -2,14 +2,15 @@ import React from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 
 /** A portfolio of the pages gsp.plot.FigureManager saved (examples/demos): every card is a live iframe. */
-const cards = [
-  ['figure-1', 'Stem signal', 'A signal drawn as stems over a sensor graph.'],
-  ['figure-2', 'Node colors', 'The same signal as the color of each node.'],
-  ['figure-3', 'Undirected graph', 'Twelve nodes and their edges.'],
-  ['figure-4', 'Directed graph', 'The same edges, with arrows.'],
-  ['figure-5', 'Filtering', 'A heat-kernel filter smooths a noisy signal.'],
-  ['figure-6', 'Spectrum', 'The graph Fourier transform of that signal.'],
-  ['index', 'Figure manager', 'All the figures of one run, listed and searchable.'],
+const rows = [
+  {tag: 'Signals', title: 'One signal, two styles', text: 'Draw a signal as stems over the graph, or as the color of each node.',
+    cards: [['figure-1', 'Stem signal'], ['figure-2', 'Node colors']]},
+  {tag: 'Graphs', title: 'Undirected and directed', text: 'The same edges, with and without direction. Arrows appear when the graph is directed.',
+    cards: [['figure-3', 'Undirected graph'], ['figure-4', 'Directed graph']]},
+  {tag: 'Analysis', title: 'Filter and spectrum', text: 'A heat-kernel filter smooths a noisy signal. The graph Fourier transform shows where its energy sits.',
+    cards: [['figure-5', 'Filtering'], ['figure-6', 'Spectrum']]},
+  {tag: 'Overview', title: 'Figure manager', text: 'All the figures of one run, listed and searchable.',
+    cards: [['index', 'Figure manager']]},
 ];
 
 /** Hide the viewer's bars inside a card, and leave the wheel to the page (Ctrl + wheel still zooms the figure). */
@@ -32,9 +33,11 @@ export default function Demo() {
   const base = useBaseUrl('img/examples/demos/');
   return (
     <div className="zigs">
-      {cards.map(([page, title, text]) => (
-        <div key={page} className="zig">
-          <article className={page === 'index' ? 'card-demo card-demo--mini' : 'card-demo'}>
+      {rows.map((row) => (
+        <div key={row.tag} className="zig">
+          <div className="zig__figures">
+            {row.cards.map(([page, title]) => (
+              <article key={page} className={page === 'index' ? 'card-demo card-demo--mini' : 'card-demo'}>
             <iframe src={`${base}${page}.html`} title={title} loading="lazy"
               ref={(f) => { if (f?.contentDocument?.readyState === 'complete' && f.contentDocument.body?.childElementCount) prepare(f); }}
               onLoad={(e) => prepare(e.currentTarget)} />
@@ -50,9 +53,12 @@ export default function Demo() {
             </div>
             <span className="card-demo__hint" aria-hidden="true">+</span>
           </article>
+            ))}
+          </div>
           <div className="zig__text">
-            <h3>{title}</h3>
-            <p>{text}</p>
+            <span className="badge badge--primary">{row.tag}</span>
+            <h3>{row.title}</h3>
+            <p>{row.text}</p>
           </div>
         </div>
       ))}
