@@ -89,6 +89,7 @@ jobs:
 
   deploy-pages:
     needs: [cmake]
+    if: github.ref == 'refs/heads/master'   # the github-pages environment rejects tags
     runs-on: ubuntu-latest
     concurrency:
       group: pages
