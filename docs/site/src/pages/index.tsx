@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import React, {useState} from 'react';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
@@ -81,7 +82,7 @@ const features = [
 
 const dot = (x: number, y: number) => <circle key={`${x}-${y}`} cx={x} cy={y} r="3.5" fill="currentColor" stroke="none" />;
 
-const glyphs: Record<string, JSX.Element> = {
+const glyphs: Record<string, ReactNode> = {
   'Spectral analysis': <path d="M6 34V8M14 34V16M22 34V22M30 34V27M38 34V30M46 34V32" />,
   'Filtering': <><path opacity="0.35" d="M2 22l5-12 5 20 5-24 5 26 5-18 5 14 5-16 5 18 4-10" /><path d="M2 26C14 26 16 10 26 10s12 16 24 16" /></>,
   'Graphs': <><path d="M8 30L20 8l16 8 8 16-22-2zM20 8l2 22M36 16L22 30" />{[[8,30],[20,8],[36,16],[44,32],[22,30]].map(([x,y]) => dot(x,y))}</>,
