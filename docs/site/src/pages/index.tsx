@@ -70,6 +70,26 @@ const ring = Array.from({length: 12}, (_, i) => [60 + 45 * Math.cos((i * Math.PI
 const grid = Array.from({length: 16}, (_, i) => [18 + 28 * (i % 4), 18 + 28 * Math.floor(i / 4)]);
 const sensor = [[14, 30], [38, 12], [70, 22], [104, 16], [26, 60], [56, 48], [88, 52], [108, 78], [16, 98], [48, 86], [76, 100], [96, 108]];
 const near = (pts: number[][], r: number) => pts.flatMap((a, i) => pts.flatMap((b, j) => (j > i && Math.hypot(a[0] - b[0], a[1] - b[1]) < r ? [[i, j]] : [])));
+const features = [
+  {title: 'Spectral analysis', text: 'Move signals between the vertex and spectral domains.', api: ['GraphFourierTransform', 'total_variation', 'dirichlet_energy'], to: '/docs/demos', wide: true},
+  {title: 'Filtering', text: 'Smooth, denoise or split signals into bands.', api: ['Heat', 'MexicanHat', 'Meyer', 'Itersine'], to: '/docs/demos', wide: true},
+  {title: 'Graphs', text: 'Start from your own edges or from a generator.', api: ['Graph', 'GraphGenerator'], to: '/docs/graphs'},
+  {title: 'Graph learning', text: 'Infer a graph from measured signals.', api: ['learn_graph', 'stationarity_ratio', 'tcer']},
+  {title: 'Save and load', text: 'Keep graphs and signals in files.', api: ['load_signals', 'save_signals'], to: '/docs/save-load'},
+  {title: 'Visualization', text: 'Interactive figures, saved as HTML or SVG.', api: ['FigureManager', 'save_html', 'save_svg'], to: '/docs/demos'},
+];
+
+const dot = (x: number, y: number) => <circle key={`${x}-${y}`} cx={x} cy={y} r="3.5" fill="currentColor" stroke="none" />;
+
+const glyphs: Record<string, JSX.Element> = {
+  'Spectral analysis': <path d="M6 34V8M14 34V16M22 34V22M30 34V27M38 34V30M46 34V32" />,
+  'Filtering': <><path opacity="0.35" d="M2 22l5-12 5 20 5-24 5 26 5-18 5 14 5-16 5 18 4-10" /><path d="M2 26C14 26 16 10 26 10s12 16 24 16" /></>,
+  'Graphs': <><path d="M8 30L20 8l16 8 8 16-22-2zM20 8l2 22M36 16L22 30" />{[[8,30],[20,8],[36,16],[44,32],[22,30]].map(([x,y]) => dot(x,y))}</>,
+  'Graph learning': <><path d="M8 28L22 10l14 6" /><path strokeDasharray="3 4" d="M36 16l8 16M8 28l36 4" />{[[8,28],[22,10],[36,16],[44,32]].map(([x,y]) => dot(x,y))}</>,
+  'Save and load': <path d="M12 4h18l8 8v24H12zM30 4v8h8M25 17v12M20 24l5 5 5-5" />,
+  'Visualization': <><rect x="3" y="5" width="44" height="30" rx="3" /><path d="M11 28l10-12 9 7 9-11" />{[[11,28],[21,16],[30,23],[39,12]].map(([x,y]) => dot(x,y))}</>,
+};
+
 export default function Home() {
   return (
     <Layout title="Graph signal processing for Python and C++" description="Graphs, spectral analysis, learning and visualization from Python and C++.">
@@ -77,7 +97,7 @@ export default function Home() {
         <GraphParticles className={styles.canvas} />
         <div className={styles.lead}>
           <h1>Signals on graphs, from Python and C++.</h1>
-          <p>libgsp builds graphs, analyses signals on them and draws the result, with a C++17 core and Python bindings.</p>
+          <p>Build graphs, filter and analyse the signals on them, and learn graphs from data. A C++17 core with Python bindings.</p>
           <div className={styles.actions}>
             <Link className={styles.primary} to="/docs/install">Get started</Link>
             <Link className={styles.ghost} to="/docs/">Read the docs</Link>
@@ -88,6 +108,20 @@ export default function Home() {
       </header>
 
       <main>
+        <section className={styles.features} aria-labelledby="features-title">
+          <h2 id="features-title">What is in the package</h2>
+          <ul className={styles.grid}>
+            {features.map((f) => (
+              <li key={f.title} className={f.wide ? styles.wide : undefined}>
+                <svg className={styles.glyph} viewBox="0 0 50 40" aria-hidden="true">{glyphs[f.title]}</svg>
+                <h3>{f.to ? <Link to={f.to}>{f.title}</Link> : f.title}</h3>
+                <p>{f.text}</p>
+                <div className={styles.api}>{f.api.map((a) => <code key={a}>{a}</code>)}</div>
+              </li>
+            ))}
+          </ul>
+          <p>In the C++ library only, for now: signal reconstruction and graph reduction.</p>
+        </section>
         <section className={styles.show}>
           <div>
             <h2>From edges to a picture</h2>

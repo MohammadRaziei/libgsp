@@ -97,3 +97,18 @@
 .show pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .lead .actions a:first-child { background: #5cc3e8; color: #0c1a2b; }
 .live { max-width: 72rem; margin: 0 auto; padding: 0 1.5rem 4rem; text-align: center; }
+
+.features { max-width: 72rem; margin: 0 auto; padding: 4.5rem 1.5rem 0; }
+.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; padding: 1px; margin: 1.5rem 0 1rem; list-style: none; background: var(--ifm-color-emphasis-300); }
+.grid li { grid-column: span 2; margin: 0; padding: 1.5rem; background: var(--ifm-background-color); }
+.grid li.wide { background: color-mix(in srgb, var(--ifm-color-primary) 7%, var(--ifm-background-color)); }
+.grid h3 { margin-bottom: 0.4rem; }
+.api { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+@media (max-width: 996px) { .grid li { grid-column: 1 / -1; } }
+
+.glyph { width: 4rem; height: 3.2rem; margin-bottom: 0.75rem; color: var(--ifm-color-primary); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.grid li { transition: box-shadow 0.2s; }
+.grid li:hover { box-shadow: inset 0 3px 0 var(--ifm-color-primary); }
+.glyph { transition: transform 0.2s; }
+.grid li:hover .glyph { transform: translateY(-3px); }
+@media (prefers-reduced-motion: reduce) { .grid li, .glyph { transition: none; } .grid li:hover .glyph { transform: none; } }
